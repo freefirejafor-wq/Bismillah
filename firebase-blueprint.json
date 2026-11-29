@@ -35,6 +35,10 @@
           "type": "string",
           "enum": ["bn", "en"]
         },
+        "materialRates": {
+          "type": "object",
+          "description": "Optional map of default market unit prices keyed by construction material name."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -208,6 +212,24 @@
           "type": "string",
           "minLength": 0,
           "maxLength": 200
+        },
+        "material": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "quantity": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 30
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 20
+        },
+        "unitPrice": {
+          "type": "number"
         },
         "createdAt": {
           "type": "string",

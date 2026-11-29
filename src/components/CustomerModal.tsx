@@ -1,7 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { X } from 'lucide-react';
+import { ArrowLeft, BookOpen, Hash, MapPin, Phone, StickyNote, User } from 'lucide-react';
 import type { Customer, NumeralFormat } from '../types.ts';
-import { parseFlexibleNumber, toBnDigits } from '../utils/bengali.ts';
+import {
+  getAvatarTone,
+  getBengaliInitial,
+  parseFlexibleNumber,
+  toBnDigits,
+} from '../utils/bengali.ts';
 
 interface CustomerModalProps {
   open: boolean;
@@ -104,153 +109,174 @@ export function CustomerModal({
     }
   };
 
+  const previewInitial = getBengaliInitial(name || 'নতুন');
+  const previewTone = getAvatarTone(name || 'নতুন');
+
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-      <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
-          <h2 className="text-lg font-semibold text-slate-900">
-            {customer ? 'কাস্টমারের তথ্য সংশোধন' : 'নতুন কাস্টমার যোগ করুন'}
-          </h2>
+    <div
+      className="fixed inset-0 z-50 bg-zinc-950/55 flex items-end sm:items-center justify-center sm:p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="bg-white border border-zinc-200 rounded-t-3xl sm:rounded-3xl w-full max-w-lg max-h-[94vh] flex flex-col overflow-hidden">
+        {/* Clean TallyKhata-style Top Header (Screenshot 2) */}
+        <div className="flex items-center gap-3 px-5 py-4 border-b border-zinc-200 shrink-0">
           <button
             type="button"
             onClick={onClose}
             aria-label="বন্ধ করুন"
-            className="p-2 text-slate-500 hover:text-slate-900 rounded-lg hover:bg-slate-100 cursor-pointer"
+            className="p-2 -ml-1 text-zinc-700 hover:text-zinc-950 rounded-full hover:bg-zinc-100 cursor-pointer"
           >
-            <X className="w-4 h-4" />
+            <ArrowLeft className="w-5 h-5" />
           </button>
+          <h2 className="text-lg font-bold text-zinc-900">
+            {customer ? 'কাস্টমারের তথ্য সংশোধন' : 'নতুন কাস্টমার যোগ'}
+          </h2>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-4 overflow-y-auto flex-1">
+          {/* Live Avatar + Serial/Page Badge Row */}
+          <div className="flex items-center gap-4 pb-1">
+            <div
+              className={`w-14 h-14 rounded-full flex items-center justify-center text-xl font-bold shrink-0 ${previewTone}`}
+            >
+              {previewInitial}
+            </div>
+            <div className="grid grid-cols-2 gap-2.5 flex-1">
+              <div className="flex items-center gap-2 px-3 py-2 border border-zinc-300 rounded-xl bg-white focus-within:border-[#B91C1C]">
+                <Hash className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+                <input
+                  type="text"
+                  value={serialNo}
+                  onChange={(e) => setSerialNo(e.target.value)}
+                  placeholder={`নং ${numeralFormat === 'bn' ? toBnDigits(nextSerialNo) : nextSerialNo}`}
+                  className="w-full text-sm font-semibold text-zinc-900 placeholder:text-zinc-400 focus:outline-none font-mono-num"
+                />
+              </div>
+              <div className="flex items-center gap-2 px-3 py-2 border border-zinc-300 rounded-xl bg-white focus-within:border-[#B91C1C]">
+                <BookOpen className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+                <input
+                  type="text"
+                  value={pageNo}
+                  onChange={(e) => setPageNo(e.target.value)}
+                  placeholder="পৃষ্ঠা নং"
+                  maxLength={30}
+                  className="w-full text-sm font-semibold text-zinc-900 placeholder:text-zinc-400 focus:outline-none"
+                />
+              </div>
+            </div>
+          </div>
+
           {error && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700">
+            <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-semibold text-rose-700">
               {error}
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">ক্রমিক নং</label>
-              <input
-                type="text"
-                value={serialNo}
-                onChange={(e) => setSerialNo(e.target.value)}
-                placeholder={numeralFormat === 'bn' ? toBnDigits(nextSerialNo) : String(nextSerialNo)}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 font-mono-num"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">খাতার পৃষ্ঠা নং</label>
-              <input
-                type="text"
-                value={pageNo}
-                onChange={(e) => setPageNo(e.target.value)}
-                placeholder="যেমন: ৩১৯"
-                maxLength={30}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              কাস্টমারের নাম <span className="text-red-600">*</span>
-            </label>
+          {/* Icon-prefixed Outlined Inputs (Screenshot 2) */}
+          <div className="flex items-center gap-3 px-4 py-3 border border-zinc-300 rounded-2xl focus-within:border-[#B91C1C] focus-within:ring-1 focus-within:ring-[#B91C1C] bg-white">
+            <User className="w-4 h-4 text-zinc-500 shrink-0" />
             <input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="যেমন: রহিম মিয়া (করিমের ছেলে)"
+              placeholder="কাস্টমারের নাম *"
               maxLength={120}
               required
-              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              className="w-full text-sm sm:text-base text-zinc-900 placeholder:text-zinc-400 focus:outline-none"
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">ঠিকানা / পাড়া / গ্রাম</label>
-              <input
-                type="text"
-                value={address}
-                onChange={(e) => setAddress(e.target.value)}
-                placeholder="যেমন: শিকারপুর / নিমবাড়ি"
-                maxLength={120}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">মোবাইল নম্বর</label>
-              <input
-                type="text"
-                value={mobile}
-                onChange={(e) => setMobile(e.target.value)}
-                placeholder="017XXXXXXXX"
-                maxLength={30}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 font-mono-num"
-              />
-            </div>
+          <div className="flex items-center gap-3 px-4 py-3 border border-zinc-300 rounded-2xl focus-within:border-[#B91C1C] focus-within:ring-1 focus-within:ring-[#B91C1C] bg-white">
+            <Phone className="w-4 h-4 text-zinc-500 shrink-0" />
+            <input
+              type="text"
+              value={mobile}
+              onChange={(e) => setMobile(e.target.value)}
+              placeholder="মোবাইল নম্বর (যেমন: 017XXXXXXXX)"
+              maxLength={30}
+              className="w-full text-sm sm:text-base text-zinc-900 placeholder:text-zinc-400 focus:outline-none font-mono-num"
+            />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="flex items-center gap-3 px-4 py-3 border border-zinc-300 rounded-2xl focus-within:border-[#B91C1C] focus-within:ring-1 focus-within:ring-[#B91C1C] bg-white">
+            <MapPin className="w-4 h-4 text-zinc-500 shrink-0" />
+            <input
+              type="text"
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              placeholder="ঠিকানা / পাড়া / গ্রাম (যেমন: শিকারপুর)"
+              maxLength={120}
+              className="w-full text-sm sm:text-base text-zinc-900 placeholder:text-zinc-400 focus:outline-none"
+            />
+          </div>
+
+          {/* Financial Opening Amounts */}
+          {customer && (
+            <div className="p-3 bg-amber-50 border border-amber-200 rounded-2xl text-[11px] text-amber-900 leading-relaxed">
+              <strong>টিপস:</strong> নতুন মাল বাকি বা নতুন জমা আগের টাকার সাথে অটো যোগ করতে কাস্টমারের কার্ডে ঢুকে{' '}
+              <strong>+ নতুন বাকি</strong> বা <strong>+ টাকা জমা</strong> ঘর ব্যবহার করুন। এখানে শুধু মোবাইল নম্বর যোগ বা ভুল সংশোধন করুন।
+            </div>
+          )}
+          <div className="grid grid-cols-3 gap-2.5 pt-1">
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">মোট পাওনা টাকা</label>
+              <label className="block text-[11px] font-bold text-[#B91C1C] mb-1">
+                মোট পাওনা (৳)
+              </label>
               <input
                 type="text"
                 value={totalDue}
                 onChange={(e) => setTotalDue(e.target.value)}
-                placeholder="0"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 font-mono-num"
+                placeholder="০"
+                className="w-full px-3 py-2.5 text-sm font-bold border border-zinc-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#B91C1C] font-mono-num"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">জমা নগদ</label>
+              <label className="block text-[11px] font-bold text-emerald-700 mb-1">
+                নগদ জমা (৳)
+              </label>
               <input
                 type="text"
                 value={cashPaid}
                 onChange={(e) => setCashPaid(e.target.value)}
-                placeholder="0"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 font-mono-num"
+                placeholder="০"
+                className="w-full px-3 py-2.5 text-sm font-bold border border-zinc-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600 font-mono-num"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">জমা ব্যাংক / বিকাশ</label>
+              <label className="block text-[11px] font-bold text-sky-700 mb-1">
+                ব্যাংক/বিকাশ (৳)
+              </label>
               <input
                 type="text"
                 value={bankPaid}
                 onChange={(e) => setBankPaid(e.target.value)}
-                placeholder="0"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 font-mono-num"
+                placeholder="০"
+                className="w-full px-3 py-2.5 text-sm font-bold border border-zinc-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-600 font-mono-num"
               />
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">নোট / মন্তব্য</label>
+          <div className="flex items-center gap-3 px-4 py-3 border border-zinc-300 rounded-2xl focus-within:border-[#B91C1C] bg-white">
+            <StickyNote className="w-4 h-4 text-zinc-500 shrink-0" />
             <input
               type="text"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="যেমন: তারিখ বা পূর্বের নাম নোট"
+              placeholder="নোট / মন্তব্য (ঐচ্ছিক)"
               maxLength={300}
-              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              className="w-full text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none"
             />
           </div>
 
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
-            >
-              বাতিল
-            </button>
+          <div className="pt-2">
             <button
               type="submit"
-              disabled={saving}
-              className="px-5 py-2 text-sm font-medium text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-lg cursor-pointer"
+              disabled={saving || !name.trim()}
+              className="w-full py-3.5 text-sm sm:text-base font-bold text-white bg-[#B91C1C] hover:bg-[#991B1B] disabled:opacity-45 rounded-full transition-colors cursor-pointer"
             >
-              {saving ? 'সেভ হচ্ছে...' : 'সংরক্ষণ করুন'}
+              {saving ? 'সংরক্ষণ হচ্ছে...' : 'নিশ্চিত করুন'}
             </button>
           </div>
         </form>

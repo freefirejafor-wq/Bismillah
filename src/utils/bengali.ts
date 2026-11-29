@@ -100,8 +100,64 @@ export function buildWhatsAppReminderUrl(
   return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
 }
 
+export function buildSmsReminderUrl(
+  customer: Customer,
+  shopName: string,
+  dateLabel: string
+): string | null {
+  const digits = toEnDigits(customer.mobile).replace(/\D/g, '');
+  if (digits.length < 10) return null;
+  const paid = customer.cashPaid + customer.bankPaid;
+  const remaining = getRemainingBalance(customer);
+  const message =
+    `আসসালামু আলাইকুম ${customer.name}, ` +
+    `${shopName} (${toBnDigits(dateLabel)}) হিসাব: ` +
+    `মোট পাওনা ${formatAmount(customer.totalDue, 'bn')}৳, ` +
+    `জমা ${formatAmount(paid, 'bn')}৳, ` +
+    `অবশিষ্ট বাকি ${formatAmount(remaining, 'bn')}৳। ধন্যবাদ।`;
+  return `sms:${digits}?body=${encodeURIComponent(message)}`;
+}
+
+export function isTodayDateStr(dateStr: string): boolean {
+  const normalized = toEnDigits(dateStr).replace(/[/\-]/g, '.').trim();
+  const todayEn = getTodayDateLabel('en');
+  return normalized === todayEn;
+}
+
 export function getTelHref(mobile: string): string | null {
   const digits = toEnDigits(mobile).replace(/\D/g, '');
   if (digits.length < 6) return null;
   return `tel:${digits}`;
+}
+
+export function getBengaliInitial(name: string): string {
+  const trimmed = name.trim();
+  if (!trimmed) return 'ক';
+  // Strip common honorifics like মোঃ / মো: so avatar shows meaningful first syllable
+  const cleaned = trimmed.replace(/^(মোঃ|মো:|মো\.|হাজী|মাওঃ|ডাঃ|ইঞ্জিঃ)\s*/u, '').trim() || trimmed;
+  // Capture first grapheme cluster (letter + optional vowel sign/kar)
+  const chars = Array.from(cleaned);
+  if (chars.length >= 2 && /[\u09BE-\u09CC\u09D7\u0981-\u0983]/u.test(chars[1])) {
+    return chars[0] + chars[1];
+  }
+  return chars[0].toUpperCase();
+}
+
+const AVATAR_TONES = [
+  'bg-emerald-100 text-emerald-900',
+  'bg-orange-100 text-orange-900',
+  'bg-sky-100 text-sky-900',
+  'bg-amber-100 text-amber-900',
+  'bg-rose-100 text-rose-900',
+  'bg-indigo-100 text-indigo-900',
+  'bg-teal-100 text-teal-900',
+  'bg-purple-100 text-purple-900',
+] as const;
+
+export function getAvatarTone(seed: string): string {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+  }
+  return AVATAR_TONES[hash % AVATAR_TONES.length];
 }

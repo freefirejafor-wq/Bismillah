@@ -1,0 +1,189 @@
+import React, { useEffect, useState } from 'react';
+import { ArrowLeft, Tag } from 'lucide-react';
+import { CONSTRUCTION_MATERIALS } from '../constants/materials.ts';
+import type { NumeralFormat } from '../types.ts';
+import { formatNumberText, parseFlexibleNumber } from '../utils/bengali.ts';
+
+interface MarketRatesModalProps {
+  open: boolean;
+  materialRates?: Record<string, number>;
+  numeralFormat: NumeralFormat;
+  onClose: () => void;
+  onSave: (rates: Record<string, number>) => Promise<void>;
+}
+
+export function MarketRatesModal({
+  open,
+  materialRates,
+  numeralFormat,
+  onClose,
+  onSave,
+}: MarketRatesModalProps) {
+  const [inputs, setInputs] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const next: Record<string, string> = {};
+    CONSTRUCTION_MATERIALS.forEach((mat) => {
+      const val = materialRates?.[mat.id];
+      next[mat.id] = typeof val === 'number' && val > 0 ? String(val) : '';
+    });
+    setInputs(next);
+    setError(null);
+  }, [open, materialRates]);
+
+  if (!open) return null;
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setError(null);
+    try {
+      const cleaned: Record<string, number> = {};
+      CONSTRUCTION_MATERIALS.forEach((mat) => {
+        const parsed = parseFlexibleNumber(inputs[mat.id] ?? '');
+        if (parsed > 0) {
+          cleaned[mat.id] = parsed;
+        }
+      });
+      await onSave(cleaned);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'বাজার দর সংরক্ষণ করা যায়নি।');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleClearAll = () => {
+    const empty: Record<string, string> = {};
+    CONSTRUCTION_MATERIALS.forEach((mat) => {
+      empty[mat.id] = '';
+    });
+    setInputs(empty);
+  };
+
+  const hasAnyValue = Object.values(inputs).some((v) => v.trim() !== '');
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-zinc-950/55 flex items-end sm:items-center justify-center sm:p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="bg-white w-full sm:max-w-lg sm:rounded-3xl rounded-t-3xl border border-zinc-200 max-h-[92vh] flex flex-col overflow-hidden">
+        {/* Header */}
+        <div className="px-4 py-3.5 border-b border-zinc-200 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="পেছনে যান"
+              className="p-2 -ml-1 text-zinc-700 hover:bg-zinc-100 rounded-full cursor-pointer"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+            <div>
+              <h2 className="text-base sm:text-lg font-bold text-zinc-900 flex items-center gap-1.5">
+                <Tag className="w-4 h-4 text-[#B91C1C]" />
+                <span>আজকের বাজার দর</span>
+              </h2>
+              <p className="text-[11px] text-zinc-500">
+                একবার দর সেভ রাখলে শুধু পরিমাণ লিখলেই মোট টাকা অটো বসে যাবে
+              </p>
+            </div>
+          </div>
+
+          {hasAnyValue && (
+            <button
+              type="button"
+              onClick={handleClearAll}
+              className="text-xs font-bold text-[#B91C1C] hover:underline cursor-pointer shrink-0 px-2"
+            >
+              সব মুছুন
+            </button>
+          )}
+        </div>
+
+        <form onSubmit={handleSubmit} className="overflow-y-auto p-5 space-y-4">
+          {error && (
+            <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-semibold text-rose-800">
+              {error}
+            </div>
+          )}
+
+          {/* Straight Serial Market Rate Table */}
+          <div className="border border-zinc-200 rounded-2xl overflow-hidden divide-y divide-zinc-200">
+            <div className="grid grid-cols-[1.2fr_0.8fr_1fr] gap-2 px-3.5 py-2.5 bg-zinc-50 text-[11px] font-bold text-zinc-600">
+              <span>মালামাল</span>
+              <span className="text-center">মূল একক</span>
+              <span className="text-right pr-1">ডিফল্ট দর (৳)</span>
+            </div>
+
+            {CONSTRUCTION_MATERIALS.map((mat, idx) => {
+              const val = inputs[mat.id] ?? '';
+              const hasRate = parseFlexibleNumber(val) > 0;
+              return (
+                <div
+                  key={mat.id}
+                  className={`grid grid-cols-[1.2fr_0.8fr_1fr] gap-2 px-3.5 py-2.5 items-center ${
+                    hasRate ? 'bg-red-50/35' : 'bg-white'
+                  }`}
+                >
+                  <div className="flex items-baseline gap-1.5 min-w-0">
+                    <span className="text-xs font-mono-num text-zinc-400 shrink-0">
+                      {formatNumberText(idx + 1, numeralFormat)}.
+                    </span>
+                    <span className="text-sm font-bold text-zinc-900 truncate">{mat.label}</span>
+                  </div>
+
+                  <span className="text-xs text-zinc-500 text-center">প্রতি {mat.defaultUnit}</span>
+
+                  <div className="relative">
+                    <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-zinc-400">
+                      ৳
+                    </span>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={val}
+                      onChange={(e) =>
+                        setInputs((prev) => ({
+                          ...prev,
+                          [mat.id]: e.target.value,
+                        }))
+                      }
+                      placeholder="দর লিখুন"
+                      maxLength={15}
+                      aria-label={`${mat.label} ডিফল্ট দর`}
+                      className={`w-full h-9 pl-7 pr-2.5 text-sm text-right bg-white border rounded-xl focus:outline-none focus:ring-2 focus:ring-[#B91C1C] font-mono-num ${
+                        hasRate
+                          ? 'border-[#B91C1C]/60 font-bold text-[#B91C1C]'
+                          : 'border-zinc-300 text-zinc-900'
+                      }`}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <p className="text-[11px] text-zinc-500 leading-relaxed">
+            টিপস: কোনো কাস্টমারের জন্য আলাদা দামে বিক্রি করলে কাস্টমারের কার্ডেই সরাসরি সেই লাইনের দর বদলে নিতে পারবেন—তাতে এই ডিফল্ট দর পরিবর্তন হবে না।
+          </p>
+
+          <button
+            type="submit"
+            disabled={saving}
+            className="w-full py-3.5 text-sm sm:text-base font-bold text-white bg-[#B91C1C] hover:bg-[#991B1B] disabled:opacity-50 rounded-full cursor-pointer transition-colors"
+          >
+            {saving ? 'সংরক্ষণ হচ্ছে...' : 'বাজার দর সংরক্ষণ করুন'}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}

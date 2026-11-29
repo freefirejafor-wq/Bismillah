@@ -23,6 +23,19 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == shopId;
     }
 
+    function isValidMaterialRates(rates) {
+      return rates is map
+        && rates.size() <= 10
+        && rates.keys().hasOnly(['ইট', 'বালু', 'রড', 'সিমেন্ট', 'কনক্রিট', 'রিং', 'অন্যান্য'])
+        && (!('ইট' in rates) || (rates['ইট'] is number && rates['ইট'] >= 0 && rates['ইট'] <= 1000000000))
+        && (!('বালু' in rates) || (rates['বালু'] is number && rates['বালু'] >= 0 && rates['বালু'] <= 1000000000))
+        && (!('রড' in rates) || (rates['রড'] is number && rates['রড'] >= 0 && rates['রড'] <= 1000000000))
+        && (!('সিমেন্ট' in rates) || (rates['সিমেন্ট'] is number && rates['সিমেন্ট'] >= 0 && rates['সিমেন্ট'] <= 1000000000))
+        && (!('কনক্রিট' in rates) || (rates['কনক্রিট'] is number && rates['কনক্রিট'] >= 0 && rates['কনক্রিট'] <= 1000000000))
+        && (!('রিং' in rates) || (rates['রিং'] is number && rates['রিং'] >= 0 && rates['রিং'] <= 1000000000))
+        && (!('অন্যান্য' in rates) || (rates['অন্যান্য'] is number && rates['অন্যান্য'] >= 0 && rates['অন্যান্য'] <= 1000000000));
+    }
+
     // Validation Blueprints
     function isValidShop(data) {
       return data.keys().hasAll([
@@ -31,7 +44,7 @@ service cloud.firestore {
       ])
       && data.keys().hasOnly([
         'ownerId', 'shopName', 'shopAddress', 'shopPhone',
-        'activeHalkhataId', 'numeralFormat', 'createdAt', 'updatedAt'
+        'activeHalkhataId', 'numeralFormat', 'materialRates', 'createdAt', 'updatedAt'
       ])
       && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
       && data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 120
@@ -39,6 +52,7 @@ service cloud.firestore {
       && data.shopPhone is string && data.shopPhone.size() <= 30
       && data.activeHalkhataId is string && data.activeHalkhataId.size() <= 128
       && data.numeralFormat is string && (data.numeralFormat == 'bn' || data.numeralFormat == 'en')
+      && (!('materialRates' in data) || isValidMaterialRates(data.materialRates))
       && data.createdAt is timestamp
       && data.updatedAt is timestamp;
     }
@@ -86,7 +100,8 @@ service cloud.firestore {
         'ownerId', 'customerId', 'customerName', 'type', 'amount', 'dateStr', 'note', 'createdAt'
       ])
       && data.keys().hasOnly([
-        'ownerId', 'customerId', 'customerName', 'type', 'amount', 'dateStr', 'note', 'createdAt'
+        'ownerId', 'customerId', 'customerName', 'type', 'amount', 'dateStr', 'note', 'createdAt',
+        'material', 'quantity', 'unit', 'unitPrice'
       ])
       && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
       && data.customerId is string && isValidId(data.customerId)
@@ -95,6 +110,10 @@ service cloud.firestore {
       && data.amount is number && data.amount > 0 && data.amount <= 1000000000
       && data.dateStr is string && data.dateStr.size() >= 1 && data.dateStr.size() <= 40
       && data.note is string && data.note.size() <= 200
+      && (!('material' in data) || (data.material is string && data.material.size() <= 40))
+      && (!('quantity' in data) || (data.quantity is string && data.quantity.size() <= 30))
+      && (!('unit' in data) || (data.unit is string && data.unit.size() <= 20))
+      && (!('unitPrice' in data) || (data.unitPrice is number && data.unitPrice >= 0 && data.unitPrice <= 1000000000))
       && data.createdAt is timestamp;
     }
 
@@ -124,7 +143,8 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          incoming().diff(existing()).affectedKeys().hasOnly(['shopName', 'shopAddress', 'shopPhone', 'numeralFormat', 'updatedAt'])
+          incoming().diff(existing()).affectedKeys().hasOnly(['shopName', 'shopAddress', 'shopPhone', 'numeralFormat', 'materialRates', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['materialRates', 'updatedAt'])
           || incoming().diff(existing()).affectedKeys().hasOnly(['activeHalkhataId', 'updatedAt'])
         );
       allow delete: if false;

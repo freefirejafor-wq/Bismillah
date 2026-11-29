@@ -1,8 +1,15 @@
 @import "tailwindcss";
 
 @layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
+
   body {
     font-family: "Noto Sans Bengali", "Hind Siliguri", system-ui, -apple-system, sans-serif;
+    background-color: #f4f5f7;
+    color: #18181b;
   }
 
   .font-display-bn {
@@ -13,6 +20,13 @@
     font-family: "Noto Sans Bengali", "Hind Siliguri", system-ui, sans-serif;
     font-variant-numeric: tabular-nums;
     letter-spacing: 0.015em;
+  }
+
+  .bg-heritage-grid {
+    background-image:
+      linear-gradient(to right, rgba(255, 255, 255, 0.055) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.055) 1px, transparent 1px);
+    background-size: 28px 28px;
   }
 }
 

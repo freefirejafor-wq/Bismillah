@@ -13,6 +13,7 @@ export interface ShopProfile {
   shopPhone: string;
   activeHalkhataId: string;
   numeralFormat: NumeralFormat;
+  materialRates?: Record<string, number>;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -52,7 +53,23 @@ export interface Transaction {
   amount: number;
   dateStr: string;
   note: string;
+  material?: string;
+  quantity?: string;
+  unit?: string;
+  unitPrice?: number;
   createdAt?: unknown;
+}
+
+export interface TransactionSubmitPayload {
+  customer: Customer;
+  type: TransactionType;
+  amount: number;
+  dateStr: string;
+  note: string;
+  material?: string;
+  quantity?: string;
+  unit?: string;
+  unitPrice?: number;
 }
 
 export interface ScannedCustomerDraft {

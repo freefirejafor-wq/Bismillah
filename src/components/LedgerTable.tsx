@@ -1,6 +1,8 @@
 import {
+  ChevronRight,
   FileText,
   MessageCircle,
+  MessageSquare,
   Pencil,
   Phone,
   Plus,
@@ -10,10 +12,13 @@ import {
 } from 'lucide-react';
 import type { Customer, HalkhataSession, NumeralFormat, ShopProfile } from '../types.ts';
 import {
+  buildSmsReminderUrl,
   buildWhatsAppReminderUrl,
   formatAmount,
   formatNumberText,
   formatSerial,
+  getAvatarTone,
+  getBengaliInitial,
   getCustomerStatus,
   getRemainingBalance,
   getTelHref,
@@ -24,11 +29,13 @@ interface LedgerTableProps {
   totalCustomersCount: number;
   shop: ShopProfile;
   halkhata: HalkhataSession;
+  viewMode: 'tally' | 'table';
   isClosed: boolean;
   seeding?: boolean;
   onAddFirst: () => void;
   onSeedInitial?: () => Promise<void>;
   onQuickPay: (customer: Customer) => void;
+  onSelectCustomer: (customer: Customer) => void;
   onEditCustomer: (customer: Customer) => void;
   onDeleteCustomer: (customer: Customer) => void;
   onShowReceipt: (customer: Customer) => void;
@@ -39,11 +46,13 @@ export function LedgerTable({
   totalCustomersCount,
   shop,
   halkhata,
+  viewMode,
   isClosed,
   seeding,
   onAddFirst,
   onSeedInitial,
   onQuickPay,
+  onSelectCustomer,
   onEditCustomer,
   onDeleteCustomer,
   onShowReceipt,
@@ -61,19 +70,21 @@ export function LedgerTable({
     { totalDue: 0, cashPaid: 0, bankPaid: 0, remaining: 0 }
   );
 
+  const maxSerialNo = customers.reduce((max, c) => Math.max(max, c.serialNo), 0);
+
   if (customers.length === 0) {
     return (
-      <div className="bg-white border border-emerald-200 rounded-2xl p-8 sm:p-12 text-center space-y-4">
-        <p className="text-base sm:text-lg font-bold text-slate-900">
+      <div className="bg-white border border-zinc-200 rounded-3xl p-8 sm:p-12 text-center space-y-4">
+        <p className="text-base sm:text-lg font-bold text-zinc-900">
           {totalCustomersCount === 0
             ? 'এই হালখাতায় এখনো কোনো কাস্টমার যোগ করা হয়নি'
             : 'খোঁজা বা ফিল্টার অনুযায়ী কোনো কাস্টমার পাওয়া যায়নি'}
         </p>
-        <p className="text-sm text-slate-600 max-w-md mx-auto leading-relaxed">
+        <p className="text-sm text-zinc-500 max-w-md mx-auto leading-relaxed">
           {totalCustomersCount === 0
             ? onSeedInitial
               ? 'নতুন কাস্টমার যোগ করুন, অথবা আপনার পাঠানো ছবির ২২ জন কাস্টমারের হিসাব এক ক্লিকে লোড করে নিন।'
-              : 'উপরের "নতুন কাস্টমার" বাটনে ক্লিক করে আপনার প্রথম কাস্টমারের হিসাব যোগ করুন।'
+              : 'নিচের "নতুন কাস্টমার" বাটনে ট্যাপ করে আপনার প্রথম কাস্টমারের হিসাব শুরু করুন।'
             : 'অন্য নাম, পৃষ্ঠা নম্বর বা ফিল্টার দিয়ে আবার চেষ্টা করুন।'}
         </p>
         {!isClosed && (
@@ -83,20 +94,20 @@ export function LedgerTable({
                 type="button"
                 onClick={onSeedInitial}
                 disabled={seeding}
-                className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-emerald-900 bg-emerald-50 border border-emerald-300 hover:bg-emerald-100 disabled:opacity-60 rounded-xl cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-bold text-[#A8121B] bg-red-50 border border-red-200 hover:bg-red-100 disabled:opacity-60 rounded-full cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" />
                 <span>
                   {seeding
                     ? 'লোড হচ্ছে...'
-                    : 'ছবির ২২ জন কাস্টমার লোড করুন (১৪.১২.২৫)'}
+                    : 'ছবির ২২ জন কাস্টমার লোড করুন (১৪.১২.২৬)'}
                 </span>
               </button>
             )}
             <button
               type="button"
               onClick={onAddFirst}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-xl cursor-pointer"
+              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white bg-[#B91C1C] hover:bg-[#991B1B] rounded-full cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>নতুন কাস্টমার যোগ করুন</span>
@@ -107,28 +118,238 @@ export function LedgerTable({
     );
   }
 
+  // TallyKhata Smart Mobile/Modern List View (Screenshot 4)
+  if (viewMode === 'tally') {
+    return (
+      <div className="bg-white border border-zinc-200 rounded-3xl overflow-hidden">
+        <div className="px-4 sm:px-5 py-3 border-b border-zinc-100 flex items-center justify-between gap-2 text-xs font-bold text-zinc-500 bg-[#FAFAFB]">
+          <div className="flex flex-wrap items-center gap-x-1.5 min-w-0">
+            <span>কাস্টমার {formatNumberText(customers.length, fmt)} জন</span>
+            {maxSerialNo > customers.length && (
+              <span className="text-[11px] font-medium text-zinc-400">
+                (সর্বোচ্চ নং {formatNumberText(maxSerialNo, fmt)})
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className="text-[#B91C1C]">পাবো</span>
+            <span>/</span>
+            <span className="text-emerald-700">পরিশোধ</span>
+          </div>
+        </div>
+
+        <div className="divide-y divide-zinc-100">
+          {customers.map((c) => {
+            const remaining = getRemainingBalance(c);
+            const status = getCustomerStatus(c);
+            const initial = getBengaliInitial(c.name);
+            const avatarTone = getAvatarTone(c.name);
+            const telHref = getTelHref(c.mobile);
+            const smsHref = buildSmsReminderUrl(c, shop.shopName, halkhata.dateLabel);
+            const waHref = buildWhatsAppReminderUrl(c, shop.shopName, halkhata.dateLabel);
+
+            return (
+              <div
+                key={c.id}
+                className="px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-red-50/25 transition-colors"
+              >
+                {/* Main Clickable Customer Row */}
+                <button
+                  type="button"
+                  onClick={() => onSelectCustomer(c)}
+                  className="flex items-center gap-3.5 min-w-0 flex-1 text-left cursor-pointer group focus:outline-none"
+                >
+                  <div
+                    className={`w-11 h-11 rounded-full flex items-center justify-center font-bold text-sm sm:text-base shrink-0 ${avatarTone}`}
+                  >
+                    {initial}
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-bold text-sm sm:text-base text-zinc-900 group-hover:text-[#B91C1C] truncate transition-colors">
+                        {c.name}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-1.5 text-[11px] sm:text-xs text-zinc-500 font-mono-num mt-0.5">
+                      <span>নং {formatSerial(c.serialNo, fmt)}</span>
+                      {c.pageNo && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>পৃষ্ঠা {formatNumberText(c.pageNo, fmt)}</span>
+                        </>
+                      )}
+                      {c.address && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="truncate max-w-[140px] sm:max-w-none">{c.address}</span>
+                        </>
+                      )}
+                    </div>
+                    {c.mobile ? (
+                      <div className="flex items-center gap-1 text-[11px] sm:text-xs font-semibold text-emerald-700 font-mono-num mt-0.5">
+                        <Phone className="w-3 h-3 shrink-0" />
+                        <span className="truncate">{formatNumberText(c.mobile, fmt)}</span>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-1 text-[11px] text-zinc-400 mt-0.5">
+                        <Phone className="w-3 h-3 shrink-0 opacity-60" />
+                        <span>মোবাইল নম্বর নেই</span>
+                      </div>
+                    )}
+                    {c.notes && (
+                      <p className="text-[11px] text-amber-800 font-medium truncate mt-0.5">
+                        {c.notes}
+                      </p>
+                    )}
+                  </div>
+                </button>
+
+                {/* Desktop Quick Actions (hidden on xs so mobile stays ultra-clean like Screenshot 4) */}
+                <div className="hidden md:flex items-center gap-1 shrink-0">
+                  {telHref && (
+                    <a
+                      href={telHref}
+                      title="কল করুন"
+                      className="p-2 text-emerald-700 hover:bg-emerald-50 rounded-full"
+                    >
+                      <Phone className="w-4 h-4" />
+                    </a>
+                  )}
+                  {smsHref && (
+                    <a
+                      href={smsHref}
+                      title="SMS পাঠান"
+                      className="p-2 text-amber-700 hover:bg-amber-50 rounded-full"
+                    >
+                      <MessageSquare className="w-4 h-4" />
+                    </a>
+                  )}
+                  {waHref && (
+                    <a
+                      href={waHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="WhatsApp মেসেজ"
+                      className="p-2 text-green-700 hover:bg-green-50 rounded-full"
+                    >
+                      <MessageCircle className="w-4 h-4" />
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onShowReceipt(c)}
+                    title="রসিদ ও PDF"
+                    className="p-2 text-zinc-600 hover:bg-zinc-100 rounded-full cursor-pointer"
+                  >
+                    <FileText className="w-4 h-4" />
+                  </button>
+                  {!isClosed && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => onEditCustomer(c)}
+                        title="এডিট করুন"
+                        className="p-2 text-zinc-600 hover:bg-zinc-100 rounded-full cursor-pointer"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteCustomer(c)}
+                        title="মুছে ফেলুন"
+                        className="p-2 text-rose-600 hover:bg-rose-50 rounded-full cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </>
+                  )}
+                </div>
+
+                {/* Mobile 1-Tap Call Button */}
+                {telHref && (
+                  <a
+                    href={telHref}
+                    aria-label="কল করুন"
+                    title="কল করুন"
+                    className="md:hidden p-2 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-full shrink-0"
+                  >
+                    <Phone className="w-4 h-4" />
+                  </a>
+                )}
+
+                {/* Right Balance + Chevron */}
+                <button
+                  type="button"
+                  onClick={() => onSelectCustomer(c)}
+                  className="flex items-center gap-1.5 text-right shrink-0 cursor-pointer pl-1"
+                >
+                  <div>
+                    <div
+                      className={`text-sm sm:text-base font-bold font-mono-num ${
+                        status === 'paid' ? 'text-emerald-700' : 'text-[#B91C1C]'
+                      }`}
+                    >
+                      {formatAmount(remaining, fmt)}
+                    </div>
+                    <div
+                      className={`text-[10px] font-bold ${
+                        status === 'paid'
+                          ? 'text-emerald-700'
+                          : status === 'partial'
+                          ? 'text-amber-700'
+                          : 'text-[#B91C1C]/80'
+                      }`}
+                    >
+                      {status === 'paid' ? 'পরিশোধ' : status === 'partial' ? 'আংশিক' : 'পাবো'}
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-zinc-400 shrink-0" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Clean Totals Footer */}
+        <div className="px-4 sm:px-5 py-3.5 bg-[#FAFAFB] border-t border-zinc-200 flex flex-wrap items-center justify-between gap-2 text-xs font-mono-num">
+          <span className="font-bold text-zinc-700">
+            মোট পাওনা: {formatAmount(totals.totalDue, fmt)} ৳ · আদায়:{' '}
+            <strong className="text-emerald-700">
+              {formatAmount(totals.cashPaid + totals.bankPaid, fmt)} ৳
+            </strong>
+          </span>
+          <span className="font-bold text-[#B91C1C] text-sm">
+            মোট পাবো: ৳ {formatAmount(totals.remaining, fmt)}
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  // Classic Horizontal-Scrollable Multi-Column Spreadsheet Table Mode
   return (
-    <div className="bg-white border border-slate-300 rounded-2xl overflow-hidden">
+    <div className="bg-white border border-zinc-200 rounded-3xl overflow-hidden">
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-xs sm:text-sm">
           <thead>
             <tr className="text-white text-xs sm:text-[13px] font-bold">
-              <th className="py-3 px-2.5 text-center w-12 bg-emerald-900 border-r border-emerald-700/70 whitespace-nowrap">
+              <th className="py-3 px-2.5 text-center w-12 bg-[#A8121B] border-r border-red-800/70 whitespace-nowrap">
                 নং
               </th>
-              <th className="py-3 px-2.5 text-center w-16 bg-emerald-900 border-r border-emerald-700/70 whitespace-nowrap">
+              <th className="py-3 px-2.5 text-center w-16 bg-[#A8121B] border-r border-red-800/70 whitespace-nowrap">
                 পৃষ্ঠা
               </th>
-              <th className="py-3 px-3 text-left min-w-[220px] bg-emerald-900 border-r border-emerald-700/70 whitespace-nowrap">
-                নাম
+              <th className="py-3 px-3 text-left min-w-[220px] bg-[#A8121B] border-r border-red-800/70 whitespace-nowrap">
+                নাম (ক্লিক করে বিস্তারিত)
               </th>
-              <th className="py-3 px-3 text-left min-w-[130px] bg-emerald-900 border-r border-emerald-700/70 whitespace-nowrap">
+              <th className="py-3 px-3 text-left min-w-[130px] bg-[#A8121B] border-r border-red-800/70 whitespace-nowrap">
                 ঠিকানা
               </th>
-              <th className="py-3 px-3 text-left min-w-[120px] bg-emerald-900 border-r border-emerald-700/70 whitespace-nowrap">
+              <th className="py-3 px-3 text-left min-w-[120px] bg-[#A8121B] border-r border-red-800/70 whitespace-nowrap">
                 মোবাইল
               </th>
-              <th className="py-3 px-3 text-right min-w-[105px] bg-indigo-900 border-r border-indigo-700/70 whitespace-nowrap">
+              <th className="py-3 px-3 text-right min-w-[105px] bg-zinc-900 border-r border-zinc-700 whitespace-nowrap">
                 টাকা (পাওনা)
               </th>
               <th className="py-3 px-3 text-right min-w-[95px] bg-emerald-700 border-r border-emerald-600 whitespace-nowrap">
@@ -137,64 +358,85 @@ export function LedgerTable({
               <th className="py-3 px-3 text-right min-w-[95px] bg-sky-800 border-r border-sky-700 whitespace-nowrap">
                 জমা ব্যাংক
               </th>
-              <th className="py-3 px-3 text-right min-w-[115px] bg-rose-800 border-r border-rose-700 whitespace-nowrap">
+              <th className="py-3 px-3 text-right min-w-[115px] bg-[#B91C1C] border-r border-red-700 whitespace-nowrap">
                 অবশিষ্ট বাকি
               </th>
-              <th className="py-3 px-3 text-right min-w-[175px] bg-slate-800 whitespace-nowrap">
+              <th className="py-3 px-3 text-right min-w-[205px] bg-zinc-800 whitespace-nowrap">
                 কার্যক্রম
               </th>
             </tr>
           </thead>
 
-          <tbody className="divide-y divide-slate-200">
+          <tbody className="divide-y divide-zinc-200">
             {customers.map((c) => {
               const remaining = getRemainingBalance(c);
               const status = getCustomerStatus(c);
               const telHref = getTelHref(c.mobile);
+              const smsHref = buildSmsReminderUrl(c, shop.shopName, halkhata.dateLabel);
               const waHref = buildWhatsAppReminderUrl(c, shop.shopName, halkhata.dateLabel);
 
               return (
                 <tr
                   key={c.id}
-                  className="odd:bg-white even:bg-slate-50/70 hover:bg-amber-50/60 transition-colors"
+                  className="odd:bg-white even:bg-zinc-50/70 hover:bg-red-50/40 transition-colors"
                 >
-                  <td className="py-2.5 px-2.5 text-center font-bold text-emerald-900 font-mono-num border-r border-slate-200 whitespace-nowrap">
+                  <td className="py-2.5 px-2.5 text-center font-bold text-[#A8121B] font-mono-num border-r border-zinc-200 whitespace-nowrap">
                     {formatSerial(c.serialNo, fmt)}
                   </td>
-                  <td className="py-2.5 px-2.5 text-center font-medium text-slate-700 font-mono-num border-r border-slate-200 whitespace-nowrap">
+                  <td className="py-2.5 px-2.5 text-center font-medium text-zinc-700 font-mono-num border-r border-zinc-200 whitespace-nowrap">
                     {c.pageNo ? formatNumberText(c.pageNo, fmt) : '—'}
                   </td>
-                  <td className="py-2.5 px-3 border-r border-slate-200">
-                    <div className="font-bold text-slate-900 leading-snug">{c.name}</div>
-                    {c.notes && (
-                      <div className="text-[11px] text-amber-800 font-medium mt-0.5">
-                        {c.notes}
+                  <td className="py-2.5 px-3 border-r border-zinc-200">
+                    <button
+                      type="button"
+                      onClick={() => onSelectCustomer(c)}
+                      title="বিস্তারিত খাতা ও মালামাল দেখতে ক্লিক করুন"
+                      className="group text-left w-full cursor-pointer focus:outline-none focus-visible:underline"
+                    >
+                      <div className="font-bold text-zinc-950 group-hover:text-[#B91C1C] group-hover:underline leading-snug inline-flex items-center gap-1">
+                        <span>{c.name}</span>
+                        <ChevronRight className="w-3.5 h-3.5 text-[#B91C1C]/70 group-hover:translate-x-0.5 transition-transform shrink-0" />
                       </div>
-                    )}
+                      {c.notes && (
+                        <div className="text-[11px] text-amber-800 font-medium mt-0.5">
+                          {c.notes}
+                        </div>
+                      )}
+                    </button>
                   </td>
-                  <td className="py-2.5 px-3 text-slate-700 font-medium border-r border-slate-200 leading-snug">
+                  <td className="py-2.5 px-3 text-zinc-700 font-medium border-r border-zinc-200 leading-snug">
                     {c.address || '—'}
                   </td>
-                  <td className="py-2.5 px-3 text-slate-800 font-medium font-mono-num border-r border-slate-200 whitespace-nowrap">
-                    {c.mobile ? formatNumberText(c.mobile, fmt) : '—'}
+                  <td className="py-2.5 px-3 text-zinc-800 font-medium font-mono-num border-r border-zinc-200 whitespace-nowrap">
+                    {c.mobile && telHref ? (
+                      <a
+                        href={telHref}
+                        className="inline-flex items-center gap-1 text-emerald-700 hover:underline font-semibold"
+                      >
+                        <Phone className="w-3 h-3 shrink-0" />
+                        <span>{formatNumberText(c.mobile, fmt)}</span>
+                      </a>
+                    ) : (
+                      <span className="text-zinc-400">—</span>
+                    )}
                   </td>
-                  <td className="py-2.5 px-3 text-right font-bold text-indigo-950 bg-indigo-50/50 font-mono-num border-r border-slate-200 whitespace-nowrap">
+                  <td className="py-2.5 px-3 text-right font-bold text-zinc-950 bg-zinc-50/70 font-mono-num border-r border-zinc-200 whitespace-nowrap">
                     {formatAmount(c.totalDue, fmt)}
                   </td>
-                  <td className="py-2.5 px-3 text-right font-bold text-emerald-800 bg-emerald-50/50 font-mono-num border-r border-slate-200 whitespace-nowrap">
+                  <td className="py-2.5 px-3 text-right font-bold text-emerald-700 bg-emerald-50/40 font-mono-num border-r border-zinc-200 whitespace-nowrap">
                     {c.cashPaid > 0 ? formatAmount(c.cashPaid, fmt) : '—'}
                   </td>
-                  <td className="py-2.5 px-3 text-right font-bold text-sky-800 bg-sky-50/50 font-mono-num border-r border-slate-200 whitespace-nowrap">
+                  <td className="py-2.5 px-3 text-right font-bold text-sky-800 bg-sky-50/40 font-mono-num border-r border-zinc-200 whitespace-nowrap">
                     {c.bankPaid > 0 ? formatAmount(c.bankPaid, fmt) : '—'}
                   </td>
-                  <td className="py-2.5 px-3 text-right bg-rose-50/40 border-r border-slate-200 whitespace-nowrap">
+                  <td className="py-2.5 px-3 text-right bg-red-50/40 border-r border-zinc-200 whitespace-nowrap">
                     <div
                       className={`font-bold font-mono-num ${
                         status === 'paid'
                           ? 'text-emerald-700'
                           : status === 'partial'
                           ? 'text-amber-800'
-                          : 'text-rose-700'
+                          : 'text-[#B91C1C]'
                       }`}
                     >
                       {formatAmount(remaining, fmt)}
@@ -205,10 +447,10 @@ export function LedgerTable({
                           ? 'text-emerald-700'
                           : status === 'partial'
                           ? 'text-amber-700'
-                          : 'text-rose-700'
+                          : 'text-[#B91C1C]'
                       }`}
                     >
-                      {status === 'paid' ? 'পরিশোধ' : status === 'partial' ? 'আংশিক' : 'বাকি'}
+                      {status === 'paid' ? 'পরিশোধ' : status === 'partial' ? 'আংশিক' : 'পাবো'}
                     </div>
                   </td>
                   <td className="py-2.5 px-3 text-right whitespace-nowrap">
@@ -228,7 +470,7 @@ export function LedgerTable({
                         type="button"
                         onClick={() => onShowReceipt(c)}
                         title="রসিদ দেখুন ও PDF"
-                        className="p-1.5 text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg cursor-pointer"
+                        className="p-1.5 text-zinc-700 bg-zinc-100 hover:bg-zinc-200 rounded-lg cursor-pointer"
                       >
                         <FileText className="w-4 h-4" />
                       </button>
@@ -236,9 +478,18 @@ export function LedgerTable({
                         <a
                           href={telHref}
                           title="কল করুন"
-                          className="p-1.5 text-teal-700 bg-teal-50 hover:bg-teal-100 rounded-lg"
+                          className="p-1.5 text-emerald-800 bg-emerald-50 hover:bg-emerald-100 rounded-lg"
                         >
                           <Phone className="w-4 h-4" />
+                        </a>
+                      )}
+                      {smsHref && (
+                        <a
+                          href={smsHref}
+                          title="ফোন থেকে সাধারণ SMS পাঠান"
+                          className="p-1.5 text-amber-800 bg-amber-50 hover:bg-amber-100 rounded-lg"
+                        >
+                          <MessageSquare className="w-4 h-4" />
                         </a>
                       )}
                       {waHref && (
@@ -247,7 +498,7 @@ export function LedgerTable({
                           target="_blank"
                           rel="noopener noreferrer"
                           title="WhatsApp-এ হিসাব পাঠান"
-                          className="p-1.5 text-green-700 bg-green-50 hover:bg-green-100 rounded-lg"
+                          className="p-1.5 text-green-800 bg-green-50 hover:bg-green-100 rounded-lg"
                         >
                           <MessageCircle className="w-4 h-4" />
                         </a>
@@ -266,7 +517,7 @@ export function LedgerTable({
                             type="button"
                             onClick={() => onDeleteCustomer(c)}
                             title="মুছে ফেলুন"
-                            className="p-1.5 text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg cursor-pointer"
+                            className="p-1.5 text-[#B91C1C] bg-red-50 hover:bg-red-100 rounded-lg cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -280,23 +531,23 @@ export function LedgerTable({
           </tbody>
 
           <tfoot>
-            <tr className="bg-slate-900 text-white font-bold border-t-2 border-slate-700">
+            <tr className="bg-[#A8121B] text-white font-bold border-t-2 border-red-950">
               <td
                 colSpan={5}
-                className="py-3 px-3 text-right border-r border-slate-700 whitespace-nowrap"
+                className="py-3 px-3 text-right border-r border-red-800/70 whitespace-nowrap"
               >
                 মোট ({formatNumberText(customers.length, fmt)} জন কাস্টমার):
               </td>
-              <td className="py-3 px-3 text-right font-mono-num text-indigo-200 border-r border-slate-700 whitespace-nowrap">
+              <td className="py-3 px-3 text-right font-mono-num text-white border-r border-red-800/70 whitespace-nowrap">
                 {formatAmount(totals.totalDue, fmt)}
               </td>
-              <td className="py-3 px-3 text-right font-mono-num text-emerald-300 border-r border-slate-700 whitespace-nowrap">
+              <td className="py-3 px-3 text-right font-mono-num text-emerald-200 border-r border-red-800/70 whitespace-nowrap">
                 {formatAmount(totals.cashPaid, fmt)}
               </td>
-              <td className="py-3 px-3 text-right font-mono-num text-sky-300 border-r border-slate-700 whitespace-nowrap">
+              <td className="py-3 px-3 text-right font-mono-num text-sky-200 border-r border-red-800/70 whitespace-nowrap">
                 {formatAmount(totals.bankPaid, fmt)}
               </td>
-              <td className="py-3 px-3 text-right font-mono-num text-amber-300 border-r border-slate-700 whitespace-nowrap">
+              <td className="py-3 px-3 text-right font-mono-num text-amber-200 border-r border-red-800/70 whitespace-nowrap">
                 {formatAmount(totals.remaining, fmt)}
               </td>
               <td className="py-3 px-3" />

@@ -40,7 +40,9 @@ export function ShopSettingsModal({
   const [shopPhone, setShopPhone] = useState(shop.shopPhone);
   const [numeralFormat, setNumeralFormat] = useState<NumeralFormat>(shop.numeralFormat);
   const [hTitle, setHTitle] = useState(activeHalkhata?.title ?? 'হালখাতা');
-  const [hDate, setHDate] = useState(activeHalkhata?.dateLabel ?? '১৪.১২.২৫');
+  const [hDate, setHDate] = useState(
+    activeHalkhata?.dateLabel ?? getTodayDateLabel(shop.numeralFormat)
+  );
 
   const [newTitle, setNewTitle] = useState('');
   const [newDate, setNewDate] = useState('');
@@ -59,7 +61,7 @@ export function ShopSettingsModal({
     setShopPhone(shop.shopPhone);
     setNumeralFormat(shop.numeralFormat);
     setHTitle(activeHalkhata?.title ?? 'হালখাতা');
-    setHDate(activeHalkhata?.dateLabel ?? '১৪.১২.২৫');
+    setHDate(activeHalkhata?.dateLabel ?? getTodayDateLabel(shop.numeralFormat));
     setNewTitle('');
     setNewDate(getTodayDateLabel(shop.numeralFormat));
     setError(null);

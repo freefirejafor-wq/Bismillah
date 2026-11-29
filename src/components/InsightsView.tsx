@@ -1,0 +1,578 @@
+import { useMemo } from 'react';
+import {
+  ArrowDownLeft,
+  ArrowRight,
+  ArrowUpRight,
+  Banknote,
+  ChevronRight,
+  FileText,
+  Landmark,
+  MapPin,
+  MessageCircle,
+  MessageSquare,
+  Package,
+  Phone,
+  Wallet,
+} from 'lucide-react';
+import { CONSTRUCTION_MATERIALS } from '../constants/materials.ts';
+import type { Customer, HalkhataSession, ShopProfile, Transaction } from '../types.ts';
+import {
+  buildSmsReminderUrl,
+  buildWhatsAppReminderUrl,
+  formatAmount,
+  formatNumberText,
+  getAvatarTone,
+  getBengaliInitial,
+  getCustomerStatus,
+  getRemainingBalance,
+  getTelHref,
+  getTodayDateLabel,
+  isTodayDateStr,
+} from '../utils/bengali.ts';
+
+interface InsightsViewProps {
+  customers: Customer[];
+  transactions: Transaction[];
+  shop: ShopProfile;
+  halkhata: HalkhataSession;
+  isClosed: boolean;
+  onSelectCustomer: (customer: Customer) => void;
+  onQuickPay: (customer: Customer) => void;
+  onFilterByArea: (area: string) => void;
+  onGoToPdf: () => void;
+  onGoToTransactions: () => void;
+}
+
+export function InsightsView({
+  customers,
+  transactions,
+  shop,
+  halkhata,
+  isClosed,
+  onSelectCustomer,
+  onQuickPay,
+  onFilterByArea,
+  onGoToPdf,
+  onGoToTransactions,
+}: InsightsViewProps) {
+  const fmt = shop.numeralFormat;
+  const todayLabel = getTodayDateLabel(fmt);
+
+  const todaySummary = useMemo(() => {
+    return transactions.reduce(
+      (acc, tx) => {
+        if (!isTodayDateStr(tx.dateStr)) return acc;
+        acc.count += 1;
+        if (tx.type === 'cash') acc.cash += tx.amount;
+        else if (tx.type === 'bank') acc.bank += tx.amount;
+        else acc.dueAdded += tx.amount;
+        return acc;
+      },
+      { count: 0, cash: 0, bank: 0, dueAdded: 0 }
+    );
+  }, [transactions]);
+
+  const collectionStats = useMemo(() => {
+    let totalDue = 0;
+    let cashPaid = 0;
+    let bankPaid = 0;
+    let totalRemaining = 0;
+    let paidCount = 0;
+    let partialCount = 0;
+    let unpaidCount = 0;
+
+    customers.forEach((c) => {
+      totalDue += c.totalDue;
+      cashPaid += c.cashPaid;
+      bankPaid += c.bankPaid;
+      totalRemaining += getRemainingBalance(c);
+      const st = getCustomerStatus(c);
+      if (st === 'paid') paidCount += 1;
+      else if (st === 'partial') partialCount += 1;
+      else unpaidCount += 1;
+    });
+
+    const totalCollected = cashPaid + bankPaid;
+    const pct = totalDue > 0 ? Math.min(100, Math.round((totalCollected / totalDue) * 100)) : 0;
+    return {
+      totalDue,
+      cashPaid,
+      bankPaid,
+      totalCollected,
+      totalRemaining,
+      paidCount,
+      partialCount,
+      unpaidCount,
+      pct,
+    };
+  }, [customers]);
+
+  const materialStats = useMemo(() => {
+    const map = new Map<
+      string,
+      { label: string; amount: number; count: number; customerIds: Set<string> }
+    >();
+
+    transactions.forEach((tx) => {
+      if (tx.type !== 'due_added' || !tx.material) return;
+      const key = tx.material.trim();
+      if (!key) return;
+      const item = map.get(key) ?? {
+        label: key,
+        amount: 0,
+        count: 0,
+        customerIds: new Set<string>(),
+      };
+      item.amount += tx.amount;
+      item.count += 1;
+      item.customerIds.add(tx.customerId);
+      map.set(key, item);
+    });
+
+    const knownOrder = CONSTRUCTION_MATERIALS.map((m) => m.id);
+    const list = Array.from(map.values()).sort((a, b) => {
+      if (b.amount !== a.amount) return b.amount - a.amount;
+      return knownOrder.indexOf(a.label) - knownOrder.indexOf(b.label);
+    });
+
+    const grandTotal = list.reduce((sum, item) => sum + item.amount, 0);
+    return { list, grandTotal };
+  }, [transactions]);
+
+  const areaStats = useMemo(() => {
+    const map = new Map<
+      string,
+      { area: string; count: number; totalDue: number; collected: number; remaining: number }
+    >();
+
+    customers.forEach((c) => {
+      const key = c.address.trim() || 'ঠিকানা উল্লেখ নেই';
+      const item = map.get(key) ?? {
+        area: key,
+        count: 0,
+        totalDue: 0,
+        collected: 0,
+        remaining: 0,
+      };
+      item.count += 1;
+      item.totalDue += c.totalDue;
+      item.collected += c.cashPaid + c.bankPaid;
+      item.remaining += getRemainingBalance(c);
+      map.set(key, item);
+    });
+
+    return Array.from(map.values()).sort((a, b) => b.remaining - a.remaining);
+  }, [customers]);
+
+  const topUnpaid = useMemo(() => {
+    return [...customers]
+      .filter((c) => getRemainingBalance(c) > 0)
+      .sort((a, b) => getRemainingBalance(b) - getRemainingBalance(a))
+      .slice(0, 8);
+  }, [customers]);
+
+  const todayCollectedTotal = todaySummary.cash + todaySummary.bank;
+
+  return (
+    <div className="space-y-4">
+      {/* TallyKhata Cashbox-Style Top Split Card (Screenshot 5) */}
+      <section className="bg-white border border-zinc-200 rounded-3xl overflow-hidden">
+        {/* Top Two-Column Counter: আজকের মালামাল বাকি | আজকের মোট আদায় */}
+        <div className="grid grid-cols-2 divide-x divide-zinc-200 py-5 px-4 text-center">
+          <div>
+            <p className="text-xl sm:text-2xl font-bold text-zinc-950 font-mono-num">
+              {formatAmount(todaySummary.dueAdded, fmt)}
+            </p>
+            <p className="mt-1 text-xs font-medium text-zinc-500">
+              আজকের বেচা (বাকি) · {todayLabel}
+            </p>
+          </div>
+          <div>
+            <p className="text-xl sm:text-2xl font-bold text-emerald-700 font-mono-num">
+              {formatAmount(todayCollectedTotal, fmt)}
+            </p>
+            <p className="mt-1 text-xs font-medium text-zinc-500">আজকের মোট আদায়</p>
+          </div>
+        </div>
+
+        {/* Soft Sub-Bar: আজ নগদ পেলাম | আজ ব্যাংক/বিকাশ */}
+        <div className="grid grid-cols-2 divide-x divide-zinc-200 bg-[#F7F8FA] py-3 px-4 text-center text-xs sm:text-sm border-y border-zinc-100">
+          <div className="font-semibold text-zinc-700 font-mono-num">
+            আজ নগদ{' '}
+            <strong className="text-emerald-700">{formatAmount(todaySummary.cash, fmt)}</strong>
+          </div>
+          <div className="font-semibold text-zinc-700 font-mono-num">
+            আজ ব্যাংক/বিকাশ{' '}
+            <strong className="text-sky-700">{formatAmount(todaySummary.bank, fmt)}</strong>
+          </div>
+        </div>
+
+        {/* Action Pill Row matching Screenshot 5 ("রিপোর্ট" yellow pill + Progress bar) */}
+        <div className="px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onGoToPdf}
+              className="px-4 py-2 bg-[#FCE89C] hover:bg-[#F9DE78] text-zinc-900 rounded-full text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <FileText className="w-4 h-4" />
+              <span>রিপোর্ট / PDF</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onGoToTransactions}
+              className="px-4 py-2 bg-zinc-100 hover:bg-zinc-200 text-zinc-800 rounded-full text-xs sm:text-sm font-bold cursor-pointer transition-colors"
+            >
+              সব লেনদেন ({formatNumberText(transactions.length, fmt)})
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2.5 text-xs font-mono-num">
+            <span className="font-bold text-zinc-700">
+              মোট আদায় {formatNumberText(collectionStats.pct, fmt)}%
+            </span>
+            <div className="w-24 h-2 bg-zinc-100 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-emerald-600 rounded-full"
+                style={{ width: `${collectionStats.pct}%` }}
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* TallyKhata Cashbox Circular-Icon Category Rows (Screenshot 5) */}
+      <section className="bg-white border border-zinc-200 rounded-3xl overflow-hidden divide-y divide-zinc-100">
+        <button
+          type="button"
+          onClick={onGoToTransactions}
+          className="w-full px-5 py-4 flex items-center justify-between gap-3 hover:bg-zinc-50 transition-colors cursor-pointer text-left"
+        >
+          <div className="flex items-center gap-3.5">
+            <div className="w-10 h-10 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+              <ArrowDownLeft className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="text-sm sm:text-base font-bold text-zinc-900">মোট নগদ আদায়</p>
+              <p className="text-xs text-zinc-500">
+                পরিশোধ {formatNumberText(collectionStats.paidCount, fmt)} জন · আংশিক{' '}
+                {formatNumberText(collectionStats.partialCount, fmt)} জন
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 font-mono-num">
+            <span className="text-sm sm:text-base font-bold text-emerald-700">
+              ৳ {formatAmount(collectionStats.cashPaid, fmt)}
+            </span>
+            <ChevronRight className="w-4 h-4 text-zinc-400" />
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={onGoToTransactions}
+          className="w-full px-5 py-4 flex items-center justify-between gap-3 hover:bg-zinc-50 transition-colors cursor-pointer text-left"
+        >
+          <div className="flex items-center gap-3.5">
+            <div className="w-10 h-10 rounded-full bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
+              <Landmark className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="text-sm sm:text-base font-bold text-zinc-900">ব্যাংক / বিকাশ আদায়</p>
+              <p className="text-xs text-zinc-500">ব্যাংক ও মোবাইল ব্যাংকিং জমা</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 font-mono-num">
+            <span className="text-sm sm:text-base font-bold text-sky-700">
+              ৳ {formatAmount(collectionStats.bankPaid, fmt)}
+            </span>
+            <ChevronRight className="w-4 h-4 text-zinc-400" />
+          </div>
+        </button>
+
+        <div className="px-5 py-4 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3.5">
+            <div className="w-10 h-10 rounded-full bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+              <Banknote className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="text-sm sm:text-base font-bold text-zinc-900">মোট পাওনা (খাতা)</p>
+              <p className="text-xs text-zinc-500">
+                মোট {formatNumberText(customers.length, fmt)} জন কাস্টমার
+              </p>
+            </div>
+          </div>
+          <span className="text-sm sm:text-base font-bold text-zinc-900 font-mono-num">
+            ৳ {formatAmount(collectionStats.totalDue, fmt)}
+          </span>
+        </div>
+
+        <div className="px-5 py-4 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3.5">
+            <div className="w-10 h-10 rounded-full bg-red-100 text-[#B91C1C] flex items-center justify-center shrink-0">
+              <ArrowUpRight className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="text-sm sm:text-base font-bold text-zinc-900">অবশিষ্ট বাকি (পাবো)</p>
+              <p className="text-xs text-zinc-500">
+                বাকি আছে {formatNumberText(collectionStats.unpaidCount + collectionStats.partialCount, fmt)} জন
+              </p>
+            </div>
+          </div>
+          <span className="text-sm sm:text-base font-bold text-[#B91C1C] font-mono-num">
+            ৳ {formatAmount(collectionStats.totalRemaining, fmt)}
+          </span>
+        </div>
+      </section>
+
+      {/* Construction Materials Breakdown + Area Breakdown */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        {/* Materials Breakdown */}
+        <section className="lg:col-span-5 bg-white border border-zinc-200 rounded-3xl p-5 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#B91C1C]">
+                <Package className="w-3.5 h-3.5" />
+                <span>নির্মাণ সামগ্রী হিসাব</span>
+              </div>
+              <h3 className="mt-0.5 text-base font-bold text-zinc-900">
+                মালামাল অনুযায়ী বাকিতে বিক্রি
+              </h3>
+            </div>
+            {materialStats.grandTotal > 0 && (
+              <span className="text-xs font-bold text-[#B91C1C] font-mono-num">
+                ৳ {formatAmount(materialStats.grandTotal, fmt)}
+              </span>
+            )}
+          </div>
+
+          {materialStats.list.length === 0 ? (
+            <div className="border border-dashed border-zinc-300 rounded-2xl p-6 text-center space-y-1.5 bg-[#FAFAFB]">
+              <p className="text-sm font-bold text-zinc-800">
+                এখনো মালামাল সিলেক্ট করে বাকি এন্ট্রি করা হয়নি
+              </p>
+              <p className="text-xs text-zinc-500 leading-relaxed">
+                যেকোনো কাস্টমারের নামের ওপর ট্যাপ করে <strong>দিলাম/বেচা</strong> থেকে ইট, বালু, রড, সিমেন্ট, কনক্রিট বা রিং যোগ করলেই এখানে আলাদা হিসাব দেখাবে।
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {materialStats.list.map((item) => {
+                const pct =
+                  materialStats.grandTotal > 0
+                    ? Math.max(6, Math.round((item.amount / materialStats.grandTotal) * 100))
+                    : 0;
+                return (
+                  <div key={item.label} className="space-y-1.5">
+                    <div className="flex items-baseline justify-between gap-2 text-xs sm:text-sm">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="font-bold text-zinc-900">{item.label}</span>
+                        <span className="text-[11px] text-zinc-500 font-mono-num">
+                          {formatNumberText(item.count, fmt)} চালান ·{' '}
+                          {formatNumberText(item.customerIds.size, fmt)} জন
+                        </span>
+                      </div>
+                      <span className="font-bold text-[#B91C1C] font-mono-num shrink-0">
+                        ৳ {formatAmount(item.amount, fmt)}
+                      </span>
+                    </div>
+                    <div className="h-2 w-full bg-zinc-100 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-[#B91C1C] rounded-full"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* Area Breakdown */}
+        <section className="lg:col-span-7 bg-white border border-zinc-200 rounded-3xl p-5 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700">
+                <MapPin className="w-3.5 h-3.5" />
+                <span>এলাকা ও পাড়া ভিত্তিক বাকি</span>
+              </div>
+              <h3 className="mt-0.5 text-base font-bold text-zinc-900">
+                কোন এলাকায় কত টাকা পাবো
+              </h3>
+            </div>
+            <span className="text-xs text-zinc-500 font-mono-num">
+              {formatNumberText(areaStats.length, fmt)}টি এলাকা
+            </span>
+          </div>
+
+          {areaStats.length === 0 ? (
+            <p className="text-sm text-zinc-500 py-6 text-center">কোনো কাস্টমার পাওয়া যায়নি।</p>
+          ) : (
+            <div className="divide-y divide-zinc-100 border border-zinc-200 rounded-2xl overflow-hidden">
+              {areaStats.map((row) => {
+                const areaPct =
+                  row.totalDue > 0
+                    ? Math.min(100, Math.round((row.collected / row.totalDue) * 100))
+                    : 100;
+                const canJump = row.area !== 'ঠিকানা উল্লেখ নেই';
+                return (
+                  <div
+                    key={row.area}
+                    className="px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 hover:bg-zinc-50 transition-colors"
+                  >
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-x-2">
+                        <span className="text-sm font-bold text-zinc-900">{row.area}</span>
+                        <span className="text-xs text-zinc-500 font-mono-num">
+                          · {formatNumberText(row.count, fmt)} জন · আদায়{' '}
+                          {formatNumberText(areaPct, fmt)}%
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full max-w-xs bg-zinc-100 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-emerald-600 rounded-full"
+                          style={{ width: `${areaPct}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                      <span
+                        className={`text-sm font-bold font-mono-num ${
+                          row.remaining > 0 ? 'text-[#B91C1C]' : 'text-emerald-700'
+                        }`}
+                      >
+                        ৳ {formatAmount(row.remaining, fmt)}
+                      </span>
+                      {canJump && (
+                        <button
+                          type="button"
+                          onClick={() => onFilterByArea(row.area)}
+                          className="px-3 py-1.5 text-xs font-bold text-[#B91C1C] bg-red-50 hover:bg-red-100 rounded-full inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                        >
+                          <span>খাতায় দেখুন</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Group Tagada / Top Unpaid Customers */}
+      <section className="bg-white border border-zinc-200 rounded-3xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-zinc-100 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-base font-bold text-zinc-900">
+              গ্রুপ তাগাদা · সর্বোচ্চ বাকি কাস্টমার
+            </h3>
+            <p className="text-xs text-zinc-500">
+              এক ট্যাপে কল, SMS বা WhatsApp-এ হিসাব পাঠান অথবা সরাসরি জমা নিন।
+            </p>
+          </div>
+          <span className="text-xs font-bold text-zinc-500 font-mono-num">
+            শীর্ষ {formatNumberText(topUnpaid.length, fmt)} জন
+          </span>
+        </div>
+
+        {topUnpaid.length === 0 ? (
+          <div className="p-8 text-center text-sm font-bold text-emerald-700">
+            অভিনন্দন! এই হালখাতায় কোনো বকেয়া বাকি নেই।
+          </div>
+        ) : (
+          <div className="divide-y divide-zinc-100">
+            {topUnpaid.map((c) => {
+              const remaining = getRemainingBalance(c);
+              const telHref = getTelHref(c.mobile);
+              const smsHref = buildSmsReminderUrl(c, shop.shopName, halkhata.dateLabel);
+              const waHref = buildWhatsAppReminderUrl(c, shop.shopName, halkhata.dateLabel);
+              const initial = getBengaliInitial(c.name);
+              const avatarTone = getAvatarTone(c.name);
+              return (
+                <div
+                  key={c.id}
+                  className="px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 hover:bg-red-50/25 transition-colors"
+                >
+                  <button
+                    type="button"
+                    onClick={() => onSelectCustomer(c)}
+                    className="flex items-center gap-3 min-w-0 text-left cursor-pointer group"
+                  >
+                    <div
+                      className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm shrink-0 ${avatarTone}`}
+                    >
+                      {initial}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-bold text-sm sm:text-base text-zinc-900 group-hover:text-[#B91C1C] truncate">
+                        {c.name}
+                      </p>
+                      <p className="text-xs text-zinc-500 font-mono-num truncate">
+                        {c.address || 'ঠিকানা নেই'}
+                        {c.mobile ? ` · ${formatNumberText(c.mobile, fmt)}` : ''}
+                      </p>
+                    </div>
+                  </button>
+
+                  <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0">
+                    <span className="text-sm sm:text-base font-bold text-[#B91C1C] font-mono-num">
+                      ৳ {formatAmount(remaining, fmt)}
+                    </span>
+
+                    <div className="inline-flex items-center gap-1.5">
+                      {!isClosed && (
+                        <button
+                          type="button"
+                          onClick={() => onQuickPay(c)}
+                          className="px-3 py-1.5 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-full inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                        >
+                          <Wallet className="w-3.5 h-3.5" />
+                          <span>জমা</span>
+                        </button>
+                      )}
+                      {telHref && (
+                        <a
+                          href={telHref}
+                          title="কল করুন"
+                          className="p-2 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-full"
+                        >
+                          <Phone className="w-3.5 h-3.5" />
+                        </a>
+                      )}
+                      {smsHref && (
+                        <a
+                          href={smsHref}
+                          title="SMS পাঠান"
+                          className="p-2 text-amber-800 bg-amber-50 hover:bg-amber-100 rounded-full"
+                        >
+                          <MessageSquare className="w-3.5 h-3.5" />
+                        </a>
+                      )}
+                      {waHref && (
+                        <a
+                          href={waHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="WhatsApp মেসেজ পাঠান"
+                          className="p-2 text-green-800 bg-green-50 hover:bg-green-100 rounded-full"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
