@@ -144,14 +144,14 @@ export function getBengaliInitial(name: string): string {
 }
 
 const AVATAR_TONES = [
-  'bg-emerald-100 text-emerald-900',
-  'bg-orange-100 text-orange-900',
-  'bg-sky-100 text-sky-900',
-  'bg-amber-100 text-amber-900',
-  'bg-rose-100 text-rose-900',
-  'bg-indigo-100 text-indigo-900',
-  'bg-teal-100 text-teal-900',
-  'bg-purple-100 text-purple-900',
+  'bg-emerald-100 text-emerald-800 border border-emerald-200',
+  'bg-orange-100 text-orange-800 border border-orange-200',
+  'bg-sky-100 text-sky-800 border border-sky-200',
+  'bg-amber-100 text-amber-800 border border-amber-200',
+  'bg-rose-100 text-rose-800 border border-rose-200',
+  'bg-indigo-100 text-indigo-800 border border-indigo-200',
+  'bg-teal-100 text-teal-800 border border-teal-200',
+  'bg-fuchsia-100 text-fuchsia-800 border border-fuchsia-200',
 ] as const;
 
 export function getAvatarTone(seed: string): string {
@@ -161,3 +161,58 @@ export function getAvatarTone(seed: string): string {
   }
   return AVATAR_TONES[hash % AVATAR_TONES.length];
 }
+
+const BN_NUM_WORDS_0_99: readonly string[] = [
+  'শূন্য', 'এক', 'দুই', 'তিন', 'চার', 'পাঁচ', 'ছয়', 'সাত', 'আট', 'নয়',
+  'দশ', 'এগারো', 'বারো', 'তেরো', 'চৌদ্দ', 'পনেরো', 'ষোলো', 'সতেরো', 'আঠারো', 'উনিশ',
+  'বিশ', 'একুশ', 'বাইশ', 'তেইশ', 'চব্বিশ', 'পঁচিশ', 'ছাব্বিশ', 'সাতাশ', 'আটাশ', 'ঊনত্রিশ',
+  'ত্রিশ', 'একত্রিশ', 'বত্রিশ', 'তেত্রিশ', 'চৌত্রিশ', 'পঁয়ত্রিশ', 'ছত্রিশ', 'সাঁইত্রিশ', 'আটত্রিশ', 'ঊনচল্লিশ',
+  'চল্লিশ', 'একচল্লিশ', 'বিয়াল্লিশ', 'তেতাল্লিশ', 'চুয়াল্লিশ', 'পঁয়তাল্লিশ', 'ছেচল্লিশ', 'সাতচল্লিশ', 'আটচল্লিশ', 'ঊনপঞ্চাশ',
+  'পঞ্চাশ', 'একান্ন', 'বাহান্ন', 'তিপ্পান্ন', 'চুয়ান্ন', 'পঞ্চান্ন', 'ছাপ্পান্ন', 'সাতান্ন', 'আটান্ন', 'ঊনষাট',
+  'ষাট', 'একষট্টি', 'বাষট্টি', 'তেষট্টি', 'চৌষট্টি', 'পঁয়ষট্টি', 'ছেষট্টি', 'সাতষট্টি', 'আটষট্টি', 'ঊনসত্তর',
+  'সত্তর', 'একাত্তর', 'বাহাত্তর', 'তিয়াত্তর', 'চুয়াত্তর', 'পঁচাত্তর', 'ছিয়াত্তর', 'সাতাত্তর', 'আটাত্তর', 'ঊনআশি',
+  'আশি', 'একাশি', 'বিরাশি', 'তিরাশি', 'চুরাশি', 'পঁচাশি', 'ছিয়াশি', 'সাতাশি', 'আটাশি', 'ঊননব্বই',
+  'নব্বই', 'একানব্বই', 'বিরানব্বই', 'তিরানব্বই', 'চুরানব্বই', 'পঁচানব্বই', 'ছিয়ানব্বই', 'সাতানব্বই', 'আটানব্বই', 'নিরানব্বই',
+];
+
+function integerToBengaliWords(num: number): string {
+  if (num === 0) return BN_NUM_WORDS_0_99[0];
+  const parts: string[] = [];
+
+  const crore = Math.floor(num / 10_000_000);
+  if (crore > 0) {
+    parts.push(`${integerToBengaliWords(crore)} কোটি`);
+    num %= 10_000_000;
+  }
+
+  const lakh = Math.floor(num / 100_000);
+  if (lakh > 0) {
+    parts.push(`${BN_NUM_WORDS_0_99[lakh]} লক্ষ`);
+    num %= 100_000;
+  }
+
+  const thousand = Math.floor(num / 1_000);
+  if (thousand > 0) {
+    parts.push(`${BN_NUM_WORDS_0_99[thousand]} হাজার`);
+    num %= 1_000;
+  }
+
+  const hundred = Math.floor(num / 100);
+  if (hundred > 0) {
+    parts.push(`${BN_NUM_WORDS_0_99[hundred]} শত`);
+    num %= 100;
+  }
+
+  if (num > 0) {
+    parts.push(BN_NUM_WORDS_0_99[num]);
+  }
+
+  return parts.join(' ');
+}
+
+export function amountToBengaliWords(amount: number): string {
+  const safe = Math.max(0, Math.round(Number.isFinite(amount) ? amount : 0));
+  if (safe === 0) return 'শূন্য টাকা';
+  return `${integerToBengaliWords(safe)} টাকা`;
+}
+

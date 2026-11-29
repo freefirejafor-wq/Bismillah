@@ -4,40 +4,195 @@
   html {
     scroll-behavior: smooth;
     -webkit-tap-highlight-color: transparent;
+    color-scheme: light;
   }
 
   body {
-    font-family: "Noto Sans Bengali", "Hind Siliguri", system-ui, -apple-system, sans-serif;
-    background-color: #f3f4f6;
-    color: #18181b;
+    font-family: "Noto Sans Bengali", "Anek Bangla", system-ui, -apple-system, sans-serif;
+    background-color: #f6f7fb;
+    color: #0f172a;
+    letter-spacing: 0.008em;
   }
 
   .font-display-bn {
-    font-family: "Tiro Bangla", "Noto Sans Bengali", "Hind Siliguri", serif;
+    font-family: "Anek Bangla", "Noto Sans Bengali", system-ui, sans-serif;
+    letter-spacing: -0.01em;
     text-wrap: balance;
   }
 
   .font-mono-num {
-    font-family: "Noto Sans Bengali", "Hind Siliguri", system-ui, sans-serif;
+    font-family: "Noto Sans Bengali", "Anek Bangla", system-ui, sans-serif;
     font-variant-numeric: tabular-nums;
     letter-spacing: 0.015em;
   }
 
+  /* Pure-CSS Bright Alabaster-White Liquid Glass Ambient Backdrop (0 KB asset weight) */
+  .glass-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background-color: #f6f7fb;
+    background-image:
+      radial-gradient(58% 44% at 14% 6%, rgba(225, 29, 72, 0.07) 0%, rgba(244, 63, 94, 0.02) 50%, transparent 78%),
+      radial-gradient(52% 42% at 88% 12%, rgba(245, 158, 11, 0.06) 0%, rgba(251, 191, 36, 0.02) 52%, transparent 80%),
+      radial-gradient(54% 48% at 82% 76%, rgba(14, 165, 233, 0.055) 0%, transparent 78%),
+      radial-gradient(50% 44% at 12% 84%, rgba(16, 185, 129, 0.05) 0%, transparent 78%);
+  }
+
+  /* High-Craft Light Liquid Glass Surface Tokens */
+  .glass-header-bar {
+    background: linear-gradient(
+      105deg,
+      rgba(185, 28, 28, 0.94) 0%,
+      rgba(153, 27, 27, 0.96) 52%,
+      rgba(127, 29, 29, 0.95) 100%
+    );
+    backdrop-filter: blur(24px) saturate(170%);
+    -webkit-backdrop-filter: blur(24px) saturate(170%);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.34),
+      0 10px 28px rgba(153, 27, 27, 0.24);
+  }
+
+  .glass-panel {
+    background: linear-gradient(
+      160deg,
+      rgba(255, 255, 255, 0.93) 0%,
+      rgba(255, 255, 255, 0.82) 100%
+    );
+    backdrop-filter: blur(26px) saturate(165%);
+    -webkit-backdrop-filter: blur(26px) saturate(165%);
+    border: 1px solid rgba(255, 255, 255, 0.96);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 1),
+      0 10px 30px rgba(15, 23, 42, 0.07),
+      0 1px 3px rgba(15, 23, 42, 0.06);
+  }
+
+  .glass-card {
+    background: linear-gradient(
+      165deg,
+      rgba(255, 255, 255, 0.90) 0%,
+      rgba(255, 255, 255, 0.78) 100%
+    );
+    backdrop-filter: blur(22px) saturate(160%);
+    -webkit-backdrop-filter: blur(22px) saturate(160%);
+    border: 1px solid rgba(226, 232, 240, 0.90);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.98),
+      0 8px 24px rgba(15, 23, 42, 0.055),
+      0 1px 2px rgba(15, 23, 42, 0.04);
+  }
+
+  .glass-dock {
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.95) 0%,
+      rgba(248, 250, 252, 0.90) 100%
+    );
+    backdrop-filter: blur(28px) saturate(180%);
+    -webkit-backdrop-filter: blur(28px) saturate(180%);
+    border: 1px solid rgba(226, 232, 240, 0.95);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 1),
+      0 14px 36px rgba(15, 23, 42, 0.14),
+      0 2px 6px rgba(15, 23, 42, 0.06);
+  }
+
+  .glass-modal {
+    background: linear-gradient(
+      165deg,
+      rgba(255, 255, 255, 0.98) 0%,
+      rgba(248, 250, 252, 0.96) 100%
+    );
+    backdrop-filter: blur(30px) saturate(170%);
+    -webkit-backdrop-filter: blur(30px) saturate(170%);
+    border: 1px solid rgba(226, 232, 240, 0.95);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 1),
+      0 24px 60px rgba(15, 23, 42, 0.22);
+  }
+
+  .glass-btn-crimson {
+    background: linear-gradient(
+      135deg,
+      #dc2626 0%,
+      #b91c1c 55%,
+      #991b1b 100%
+    );
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.36),
+      0 6px 18px rgba(185, 28, 28, 0.28);
+  }
+
+  .glass-btn-crimson:hover {
+    filter: brightness(1.06);
+  }
+
+  .glass-btn-frosted {
+    background: linear-gradient(
+      160deg,
+      rgba(255, 255, 255, 0.95) 0%,
+      rgba(241, 245, 249, 0.88) 100%
+    );
+    border: 1px solid rgba(203, 213, 225, 0.88);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 1),
+      0 2px 6px rgba(15, 23, 42, 0.05);
+    color: #0f172a;
+  }
+
+  .glass-btn-frosted:hover {
+    background: linear-gradient(
+      160deg,
+      #ffffff 0%,
+      rgba(226, 232, 240, 0.72) 100%
+    );
+  }
+
+  .glass-btn-header {
+    background: rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    color: #ffffff;
+  }
+
+  .glass-btn-header:hover {
+    background: rgba(255, 255, 255, 0.24);
+  }
+
+  .glass-input {
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    border: 1px solid rgba(203, 213, 225, 0.90);
+    box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.03);
+    color: #0f172a;
+  }
+
+  .glass-input option {
+    background-color: #ffffff;
+    color: #0f172a;
+  }
+
   .bg-heritage-grid {
     background-image:
-      linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+      linear-gradient(to right, rgba(15, 23, 42, 0.035) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(15, 23, 42, 0.035) 1px, transparent 1px);
     background-size: 28px 28px;
   }
 
   .surface-card {
     box-shadow:
-      0 1px 2px rgba(15, 23, 42, 0.04),
-      0 6px 20px rgba(15, 23, 42, 0.035);
+      inset 0 1px 0 rgba(255, 255, 255, 0.95),
+      0 8px 24px rgba(15, 23, 42, 0.06);
   }
 
   .pb-safe {
-    padding-bottom: max(0.375rem, env(safe-area-inset-bottom));
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
   }
 }
 
@@ -71,6 +226,10 @@
   body {
     background: #ffffff !important;
     color: #000000 !important;
+  }
+
+  .glass-backdrop {
+    display: none !important;
   }
 
   .no-print {

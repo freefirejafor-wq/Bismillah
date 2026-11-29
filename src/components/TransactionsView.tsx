@@ -55,17 +55,17 @@ export function TransactionsView({
 
   return (
     <div className="space-y-4">
-      <div className="bg-white border border-zinc-200 rounded-3xl p-4 sm:p-5 space-y-4">
+      <div className="glass-card rounded-3xl p-4 sm:p-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1 p-1 bg-zinc-100 rounded-full text-xs font-bold">
+            <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100/90 border border-slate-200/90 rounded-full text-xs font-bold">
               <button
                 type="button"
                 onClick={() => setTypeFilter('all')}
-                className={`px-3 py-1.5 rounded-full cursor-pointer transition-colors ${
+                className={`px-3 py-1.5 rounded-full cursor-pointer transition-all ${
                   typeFilter === 'all'
-                    ? 'bg-[#B91C1C] text-white'
-                    : 'text-zinc-600 hover:text-zinc-900'
+                    ? 'glass-btn-crimson text-white'
+                    : 'text-slate-700 hover:text-slate-950'
                 }`}
               >
                 সব ({formatNumberText(transactions.length, numeralFormat)})
@@ -73,10 +73,10 @@ export function TransactionsView({
               <button
                 type="button"
                 onClick={() => setTypeFilter('cash')}
-                className={`px-3 py-1.5 rounded-full cursor-pointer transition-colors ${
+                className={`px-3 py-1.5 rounded-full cursor-pointer transition-all ${
                   typeFilter === 'cash'
-                    ? 'bg-emerald-700 text-white'
-                    : 'text-zinc-600 hover:text-zinc-900'
+                    ? 'bg-emerald-600 text-white shadow-xs'
+                    : 'text-emerald-700 hover:bg-emerald-50'
                 }`}
               >
                 নগদ পেলাম
@@ -84,10 +84,10 @@ export function TransactionsView({
               <button
                 type="button"
                 onClick={() => setTypeFilter('bank')}
-                className={`px-3 py-1.5 rounded-full cursor-pointer transition-colors ${
+                className={`px-3 py-1.5 rounded-full cursor-pointer transition-all ${
                   typeFilter === 'bank'
-                    ? 'bg-sky-700 text-white'
-                    : 'text-zinc-600 hover:text-zinc-900'
+                    ? 'bg-sky-600 text-white shadow-xs'
+                    : 'text-sky-700 hover:bg-sky-50'
                 }`}
               >
                 ব্যাংক/বিকাশ
@@ -95,10 +95,10 @@ export function TransactionsView({
               <button
                 type="button"
                 onClick={() => setTypeFilter('due_added')}
-                className={`px-3 py-1.5 rounded-full cursor-pointer transition-colors ${
+                className={`px-3 py-1.5 rounded-full cursor-pointer transition-all ${
                   typeFilter === 'due_added'
-                    ? 'bg-zinc-900 text-white'
-                    : 'text-zinc-600 hover:text-zinc-900'
+                    ? 'glass-btn-crimson text-white'
+                    : 'text-[#B91C1C] hover:bg-rose-50'
                 }`}
               >
                 দিলাম / বাকি
@@ -108,10 +108,10 @@ export function TransactionsView({
             <button
               type="button"
               onClick={() => setTodayOnly((prev) => !prev)}
-              className={`px-3.5 py-2 text-xs font-bold rounded-full border inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+              className={`px-3.5 py-2 text-xs font-bold rounded-full border inline-flex items-center gap-1.5 cursor-pointer transition-all ${
                 todayOnly
-                  ? 'bg-[#FCE89C] text-zinc-950 border-amber-300'
-                  : 'bg-white text-zinc-700 border-zinc-300 hover:bg-zinc-50'
+                  ? 'bg-amber-50 text-amber-800 border-amber-300 shadow-xs'
+                  : 'glass-btn-frosted text-slate-700 hover:text-slate-950'
               }`}
             >
               <Calendar className="w-3.5 h-3.5" />
@@ -120,36 +120,36 @@ export function TransactionsView({
           </div>
 
           <div className="relative min-w-[230px]">
-            <Search className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="নাম, মালামাল, তারিখ বা নোট খুঁজুন..."
-              className="w-full pl-10 pr-4 py-2 text-sm bg-[#F4F5F7] border border-transparent focus:border-[#B91C1C] focus:bg-white rounded-full focus:outline-none"
+              className="w-full pl-10 pr-4 py-2 text-sm glass-input rounded-full placeholder:text-slate-400 focus:outline-none focus:border-[#B91C1C]"
             />
           </div>
         </div>
 
-        <div className="pt-3 border-t border-zinc-100 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm font-mono-num">
-          <span className="text-zinc-500 font-semibold">
+        <div className="pt-3 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm font-mono-num">
+          <span className="text-slate-600 font-semibold">
             {formatNumberText(filtered.length, numeralFormat)}টি লেনদেন
           </span>
           <div className="flex flex-wrap items-center gap-4 sm:gap-6">
             <div>
-              <span className="text-zinc-500">নগদ পেলাম: </span>
+              <span className="text-slate-500">নগদ পেলাম: </span>
               <span className="font-bold text-emerald-700">
                 ৳ {formatAmount(summary.cash, numeralFormat)}
               </span>
             </div>
             <div>
-              <span className="text-zinc-500">ব্যাংক/বিকাশ: </span>
+              <span className="text-slate-500">ব্যাংক/বিকাশ: </span>
               <span className="font-bold text-sky-700">
                 ৳ {formatAmount(summary.bank, numeralFormat)}
               </span>
             </div>
             <div>
-              <span className="text-zinc-500">দিলাম/বাকি: </span>
+              <span className="text-slate-500">দিলাম/বাকি: </span>
               <span className="font-bold text-[#B91C1C]">
                 ৳ {formatAmount(summary.dueAdded, numeralFormat)}
               </span>
@@ -158,15 +158,15 @@ export function TransactionsView({
         </div>
       </div>
 
-      <div className="bg-white border border-zinc-200 rounded-3xl overflow-hidden">
+      <div className="glass-card rounded-3xl overflow-hidden">
         {filtered.length === 0 ? (
-          <div className="p-10 text-center text-sm text-zinc-500">
+          <div className="p-10 text-center text-sm text-slate-500">
             {todayOnly
               ? 'আজকের তারিখে এখনো কোনো লেনদেন রেকর্ড করা হয়নি।'
               : 'খোঁজা বা ফিল্টার অনুযায়ী কোনো লেনদেন পাওয়া যায়নি।'}
           </div>
         ) : (
-          <div className="divide-y divide-zinc-100">
+          <div className="divide-y divide-slate-200/75">
             {filtered.map((tx) => {
               const initial = getBengaliInitial(tx.customerName);
               const avatarTone = getAvatarTone(tx.customerName);
@@ -174,7 +174,7 @@ export function TransactionsView({
               return (
                 <div
                   key={tx.id}
-                  className="px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-red-50/25 transition-colors"
+                  className="px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-rose-50/40 transition-colors"
                 >
                   <button
                     type="button"
@@ -188,11 +188,11 @@ export function TransactionsView({
                       {initial}
                     </div>
                     <div className="min-w-0">
-                      <p className="font-bold text-sm sm:text-base text-zinc-900 group-hover:text-[#B91C1C] truncate inline-flex items-center gap-1">
+                      <p className="font-bold text-sm sm:text-base text-slate-900 group-hover:text-[#991B1B] truncate inline-flex items-center gap-1 transition-colors">
                         <span>{tx.customerName}</span>
-                        <ChevronRight className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+                        <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                       </p>
-                      <div className="flex flex-wrap items-center gap-x-1.5 text-xs text-zinc-500 mt-0.5">
+                      <div className="flex flex-wrap items-center gap-x-1.5 text-xs text-slate-500 mt-0.5">
                         <span
                           className={`font-bold ${
                             tx.type === 'cash'
@@ -217,7 +217,9 @@ export function TransactionsView({
                         {tx.note && (
                           <>
                             <span aria-hidden="true">·</span>
-                            <span className="truncate max-w-[180px] sm:max-w-md">{tx.note}</span>
+                            <span className="truncate max-w-[180px] sm:max-w-md text-slate-600">
+                              {tx.note}
+                            </span>
                           </>
                         )}
                       </div>

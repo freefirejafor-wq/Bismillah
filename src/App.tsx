@@ -507,8 +507,11 @@ export default function App() {
 
   if (!authReady) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
-        <p className="text-sm text-slate-600">লোড হচ্ছে...</p>
+      <div className="min-h-screen relative flex items-center justify-center p-6">
+        <div className="glass-backdrop" aria-hidden="true" />
+        <div className="relative z-10 glass-card rounded-3xl px-6 py-4 text-sm font-semibold text-slate-800">
+          লোড হচ্ছে...
+        </div>
       </div>
     );
   }
@@ -533,8 +536,9 @@ export default function App() {
     return (
       <Suspense
         fallback={
-          <div className="min-h-screen bg-[#F4F5F7] flex items-center justify-center p-6">
-            <p className="text-sm font-semibold text-zinc-600">লোড হচ্ছে...</p>
+          <div className="min-h-screen relative flex items-center justify-center p-6">
+            <div className="glass-backdrop" aria-hidden="true" />
+            <p className="relative z-10 text-sm font-semibold text-slate-700">লোড হচ্ছে...</p>
           </div>
         }
       >
@@ -574,9 +578,16 @@ export default function App() {
 
   if (!shop || bootstrapping || !activeHalkhata) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
-        <div className="bg-white border border-slate-200 rounded-xl p-6 text-center space-y-2 max-w-sm w-full">
-          <p className="text-base font-semibold text-slate-900">
+      <div className="min-h-screen relative flex items-center justify-center p-6">
+        <div className="glass-backdrop" aria-hidden="true" />
+        <div className="relative z-10 glass-panel rounded-3xl p-7 text-center space-y-2 max-w-sm w-full">
+          <img
+            src="./halkhata-icon-192.png"
+            alt="হালখাতা"
+            referrerPolicy="no-referrer"
+            className="w-12 h-12 rounded-2xl mx-auto ring-2 ring-rose-200 shadow-md mb-2"
+          />
+          <p className="font-display-bn text-lg font-bold text-slate-900">
             দোকানের হালখাতা প্রস্তুত হচ্ছে...
           </p>
           <p className="text-xs text-slate-500">
@@ -1095,36 +1106,41 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F3F4F6] text-zinc-900 pb-24 md:pb-10">
-      {/* Royal Crimson Brand Header */}
-      <header className="no-print bg-gradient-to-br from-[#B91C1C] via-[#9E1019] to-[#7F0B13] bg-heritage-grid text-white sticky top-0 z-30 border-b border-[#FCE89C]/15 shadow-[0_4px_18px_rgba(127,11,19,0.22)]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-3 pb-7 sm:py-3.5 flex items-center justify-between gap-4">
-          {/* Left: Shop Brand Emblem + Selector Pill */}
-          <div className="flex items-center gap-2.5 min-w-0">
+    <div className="min-h-screen relative text-slate-900 pb-28 md:pb-12">
+      {/* Ambient Light Liquid Glass Backdrop (Pure CSS, 0 KB) */}
+      <div className="glass-backdrop no-print" aria-hidden="true" />
+
+      {/* Floating Liquid Glass Capsule Top Bar */}
+      <header className="no-print sticky top-2.5 sm:top-3 z-30 px-3 sm:px-6">
+        <div className="max-w-6xl mx-auto glass-header-bar rounded-full px-3 sm:px-4 py-2 flex items-center justify-between gap-2.5 sm:gap-4">
+          {/* Left: Brand Emblem + Shop Selector */}
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            className="flex items-center gap-2.5 min-w-0 text-left group cursor-pointer"
+          >
             <img
               src="./halkhata-icon-192.png"
               alt={shop.shopName}
               referrerPolicy="no-referrer"
-              className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl ring-2 ring-white/25 shadow-sm shrink-0 object-cover bg-[#8b0c14]"
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-full ring-2 ring-white/35 shadow-md shrink-0 object-cover bg-[#8b0c14]"
             />
-            <div className="flex flex-col items-start min-w-0">
-              <button
-                type="button"
-                onClick={() => setSettingsOpen(true)}
-                className="px-3 py-1 bg-white/95 hover:bg-white text-zinc-950 rounded-full inline-flex items-center gap-1.5 text-sm sm:text-base font-bold max-w-[195px] sm:max-w-xs cursor-pointer transition-colors shadow-xs"
-              >
-                <span className="truncate font-display-bn">{shop.shopName}</span>
-                <ChevronDown className="w-4 h-4 text-zinc-700 shrink-0" />
-              </button>
-              <span className="text-[11px] font-semibold text-red-100/95 mt-1 pl-1 truncate max-w-[205px] sm:max-w-sm">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1">
+                <span className="font-display-bn text-sm sm:text-base font-bold text-white truncate max-w-[150px] sm:max-w-[230px]">
+                  {shop.shopName}
+                </span>
+                <ChevronDown className="w-3.5 h-3.5 text-white/75 group-hover:text-white shrink-0" />
+              </div>
+              <p className="text-[10px] sm:text-[11px] font-medium text-rose-100/80 truncate max-w-[165px] sm:max-w-xs leading-tight">
                 {formatNumberText(activeHalkhata.title, fmt)} ·{' '}
-                {isClosed ? 'আর্কাইভ করা' : 'চলমান হালখাতা'}
-              </span>
+                {isClosed ? 'আর্কাইভ' : 'চলমান'}
+              </p>
             </div>
-          </div>
+          </button>
 
-          {/* Center: Desktop Single-Line Nav */}
-          <nav className="hidden md:flex items-center gap-6 text-sm font-semibold text-red-100">
+          {/* Center: Desktop Single-Line Navigation */}
+          <nav className="hidden md:flex items-center gap-5 text-sm font-semibold text-white/75">
             <button
               type="button"
               onClick={() => setActiveTab('ledger')}
@@ -1171,8 +1187,30 @@ export default function App() {
             </button>
           </nav>
 
-          {/* Right: Mobile Top Quick Icons (Screenshot 4) + Desktop CTA & Menu */}
-          <div className="flex items-center gap-3 shrink-0">
+          {/* Right: Segmented বাং/EN Glass Pill + Actions */}
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleToggleNumeralFormat}
+              title="সংখ্যা ফরম্যাট পরিবর্তন (বাংলা / ইংরেজি)"
+              className="p-0.5 rounded-full bg-black/30 border border-white/25 inline-flex items-center text-[11px] font-bold cursor-pointer"
+            >
+              <span
+                className={`px-2 py-1 rounded-full transition-colors ${
+                  fmt === 'bn' ? 'bg-white text-zinc-950 shadow-xs' : 'text-white/75'
+                }`}
+              >
+                বাং
+              </span>
+              <span
+                className={`px-2 py-1 rounded-full transition-colors ${
+                  fmt === 'en' ? 'bg-white text-zinc-950 shadow-xs' : 'text-white/75'
+                }`}
+              >
+                EN
+              </span>
+            </button>
+
             <div className="hidden md:flex items-center gap-2">
               <PWAInstallButton />
               <button
@@ -1182,7 +1220,7 @@ export default function App() {
                   setEditingCustomer(null);
                   setCustomerModalOpen(true);
                 }}
-                className="px-4 py-2 text-xs sm:text-sm font-bold text-[#A8121B] bg-white hover:bg-red-50 disabled:opacity-50 rounded-full inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
+                className="px-4 py-2 text-xs sm:text-sm font-bold text-white glass-btn-crimson disabled:opacity-50 rounded-full inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-all"
               >
                 <UserPlus className="w-4 h-4" />
                 <span>নতুন কাস্টমার</span>
@@ -1191,51 +1229,89 @@ export default function App() {
                 type="button"
                 onClick={() => setMenuDrawerOpen(true)}
                 aria-label="মেনু খুলুন"
-                className="p-2 text-white hover:bg-white/15 rounded-full cursor-pointer"
+                className="p-2 text-white/90 hover:text-white hover:bg-white/15 rounded-full cursor-pointer transition-colors"
               >
                 <Menu className="w-5 h-5" />
               </button>
             </div>
 
-            {/* Mobile header quick actions matching Screenshot 4 ("লেনদেন" & "সেটিংস") */}
-            <div className="flex md:hidden items-center gap-3.5 text-[11px] font-semibold text-white">
-              <button
-                type="button"
-                onClick={() => setActiveTab('transactions')}
-                className="flex flex-col items-center gap-0.5 cursor-pointer"
-              >
-                <ReceiptText className="w-5 h-5" />
-                <span>লেনদেন</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setSettingsOpen(true)}
-                className="flex flex-col items-center gap-0.5 cursor-pointer"
-              >
-                <Settings className="w-5 h-5" />
-                <span>সেটিংস</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              aria-label="সেটিংস"
+              className="md:hidden w-8 h-8 rounded-full glass-btn-header text-white flex items-center justify-center cursor-pointer"
+            >
+              <Settings className="w-4 h-4" />
+            </button>
           </div>
         </div>
       </header>
 
-      {/* Curved Sheet Body Overlapping Crimson Header (Signature TallyKhata Look) */}
-      <main className="max-w-6xl mx-auto px-3 sm:px-6 -mt-4 sm:mt-5 relative z-10 space-y-4">
+      {/* Main Content Container */}
+      <main className="max-w-6xl mx-auto px-3 sm:px-6 pt-5 sm:pt-6 relative z-10 space-y-4">
         {activeTab === 'ledger' && (
           <>
-            {/* 8-Tile Quick Tool Grid Card */}
-            <section className="no-print bg-white border border-zinc-200/90 rounded-3xl surface-card px-3 py-4 sm:px-5 sm:py-5">
+            {/* Signature Split Balance Light Glass Card */}
+            <section className="no-print glass-panel rounded-[28px] overflow-hidden">
+              <div className="grid grid-cols-2 divide-x divide-slate-200/80 py-5 px-4 text-center">
+                <div className="px-2">
+                  <p className="font-display-bn text-2xl sm:text-4xl font-extrabold text-[#B91C1C] font-mono-num tracking-tight">
+                    ৳ {formatAmount(kpi.remaining, fmt)}
+                  </p>
+                  <p className="mt-1 text-xs sm:text-sm font-semibold text-slate-600">
+                    মোট পাবো (বাকি)
+                  </p>
+                </div>
+                <div className="px-2">
+                  <p className="font-display-bn text-2xl sm:text-4xl font-extrabold text-emerald-700 font-mono-num tracking-tight">
+                    ৳ {formatAmount(kpi.totalCollected, fmt)}
+                  </p>
+                  <p className="mt-1 text-xs sm:text-sm font-semibold text-slate-600">
+                    মোট আদায় ({formatNumberText(kpi.collectionPct, fmt)}%)
+                  </p>
+                </div>
+              </div>
+
+              {/* Crisp Collection Progress Track */}
+              <div className="px-5 pb-3.5">
+                <div className="h-2 w-full bg-slate-200/80 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 rounded-full transition-all duration-300"
+                    style={{ width: `${Math.min(100, Math.max(0, kpi.collectionPct))}%` }}
+                  />
+                </div>
+              </div>
+
+              <div className="px-4 sm:px-5 py-3 bg-slate-50/85 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-[11px] sm:text-xs text-slate-600 font-mono-num">
+                <span>
+                  মোট পাওনা <strong className="text-slate-900">{formatAmount(kpi.totalDue, fmt)} ৳</strong>{' '}
+                  · নগদ <strong className="text-emerald-700">{formatAmount(kpi.cashPaid, fmt)} ৳</strong>{' '}
+                  · ব্যাংক <strong className="text-sky-700">{formatAmount(kpi.bankPaid, fmt)} ৳</strong>
+                </span>
+                {todayCollected > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('insights')}
+                    className="font-bold text-[#991B1B] hover:underline cursor-pointer"
+                  >
+                    আজ আদায়: ৳ {formatAmount(todayCollected, fmt)}
+                  </button>
+                )}
+              </div>
+            </section>
+
+            {/* 8-Tile Quick Tool Frosted White Glass Grid */}
+            <section className="no-print glass-card rounded-[28px] px-3 py-4 sm:px-5 sm:py-5">
               <div className="grid grid-cols-4 md:grid-cols-8 gap-y-4 gap-x-2 text-center">
                 <button
                   type="button"
                   onClick={() => setSettingsOpen(true)}
                   className="flex flex-col items-center gap-1.5 group cursor-pointer active:scale-95 transition-transform"
                 >
-                  <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-200/60 text-emerald-700 group-hover:bg-emerald-100 group-hover:-translate-y-0.5 flex items-center justify-center transition-all">
+                  <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-200/90 text-emerald-700 group-hover:bg-emerald-100 group-hover:-translate-y-0.5 flex items-center justify-center transition-all shadow-xs">
                     <BookCopy className="w-5 h-5" />
                   </div>
-                  <span className="text-[11px] sm:text-xs font-semibold text-zinc-800 leading-tight">
+                  <span className="text-[11px] sm:text-xs font-semibold text-slate-700 leading-tight">
                     হালখাতা
                   </span>
                 </button>
@@ -1245,10 +1321,10 @@ export default function App() {
                   onClick={() => setMarketRatesOpen(true)}
                   className="flex flex-col items-center gap-1.5 group cursor-pointer active:scale-95 transition-transform"
                 >
-                  <div className="w-11 h-11 rounded-2xl bg-red-50 border border-red-200/70 text-[#B91C1C] group-hover:bg-red-100 group-hover:-translate-y-0.5 flex items-center justify-center transition-all">
+                  <div className="w-11 h-11 rounded-2xl bg-rose-50 border border-rose-200/90 text-[#B91C1C] group-hover:bg-rose-100 group-hover:-translate-y-0.5 flex items-center justify-center transition-all shadow-xs">
                     <Tag className="w-5 h-5" />
                   </div>
-                  <span className="text-[11px] sm:text-xs font-semibold text-zinc-800 leading-tight">
+                  <span className="text-[11px] sm:text-xs font-semibold text-slate-700 leading-tight">
                     বাজার দর
                   </span>
                 </button>
@@ -1258,10 +1334,10 @@ export default function App() {
                   onClick={() => setActiveTab('pdf')}
                   className="flex flex-col items-center gap-1.5 group cursor-pointer active:scale-95 transition-transform"
                 >
-                  <div className="w-11 h-11 rounded-2xl bg-amber-50 border border-amber-200/70 text-amber-700 group-hover:bg-amber-100 group-hover:-translate-y-0.5 flex items-center justify-center transition-all">
+                  <div className="w-11 h-11 rounded-2xl bg-amber-50 border border-amber-200/90 text-amber-700 group-hover:bg-amber-100 group-hover:-translate-y-0.5 flex items-center justify-center transition-all shadow-xs">
                     <FileText className="w-5 h-5" />
                   </div>
-                  <span className="text-[11px] sm:text-xs font-semibold text-zinc-800 leading-tight">
+                  <span className="text-[11px] sm:text-xs font-semibold text-slate-700 leading-tight">
                     A4 PDF
                   </span>
                 </button>
@@ -1271,10 +1347,10 @@ export default function App() {
                   onClick={() => setActiveTab('insights')}
                   className="flex flex-col items-center gap-1.5 group cursor-pointer active:scale-95 transition-transform"
                 >
-                  <div className="w-11 h-11 rounded-2xl bg-green-50 border border-green-200/70 text-green-700 group-hover:bg-green-100 group-hover:-translate-y-0.5 flex items-center justify-center transition-all">
+                  <div className="w-11 h-11 rounded-2xl bg-green-50 border border-green-200/90 text-green-700 group-hover:bg-green-100 group-hover:-translate-y-0.5 flex items-center justify-center transition-all shadow-xs">
                     <BellRing className="w-5 h-5" />
                   </div>
-                  <span className="text-[11px] sm:text-xs font-semibold text-zinc-800 leading-tight">
+                  <span className="text-[11px] sm:text-xs font-semibold text-slate-700 leading-tight">
                     গ্রুপ তাগাদা
                   </span>
                 </button>
@@ -1284,10 +1360,10 @@ export default function App() {
                   onClick={handleExportCsv}
                   className="flex flex-col items-center gap-1.5 group cursor-pointer active:scale-95 transition-transform"
                 >
-                  <div className="w-11 h-11 rounded-2xl bg-teal-50 border border-teal-200/70 text-teal-700 group-hover:bg-teal-100 group-hover:-translate-y-0.5 flex items-center justify-center transition-all">
+                  <div className="w-11 h-11 rounded-2xl bg-teal-50 border border-teal-200/90 text-teal-700 group-hover:bg-teal-100 group-hover:-translate-y-0.5 flex items-center justify-center transition-all shadow-xs">
                     <CloudUpload className="w-5 h-5" />
                   </div>
-                  <span className="text-[11px] sm:text-xs font-semibold text-zinc-800 leading-tight">
+                  <span className="text-[11px] sm:text-xs font-semibold text-slate-700 leading-tight">
                     Excel ব্যাকআপ
                   </span>
                 </button>
@@ -1297,10 +1373,10 @@ export default function App() {
                   onClick={() => setActiveTab('transactions')}
                   className="flex flex-col items-center gap-1.5 group cursor-pointer active:scale-95 transition-transform"
                 >
-                  <div className="w-11 h-11 rounded-2xl bg-rose-50 border border-rose-200/70 text-rose-700 group-hover:bg-rose-100 group-hover:-translate-y-0.5 flex items-center justify-center transition-all">
+                  <div className="w-11 h-11 rounded-2xl bg-pink-50 border border-pink-200/90 text-pink-700 group-hover:bg-pink-100 group-hover:-translate-y-0.5 flex items-center justify-center transition-all shadow-xs">
                     <ReceiptText className="w-5 h-5" />
                   </div>
-                  <span className="text-[11px] sm:text-xs font-semibold text-zinc-800 leading-tight">
+                  <span className="text-[11px] sm:text-xs font-semibold text-slate-700 leading-tight">
                     লেনদেন
                   </span>
                 </button>
@@ -1310,10 +1386,10 @@ export default function App() {
                   onClick={handleToggleNumeralFormat}
                   className="flex flex-col items-center gap-1.5 group cursor-pointer active:scale-95 transition-transform"
                 >
-                  <div className="w-11 h-11 rounded-2xl bg-sky-50 border border-sky-200/70 text-sky-700 group-hover:bg-sky-100 group-hover:-translate-y-0.5 flex items-center justify-center transition-all">
+                  <div className="w-11 h-11 rounded-2xl bg-sky-50 border border-sky-200/90 text-sky-700 group-hover:bg-sky-100 group-hover:-translate-y-0.5 flex items-center justify-center transition-all shadow-xs">
                     <Languages className="w-5 h-5" />
                   </div>
-                  <span className="text-[11px] sm:text-xs font-semibold text-zinc-800 leading-tight">
+                  <span className="text-[11px] sm:text-xs font-semibold text-slate-700 leading-tight">
                     {fmt === 'bn' ? 'সংখ্যা: ১২৩' : 'Digits: 123'}
                   </span>
                 </button>
@@ -1323,81 +1399,34 @@ export default function App() {
                   onClick={() => setActiveTab('insights')}
                   className="flex flex-col items-center gap-1.5 group cursor-pointer active:scale-95 transition-transform"
                 >
-                  <div className="w-11 h-11 rounded-2xl bg-orange-50 border border-orange-200/70 text-orange-700 group-hover:bg-orange-100 group-hover:-translate-y-0.5 flex items-center justify-center transition-all">
+                  <div className="w-11 h-11 rounded-2xl bg-orange-50 border border-orange-200/90 text-orange-700 group-hover:bg-orange-100 group-hover:-translate-y-0.5 flex items-center justify-center transition-all shadow-xs">
                     <Inbox className="w-5 h-5" />
                   </div>
-                  <span className="text-[11px] sm:text-xs font-semibold text-zinc-800 leading-tight">
+                  <span className="text-[11px] sm:text-xs font-semibold text-slate-700 leading-tight">
                     ক্যাশবক্স
                   </span>
                 </button>
               </div>
             </section>
 
-            {/* Signature Split Balance Card: মোট পাবো | মোট আদায় + Visual Progress Track */}
-            <section className="no-print bg-white border border-zinc-200/90 rounded-3xl surface-card overflow-hidden">
-              <div className="grid grid-cols-2 divide-x divide-zinc-200/80 py-5 px-4 text-center">
-                <div className="px-2">
-                  <p className="text-xl sm:text-3xl font-bold text-[#B91C1C] font-mono-num tracking-tight">
-                    ৳ {formatAmount(kpi.remaining, fmt)}
-                  </p>
-                  <p className="mt-1 text-xs sm:text-sm font-bold text-zinc-700">মোট পাবো (বাকি)</p>
-                </div>
-                <div className="px-2">
-                  <p className="text-xl sm:text-3xl font-bold text-emerald-700 font-mono-num tracking-tight">
-                    ৳ {formatAmount(kpi.totalCollected, fmt)}
-                  </p>
-                  <p className="mt-1 text-xs sm:text-sm font-bold text-zinc-700">
-                    মোট আদায় ({formatNumberText(kpi.collectionPct, fmt)}%)
-                  </p>
-                </div>
-              </div>
-
-              {/* Clean Collection Progress Track */}
-              <div className="px-4 sm:px-5 pb-3">
-                <div className="h-1.5 w-full bg-zinc-100 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-gradient-to-r from-emerald-600 to-emerald-500 rounded-full transition-all duration-300"
-                    style={{ width: `${Math.min(100, Math.max(0, kpi.collectionPct))}%` }}
-                  />
-                </div>
-              </div>
-
-              <div className="px-4 sm:px-5 py-2.5 bg-[#FAFAFB] border-t border-zinc-100 flex flex-wrap items-center justify-between gap-2 text-[11px] sm:text-xs text-zinc-600 font-mono-num">
-                <span>
-                  মোট পাওনা <strong className="text-zinc-900">{formatAmount(kpi.totalDue, fmt)} ৳</strong>{' '}
-                  · নগদ <strong className="text-emerald-700">{formatAmount(kpi.cashPaid, fmt)} ৳</strong>{' '}
-                  · ব্যাংক <strong className="text-sky-700">{formatAmount(kpi.bankPaid, fmt)} ৳</strong>
-                </span>
-                {todayCollected > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('insights')}
-                    className="font-bold text-emerald-700 hover:underline cursor-pointer"
-                  >
-                    আজ আদায়: ৳ {formatAmount(todayCollected, fmt)}
-                  </button>
-                )}
-              </div>
-            </section>
-
-            {/* Search Pill + Circular Filter / View-Mode / Export Controls */}
+            {/* Frosted White Glass Search Pill + Action Circles */}
             <section className="no-print space-y-2.5">
               <div className="flex items-center gap-2">
                 <div className="relative flex-1">
-                  <Search className="w-4 h-4 text-zinc-500 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Search className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="খোঁজ (নাম, পৃষ্ঠা নং, মোবাইল বা এলাকা)..."
-                    className="w-full pl-11 pr-10 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-500 bg-white border border-zinc-200/90 rounded-full surface-card focus:outline-none focus:border-[#B91C1C] focus:ring-2 focus:ring-[#B91C1C]/15 transition-shadow"
+                    className="w-full pl-11 pr-10 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 glass-input rounded-full focus:outline-none focus:border-[#B91C1C] focus:ring-2 focus:ring-rose-500/20 transition-all"
                   />
                   {searchQuery && (
                     <button
                       type="button"
                       onClick={() => setSearchQuery('')}
                       aria-label="খোঁজ মুছুন"
-                      className="p-1.5 text-zinc-400 hover:text-zinc-700 rounded-full absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer"
+                      className="p-1.5 text-slate-400 hover:text-slate-700 rounded-full absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer"
                     >
                       <X className="w-4 h-4" />
                     </button>
@@ -1408,10 +1437,10 @@ export default function App() {
                   type="button"
                   onClick={() => setShowFilters((v) => !v)}
                   title="এলাকা ও সাজানো ফিল্টার"
-                  className={`w-10 h-10 rounded-full border flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                  className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-all ${
                     showFilters || areaFilter !== 'all' || sortBy !== 'serial'
-                      ? 'bg-[#B91C1C] text-white border-[#B91C1C]'
-                      : 'bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-100'
+                      ? 'glass-btn-crimson text-white'
+                      : 'glass-btn-frosted text-slate-700'
                   }`}
                 >
                   <SlidersHorizontal className="w-4 h-4" />
@@ -1421,16 +1450,16 @@ export default function App() {
                   type="button"
                   onClick={() => setViewMode((m) => (m === 'tally' ? 'table' : 'tally'))}
                   title={viewMode === 'tally' ? 'সম্পূর্ণ খাতা টেবিল দেখুন' : 'টালি কার্ড তালিকা দেখুন'}
-                  className="px-3 h-10 rounded-full bg-white border border-zinc-200 hover:bg-zinc-100 text-zinc-800 text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  className="px-3 h-10 rounded-full glass-btn-frosted text-slate-800 text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-all"
                 >
                   {viewMode === 'tally' ? (
                     <>
-                      <Table2 className="w-4 h-4 text-[#B91C1C]" />
+                      <Table2 className="w-4 h-4 text-[#991B1B]" />
                       <span className="hidden sm:inline">খাতা টেবিল</span>
                     </>
                   ) : (
                     <>
-                      <LayoutList className="w-4 h-4 text-[#B91C1C]" />
+                      <LayoutList className="w-4 h-4 text-[#991B1B]" />
                       <span className="hidden sm:inline">টালি তালিকা</span>
                     </>
                   )}
@@ -1440,20 +1469,22 @@ export default function App() {
                   type="button"
                   onClick={handleExportCsv}
                   title="Excel ডাউনলোড"
-                  className="w-10 h-10 rounded-full bg-white border border-zinc-200 hover:bg-zinc-100 text-zinc-700 flex items-center justify-center shrink-0 cursor-pointer"
+                  className="w-10 h-10 rounded-full glass-btn-frosted text-slate-700 flex items-center justify-center shrink-0 cursor-pointer transition-all"
                 >
                   <Download className="w-4 h-4" />
                 </button>
               </div>
 
-              {/* Status Filter Pills */}
+              {/* Frosted White Glass Status Filter Bar */}
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="inline-flex items-center gap-1 p-1 bg-white border border-zinc-200 rounded-full text-xs font-bold">
+                <div className="inline-flex items-center gap-1 p-1 glass-card rounded-full text-xs font-bold">
                   <button
                     type="button"
                     onClick={() => setStatusFilter('all')}
-                    className={`px-3 py-1.5 rounded-full cursor-pointer transition-colors ${
-                      statusFilter === 'all' ? 'bg-[#B91C1C] text-white' : 'text-zinc-600'
+                    className={`px-3 py-1.5 rounded-full cursor-pointer transition-all ${
+                      statusFilter === 'all'
+                        ? 'glass-btn-crimson text-white'
+                        : 'text-slate-700 hover:text-slate-950'
                     }`}
                   >
                     সবাই ({formatNumberText(customers.length, fmt)})
@@ -1461,8 +1492,10 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setStatusFilter('unpaid')}
-                    className={`px-3 py-1.5 rounded-full cursor-pointer transition-colors ${
-                      statusFilter === 'unpaid' ? 'bg-[#B91C1C] text-white' : 'text-[#B91C1C]'
+                    className={`px-3 py-1.5 rounded-full cursor-pointer transition-all ${
+                      statusFilter === 'unpaid'
+                        ? 'glass-btn-crimson text-white'
+                        : 'text-[#B91C1C] hover:bg-rose-50'
                     }`}
                   >
                     পাবো ({formatNumberText(kpi.unpaidCount, fmt)})
@@ -1470,8 +1503,10 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setStatusFilter('partial')}
-                    className={`px-3 py-1.5 rounded-full cursor-pointer transition-colors ${
-                      statusFilter === 'partial' ? 'bg-amber-600 text-white' : 'text-amber-700'
+                    className={`px-3 py-1.5 rounded-full cursor-pointer transition-all ${
+                      statusFilter === 'partial'
+                        ? 'bg-amber-600 text-white shadow-xs'
+                        : 'text-amber-700 hover:bg-amber-50'
                     }`}
                   >
                     আংশিক ({formatNumberText(kpi.partialCount, fmt)})
@@ -1479,8 +1514,10 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setStatusFilter('paid')}
-                    className={`px-3 py-1.5 rounded-full cursor-pointer transition-colors ${
-                      statusFilter === 'paid' ? 'bg-emerald-700 text-white' : 'text-emerald-700'
+                    className={`px-3 py-1.5 rounded-full cursor-pointer transition-all ${
+                      statusFilter === 'paid'
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : 'text-emerald-700 hover:bg-emerald-50'
                     }`}
                   >
                     পরিশোধ ({formatNumberText(kpi.paidCount, fmt)})
@@ -1496,7 +1533,7 @@ export default function App() {
                       setStatusFilter('all');
                       setSortBy('serial');
                     }}
-                    className="text-xs font-bold text-[#B91C1C] hover:underline cursor-pointer px-2"
+                    className="text-xs font-bold text-[#991B1B] hover:underline cursor-pointer px-2"
                   >
                     ফিল্টার রিসেট
                   </button>
@@ -1505,11 +1542,11 @@ export default function App() {
 
               {/* Expandable Area & Sort Controls */}
               {showFilters && (
-                <div className="bg-white border border-zinc-200 rounded-2xl p-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="glass-card rounded-2xl p-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <select
                     value={areaFilter}
                     onChange={(e) => setAreaFilter(e.target.value)}
-                    className="w-full px-3.5 py-2 text-sm font-semibold border border-zinc-300 rounded-xl bg-white text-zinc-800 focus:outline-none focus:ring-2 focus:ring-[#B91C1C]"
+                    className="w-full px-3.5 py-2 text-sm font-semibold glass-input rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500/20"
                   >
                     <option value="all">সকল এলাকা / পাড়া</option>
                     {uniqueAreas.map((area) => (
@@ -1520,11 +1557,11 @@ export default function App() {
                   </select>
 
                   <div className="relative">
-                    <ArrowUpDown className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <select
                       value={sortBy}
                       onChange={(e) => setSortBy(e.target.value as CustomerSortBy)}
-                      className="w-full pl-8 pr-3 py-2 text-sm font-semibold border border-zinc-300 rounded-xl bg-white text-zinc-800 focus:outline-none focus:ring-2 focus:ring-[#B91C1C]"
+                      className="w-full pl-8 pr-3 py-2 text-sm font-semibold glass-input rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500/20"
                     >
                       <option value="serial">সাজান: ক্রমিক নং</option>
                       <option value="due_desc">বেশি বাকি আগে</option>
@@ -1536,7 +1573,7 @@ export default function App() {
               )}
             </section>
 
-            {/* Customer List (TallyKhata Cards or Classic Spreadsheet Table) */}
+            {/* Customer List (Tally Cards or Classic Spreadsheet Table) */}
             <LedgerTable
               customers={filteredCustomers}
               totalCustomersCount={customers.length}
@@ -1565,7 +1602,7 @@ export default function App() {
         {activeTab !== 'ledger' && (
           <Suspense
             fallback={
-              <div className="bg-white border border-zinc-200/90 rounded-3xl p-8 text-center text-sm font-semibold text-zinc-500 surface-card">
+              <div className="glass-card rounded-3xl p-8 text-center text-sm font-semibold text-slate-600">
                 লোড হচ্ছে...
               </div>
             }
@@ -1606,96 +1643,70 @@ export default function App() {
         )}
       </main>
 
-      {/* Mobile Floating Crimson Action Pill */}
-      {!isClosed && activeTab === 'ledger' && (
-        <button
-          type="button"
-          onClick={() => {
-            setEditingCustomer(null);
-            setCustomerModalOpen(true);
-          }}
-          className="no-print md:hidden fixed right-4 bottom-20 z-30 px-5 py-3.5 bg-gradient-to-r from-[#B91C1C] to-[#991B1B] hover:brightness-105 text-white text-sm font-bold rounded-full shadow-[0_8px_24px_rgba(185,28,28,0.36)] active:scale-95 transition-transform inline-flex items-center gap-2 cursor-pointer"
-        >
-          <UserPlus className="w-4 h-4" />
-          <span>নতুন কাস্টমার</span>
-        </button>
-      )}
-
-      {/* Fixed Frosted-Glass Mobile Bottom Navigation Bar */}
-      <nav className="no-print md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-zinc-200/90 shadow-[0_-4px_20px_rgba(15,23,42,0.06)] px-2 pt-1.5 pb-safe grid grid-cols-4 gap-1">
+      {/* Signature Floating Frosted White Liquid Glass Mobile Dock */}
+      <nav className="no-print md:hidden fixed bottom-3 inset-x-3 z-30 max-w-md mx-auto glass-dock rounded-full p-1.5 flex items-center justify-between gap-1">
         <button
           type="button"
           onClick={() => setActiveTab('ledger')}
-          className="flex flex-col items-center justify-center gap-0.5 py-1 cursor-pointer"
+          className={`flex-1 flex flex-col items-center justify-center gap-0.5 py-2 px-2 rounded-full cursor-pointer transition-all ${
+            activeTab === 'ledger'
+              ? 'bg-rose-50 border border-rose-200 text-[#991B1B] shadow-xs'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
         >
-          <span
-            className={`px-4 py-1 rounded-full transition-colors ${
-              activeTab === 'ledger' ? 'bg-red-50 text-[#B91C1C]' : 'text-zinc-600'
-            }`}
-          >
-            <BookOpen className="w-5 h-5" />
-          </span>
-          <span
-            className={`text-[11px] font-bold ${
-              activeTab === 'ledger' ? 'text-[#B91C1C]' : 'text-zinc-600'
-            }`}
-          >
-            টালি
-          </span>
+          <BookOpen className="w-4 h-4" />
+          <span className="text-[10px] font-bold leading-none">টালি</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('insights')}
-          className="flex flex-col items-center justify-center gap-0.5 py-1 cursor-pointer"
+          className={`flex-1 flex flex-col items-center justify-center gap-0.5 py-2 px-2 rounded-full cursor-pointer transition-all ${
+            activeTab === 'insights'
+              ? 'bg-rose-50 border border-rose-200 text-[#991B1B] shadow-xs'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
         >
-          <span
-            className={`px-4 py-1 rounded-full transition-colors ${
-              activeTab === 'insights' ? 'bg-red-50 text-[#B91C1C]' : 'text-zinc-600'
-            }`}
-          >
-            <Inbox className="w-5 h-5" />
-          </span>
-          <span
-            className={`text-[11px] font-bold ${
-              activeTab === 'insights' ? 'text-[#B91C1C]' : 'text-zinc-600'
-            }`}
-          >
-            ক্যাশবক্স
-          </span>
+          <Inbox className="w-4 h-4" />
+          <span className="text-[10px] font-bold leading-none">ক্যাশবক্স</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('pdf')}
-          className="flex flex-col items-center justify-center gap-0.5 py-1 cursor-pointer"
+          className={`flex-1 flex flex-col items-center justify-center gap-0.5 py-2 px-2 rounded-full cursor-pointer transition-all ${
+            activeTab === 'pdf'
+              ? 'bg-rose-50 border border-rose-200 text-[#991B1B] shadow-xs'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
         >
-          <span
-            className={`px-4 py-1 rounded-full transition-colors ${
-              activeTab === 'pdf' ? 'bg-red-50 text-[#B91C1C]' : 'text-zinc-600'
-            }`}
-          >
-            <FileText className="w-5 h-5" />
-          </span>
-          <span
-            className={`text-[11px] font-bold ${
-              activeTab === 'pdf' ? 'text-[#B91C1C]' : 'text-zinc-600'
-            }`}
-          >
-            PDF প্রিন্ট
-          </span>
+          <FileText className="w-4 h-4" />
+          <span className="text-[10px] font-bold leading-none">PDF</span>
         </button>
 
         <button
           type="button"
           onClick={() => setMenuDrawerOpen(true)}
-          className="flex flex-col items-center justify-center gap-0.5 py-1 cursor-pointer"
+          className="flex-1 flex flex-col items-center justify-center gap-0.5 py-2 px-2 rounded-full text-slate-600 hover:text-slate-900 cursor-pointer transition-all"
         >
-          <span className="px-4 py-1 rounded-full text-zinc-600">
-            <Menu className="w-5 h-5" />
-          </span>
-          <span className="text-[11px] font-bold text-zinc-600">মেনু</span>
+          <Menu className="w-4 h-4" />
+          <span className="text-[10px] font-bold leading-none">মেনু</span>
         </button>
+
+        {!isClosed && (
+          <button
+            type="button"
+            onClick={() => {
+              setEditingCustomer(null);
+              setCustomerModalOpen(true);
+            }}
+            aria-label="নতুন কাস্টমার যোগ করুন"
+            title="নতুন কাস্টমার যোগ করুন"
+            className="w-12 h-12 rounded-full glass-btn-crimson text-white flex items-center justify-center shrink-0 active:scale-95 transition-transform cursor-pointer"
+          >
+            <UserPlus className="w-5 h-5" />
+          </button>
+        )}
       </nav>
 
       {/* Slide-out Menu Drawer (Screenshot 3) */}
@@ -1799,28 +1810,28 @@ export default function App() {
 
       {deletingCustomer && (
         <div
-          className="fixed inset-0 z-50 bg-zinc-950/55 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) setDeletingCustomer(null);
           }}
         >
-          <div className="bg-white border border-zinc-200 rounded-3xl w-full max-w-sm p-6 space-y-4 shadow-2xl animate-modal-rise">
-            <h3 className="text-base font-bold text-zinc-900">কাস্টমার মুছে ফেলবেন?</h3>
-            <p className="text-sm text-zinc-600 leading-relaxed">
-              আপনি কি নিশ্চিতভাবে <strong className="text-zinc-950">{deletingCustomer.name}</strong>-এর হিসাব তালিকা থেকে মুছে ফেলতে চান?
+          <div className="glass-modal rounded-3xl w-full max-w-sm p-6 space-y-4 animate-modal-rise">
+            <h3 className="font-display-bn text-lg font-bold text-slate-900">কাস্টমার মুছে ফেলবেন?</h3>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              আপনি কি নিশ্চিতভাবে <strong className="text-slate-900">{deletingCustomer.name}</strong>-এর হিসাব ও লেনদেন তালিকা থেকে মুছে ফেলতে চান?
             </p>
             <div className="flex items-center justify-end gap-2.5 pt-2">
               <button
                 type="button"
                 onClick={() => setDeletingCustomer(null)}
-                className="px-4 py-2.5 text-xs sm:text-sm font-bold text-zinc-700 bg-zinc-100 hover:bg-zinc-200 rounded-full cursor-pointer transition-colors"
+                className="px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-700 glass-btn-frosted rounded-full cursor-pointer transition-all"
               >
                 বাতিল
               </button>
               <button
                 type="button"
                 onClick={handleDeleteCustomer}
-                className="px-5 py-2.5 text-xs sm:text-sm font-bold text-white bg-[#B91C1C] hover:bg-[#991B1B] rounded-full cursor-pointer transition-colors"
+                className="px-5 py-2.5 text-xs sm:text-sm font-bold text-white glass-btn-crimson rounded-full cursor-pointer transition-all"
               >
                 হ্যাঁ, মুছে ফেলুন
               </button>

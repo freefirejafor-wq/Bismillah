@@ -2,7 +2,11 @@ import { useState } from 'react';
 import { Smartphone } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall.ts';
 
-export function PWAInstallButton() {
+interface PWAInstallButtonProps {
+  variant?: 'header' | 'light';
+}
+
+export function PWAInstallButton({ variant = 'header' }: PWAInstallButtonProps) {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
 
@@ -10,14 +14,22 @@ export function PWAInstallButton() {
     return null;
   }
 
+  const buttonClass =
+    variant === 'light'
+      ? 'px-3.5 py-2 glass-btn-frosted text-slate-800 rounded-full inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer whitespace-nowrap transition-all'
+      : 'px-3.5 py-2 glass-btn-header text-white rounded-full inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer whitespace-nowrap transition-all';
+
+  const iconClass =
+    variant === 'light' ? 'w-3.5 h-3.5 text-emerald-700' : 'w-3.5 h-3.5 text-emerald-200';
+
   if (isInstallable) {
     return (
       <button
         type="button"
         onClick={() => void install()}
-        className="px-3 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer whitespace-nowrap shadow-sm"
+        className={buttonClass}
       >
-        <Smartphone className="w-3.5 h-3.5" />
+        <Smartphone className={iconClass} />
         <span>অ্যাপ ইনস্টল</span>
       </button>
     );
@@ -29,24 +41,26 @@ export function PWAInstallButton() {
         <button
           type="button"
           onClick={() => setShowIOSGuide(true)}
-          className="px-3 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer whitespace-nowrap shadow-sm"
+          className={buttonClass}
         >
-          <Smartphone className="w-3.5 h-3.5" />
+          <Smartphone className={iconClass} />
           <span>অ্যাপ ইনস্টল</span>
         </button>
 
         {showIOSGuide && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-            <div className="w-full max-w-sm rounded-2xl bg-white border border-slate-200 p-6 space-y-4 shadow-xl">
-              <h3 className="text-base font-bold text-slate-900">iPhone / iPad-এ অ্যাপ ইনস্টল</h3>
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 backdrop-blur-sm p-4">
+            <div className="w-full max-w-sm rounded-3xl glass-modal p-6 space-y-4 animate-modal-rise">
+              <h3 className="font-display-bn text-base font-bold text-slate-900">
+                iPhone / iPad-এ অ্যাপ ইনস্টল
+              </h3>
               <p className="text-sm text-slate-600 leading-relaxed">
-                ১. Safari-এর নিচে থাকা <strong>Share</strong> আইকনে ট্যাপ করুন।<br />
-                ২. নিচে স্ক্রল করে <strong>Add to Home Screen</strong>-এ ট্যাপ করুন।
+                ১. Safari-এর নিচে থাকা <strong className="text-slate-900">Share</strong> আইকনে ট্যাপ করুন।<br />
+                ২. নিচে স্ক্রল করে <strong className="text-slate-900">Add to Home Screen</strong>-এ ট্যাপ করুন।
               </p>
               <button
                 type="button"
                 onClick={() => setShowIOSGuide(false)}
-                className="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold cursor-pointer"
+                className="w-full py-2.5 rounded-full glass-btn-crimson text-white text-sm font-bold cursor-pointer"
               >
                 বুঝেছি
               </button>

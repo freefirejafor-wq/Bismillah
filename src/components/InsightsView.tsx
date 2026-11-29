@@ -175,15 +175,15 @@ export function InsightsView({
 
   return (
     <div className="space-y-4">
-      {/* TallyKhata Cashbox-Style Top Split Card (Screenshot 5) */}
-      <section className="bg-white border border-zinc-200 rounded-3xl overflow-hidden">
+      {/* Cashbox-Style Top Split Light Liquid Glass Card */}
+      <section className="glass-panel rounded-3xl overflow-hidden">
         {/* Top Two-Column Counter: আজকের মালামাল বাকি | আজকের মোট আদায় */}
-        <div className="grid grid-cols-2 divide-x divide-zinc-200 py-5 px-4 text-center">
+        <div className="grid grid-cols-2 divide-x divide-slate-200/80 py-5 px-4 text-center">
           <div>
-            <p className="text-xl sm:text-2xl font-bold text-zinc-950 font-mono-num">
+            <p className="text-xl sm:text-2xl font-bold text-slate-900 font-mono-num">
               {formatAmount(todaySummary.dueAdded, fmt)}
             </p>
-            <p className="mt-1 text-xs font-medium text-zinc-500">
+            <p className="mt-1 text-xs font-medium text-slate-500">
               আজকের বেচা (বাকি) · {todayLabel}
             </p>
           </div>
@@ -191,29 +191,29 @@ export function InsightsView({
             <p className="text-xl sm:text-2xl font-bold text-emerald-700 font-mono-num">
               {formatAmount(todayCollectedTotal, fmt)}
             </p>
-            <p className="mt-1 text-xs font-medium text-zinc-500">আজকের মোট আদায়</p>
+            <p className="mt-1 text-xs font-medium text-slate-500">আজকের মোট আদায়</p>
           </div>
         </div>
 
-        {/* Soft Sub-Bar: আজ নগদ পেলাম | আজ ব্যাংক/বিকাশ */}
-        <div className="grid grid-cols-2 divide-x divide-zinc-200 bg-[#F7F8FA] py-3 px-4 text-center text-xs sm:text-sm border-y border-zinc-100">
-          <div className="font-semibold text-zinc-700 font-mono-num">
+        {/* Sub-Bar: আজ নগদ পেলাম | আজ ব্যাংক/বিকাশ */}
+        <div className="grid grid-cols-2 divide-x divide-slate-200/80 bg-slate-50/85 py-3 px-4 text-center text-xs sm:text-sm border-y border-slate-200/80">
+          <div className="font-semibold text-slate-600 font-mono-num">
             আজ নগদ{' '}
             <strong className="text-emerald-700">{formatAmount(todaySummary.cash, fmt)}</strong>
           </div>
-          <div className="font-semibold text-zinc-700 font-mono-num">
+          <div className="font-semibold text-slate-600 font-mono-num">
             আজ ব্যাংক/বিকাশ{' '}
             <strong className="text-sky-700">{formatAmount(todaySummary.bank, fmt)}</strong>
           </div>
         </div>
 
-        {/* Action Pill Row matching Screenshot 5 ("রিপোর্ট" yellow pill + Progress bar) */}
+        {/* Action Row + Progress bar */}
         <div className="px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={onGoToPdf}
-              className="px-4 py-2 bg-[#FCE89C] hover:bg-[#F9DE78] text-zinc-900 rounded-full text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+              className="px-4 py-2 glass-btn-crimson text-white rounded-full text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all"
             >
               <FileText className="w-4 h-4" />
               <span>রিপোর্ট / PDF</span>
@@ -222,19 +222,19 @@ export function InsightsView({
             <button
               type="button"
               onClick={onGoToTransactions}
-              className="px-4 py-2 bg-zinc-100 hover:bg-zinc-200 text-zinc-800 rounded-full text-xs sm:text-sm font-bold cursor-pointer transition-colors"
+              className="px-4 py-2 glass-btn-frosted text-slate-800 rounded-full text-xs sm:text-sm font-bold cursor-pointer transition-all"
             >
               সব লেনদেন ({formatNumberText(transactions.length, fmt)})
             </button>
           </div>
 
           <div className="flex items-center gap-2.5 text-xs font-mono-num">
-            <span className="font-bold text-zinc-700">
+            <span className="font-bold text-slate-700">
               মোট আদায় {formatNumberText(collectionStats.pct, fmt)}%
             </span>
-            <div className="w-24 h-2 bg-zinc-100 rounded-full overflow-hidden">
+            <div className="w-24 h-2 bg-slate-200 rounded-full overflow-hidden">
               <div
-                className="h-full bg-emerald-600 rounded-full"
+                className="h-full bg-gradient-to-r from-emerald-600 to-teal-500 rounded-full"
                 style={{ width: `${collectionStats.pct}%` }}
               />
             </div>
@@ -242,20 +242,20 @@ export function InsightsView({
         </div>
       </section>
 
-      {/* TallyKhata Cashbox Circular-Icon Category Rows (Screenshot 5) */}
-      <section className="bg-white border border-zinc-200 rounded-3xl overflow-hidden divide-y divide-zinc-100">
+      {/* Cashbox Circular-Icon Category Rows */}
+      <section className="glass-card rounded-3xl overflow-hidden divide-y divide-slate-200/75">
         <button
           type="button"
           onClick={onGoToTransactions}
-          className="w-full px-5 py-4 flex items-center justify-between gap-3 hover:bg-zinc-50 transition-colors cursor-pointer text-left"
+          className="w-full px-5 py-4 flex items-center justify-between gap-3 hover:bg-slate-50/80 transition-colors cursor-pointer text-left"
         >
           <div className="flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0">
               <ArrowDownLeft className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-sm sm:text-base font-bold text-zinc-900">মোট নগদ আদায়</p>
-              <p className="text-xs text-zinc-500">
+              <p className="text-sm sm:text-base font-bold text-slate-900">মোট নগদ আদায়</p>
+              <p className="text-xs text-slate-500">
                 পরিশোধ {formatNumberText(collectionStats.paidCount, fmt)} জন · আংশিক{' '}
                 {formatNumberText(collectionStats.partialCount, fmt)} জন
               </p>
@@ -265,57 +265,57 @@ export function InsightsView({
             <span className="text-sm sm:text-base font-bold text-emerald-700">
               ৳ {formatAmount(collectionStats.cashPaid, fmt)}
             </span>
-            <ChevronRight className="w-4 h-4 text-zinc-400" />
+            <ChevronRight className="w-4 h-4 text-slate-400" />
           </div>
         </button>
 
         <button
           type="button"
           onClick={onGoToTransactions}
-          className="w-full px-5 py-4 flex items-center justify-between gap-3 hover:bg-zinc-50 transition-colors cursor-pointer text-left"
+          className="w-full px-5 py-4 flex items-center justify-between gap-3 hover:bg-slate-50/80 transition-colors cursor-pointer text-left"
         >
           <div className="flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-full bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-full bg-sky-50 border border-sky-200 text-sky-700 flex items-center justify-center shrink-0">
               <Landmark className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-sm sm:text-base font-bold text-zinc-900">ব্যাংক / বিকাশ আদায়</p>
-              <p className="text-xs text-zinc-500">ব্যাংক ও মোবাইল ব্যাংকিং জমা</p>
+              <p className="text-sm sm:text-base font-bold text-slate-900">ব্যাংক / বিকাশ আদায়</p>
+              <p className="text-xs text-slate-500">ব্যাংক ও মোবাইল ব্যাংকিং জমা</p>
             </div>
           </div>
           <div className="flex items-center gap-2 font-mono-num">
             <span className="text-sm sm:text-base font-bold text-sky-700">
               ৳ {formatAmount(collectionStats.bankPaid, fmt)}
             </span>
-            <ChevronRight className="w-4 h-4 text-zinc-400" />
+            <ChevronRight className="w-4 h-4 text-slate-400" />
           </div>
         </button>
 
         <div className="px-5 py-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-full bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-full bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0">
               <Banknote className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-sm sm:text-base font-bold text-zinc-900">মোট পাওনা (খাতা)</p>
-              <p className="text-xs text-zinc-500">
+              <p className="text-sm sm:text-base font-bold text-slate-900">মোট পাওনা (খাতা)</p>
+              <p className="text-xs text-slate-500">
                 মোট {formatNumberText(customers.length, fmt)} জন কাস্টমার
               </p>
             </div>
           </div>
-          <span className="text-sm sm:text-base font-bold text-zinc-900 font-mono-num">
+          <span className="text-sm sm:text-base font-bold text-slate-900 font-mono-num">
             ৳ {formatAmount(collectionStats.totalDue, fmt)}
           </span>
         </div>
 
         <div className="px-5 py-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-full bg-red-100 text-[#B91C1C] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-full bg-rose-50 border border-rose-200 text-[#B91C1C] flex items-center justify-center shrink-0">
               <ArrowUpRight className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-sm sm:text-base font-bold text-zinc-900">অবশিষ্ট বাকি (পাবো)</p>
-              <p className="text-xs text-zinc-500">
+              <p className="text-sm sm:text-base font-bold text-slate-900">অবশিষ্ট বাকি (পাবো)</p>
+              <p className="text-xs text-slate-500">
                 বাকি আছে {formatNumberText(collectionStats.unpaidCount + collectionStats.partialCount, fmt)} জন
               </p>
             </div>
@@ -329,14 +329,14 @@ export function InsightsView({
       {/* Construction Materials Breakdown + Area Breakdown */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Materials Breakdown */}
-        <section className="lg:col-span-5 bg-white border border-zinc-200 rounded-3xl p-5 space-y-4">
+        <section className="lg:col-span-5 glass-card rounded-3xl p-5 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#B91C1C]">
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#991B1B]">
                 <Package className="w-3.5 h-3.5" />
                 <span>নির্মাণ সামগ্রী হিসাব</span>
               </div>
-              <h3 className="mt-0.5 text-base font-bold text-zinc-900">
+              <h3 className="font-display-bn mt-0.5 text-base font-bold text-slate-900">
                 মালামাল অনুযায়ী বাকিতে বিক্রি
               </h3>
             </div>
@@ -348,12 +348,12 @@ export function InsightsView({
           </div>
 
           {materialStats.list.length === 0 ? (
-            <div className="border border-dashed border-zinc-300 rounded-2xl p-6 text-center space-y-1.5 bg-[#FAFAFB]">
-              <p className="text-sm font-bold text-zinc-800">
+            <div className="border border-dashed border-slate-300 rounded-2xl p-6 text-center space-y-1.5 bg-slate-50/70">
+              <p className="text-sm font-bold text-slate-800">
                 এখনো মালামাল সিলেক্ট করে বাকি এন্ট্রি করা হয়নি
               </p>
-              <p className="text-xs text-zinc-500 leading-relaxed">
-                যেকোনো কাস্টমারের নামের ওপর ট্যাপ করে <strong>দিলাম/বেচা</strong> থেকে ইট, বালু, রড, সিমেন্ট, কনক্রিট বা রিং যোগ করলেই এখানে আলাদা হিসাব দেখাবে।
+              <p className="text-xs text-slate-500 leading-relaxed">
+                যেকোনো কাস্টমারের নামের ওপর ট্যাপ করে <strong className="text-slate-800">দিলাম/বেচা</strong> থেকে ইট, বালু, রড, সিমেন্ট, কনক্রিট বা রিং যোগ করলেই এখানে আলাদা হিসাব দেখাবে।
               </p>
             </div>
           ) : (
@@ -367,8 +367,8 @@ export function InsightsView({
                   <div key={item.label} className="space-y-1.5">
                     <div className="flex items-baseline justify-between gap-2 text-xs sm:text-sm">
                       <div className="flex items-center gap-2 min-w-0">
-                        <span className="font-bold text-zinc-900">{item.label}</span>
-                        <span className="text-[11px] text-zinc-500 font-mono-num">
+                        <span className="font-bold text-slate-900">{item.label}</span>
+                        <span className="text-[11px] text-slate-500 font-mono-num">
                           {formatNumberText(item.count, fmt)} চালান ·{' '}
                           {formatNumberText(item.customerIds.size, fmt)} জন
                         </span>
@@ -377,9 +377,9 @@ export function InsightsView({
                         ৳ {formatAmount(item.amount, fmt)}
                       </span>
                     </div>
-                    <div className="h-2 w-full bg-zinc-100 rounded-full overflow-hidden">
+                    <div className="h-2 w-full bg-slate-200/80 rounded-full overflow-hidden">
                       <div
-                        className="h-full bg-[#B91C1C] rounded-full"
+                        className="h-full bg-gradient-to-r from-[#B91C1C] to-amber-500 rounded-full"
                         style={{ width: `${pct}%` }}
                       />
                     </div>
@@ -391,26 +391,26 @@ export function InsightsView({
         </section>
 
         {/* Area Breakdown */}
-        <section className="lg:col-span-7 bg-white border border-zinc-200 rounded-3xl p-5 space-y-4">
+        <section className="lg:col-span-7 glass-card rounded-3xl p-5 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div>
               <div className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700">
                 <MapPin className="w-3.5 h-3.5" />
                 <span>এলাকা ও পাড়া ভিত্তিক বাকি</span>
               </div>
-              <h3 className="mt-0.5 text-base font-bold text-zinc-900">
+              <h3 className="font-display-bn mt-0.5 text-base font-bold text-slate-900">
                 কোন এলাকায় কত টাকা পাবো
               </h3>
             </div>
-            <span className="text-xs text-zinc-500 font-mono-num">
+            <span className="text-xs text-slate-500 font-mono-num">
               {formatNumberText(areaStats.length, fmt)}টি এলাকা
             </span>
           </div>
 
           {areaStats.length === 0 ? (
-            <p className="text-sm text-zinc-500 py-6 text-center">কোনো কাস্টমার পাওয়া যায়নি।</p>
+            <p className="text-sm text-slate-500 py-6 text-center">কোনো কাস্টমার পাওয়া যায়নি।</p>
           ) : (
-            <div className="divide-y divide-zinc-100 border border-zinc-200 rounded-2xl overflow-hidden">
+            <div className="divide-y divide-slate-200/80 border border-slate-200/80 rounded-2xl overflow-hidden bg-white/70">
               {areaStats.map((row) => {
                 const areaPct =
                   row.totalDue > 0
@@ -420,19 +420,19 @@ export function InsightsView({
                 return (
                   <div
                     key={row.area}
-                    className="px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 hover:bg-zinc-50 transition-colors"
+                    className="px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 hover:bg-rose-50/40 transition-colors"
                   >
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-center gap-x-2">
-                        <span className="text-sm font-bold text-zinc-900">{row.area}</span>
-                        <span className="text-xs text-zinc-500 font-mono-num">
+                        <span className="text-sm font-bold text-slate-900">{row.area}</span>
+                        <span className="text-xs text-slate-500 font-mono-num">
                           · {formatNumberText(row.count, fmt)} জন · আদায়{' '}
                           {formatNumberText(areaPct, fmt)}%
                         </span>
                       </div>
-                      <div className="h-1.5 w-full max-w-xs bg-zinc-100 rounded-full overflow-hidden">
+                      <div className="h-1.5 w-full max-w-xs bg-slate-200/80 rounded-full overflow-hidden">
                         <div
-                          className="h-full bg-emerald-600 rounded-full"
+                          className="h-full bg-gradient-to-r from-emerald-600 to-teal-500 rounded-full"
                           style={{ width: `${areaPct}%` }}
                         />
                       </div>
@@ -450,7 +450,7 @@ export function InsightsView({
                         <button
                           type="button"
                           onClick={() => onFilterByArea(row.area)}
-                          className="px-3 py-1.5 text-xs font-bold text-[#B91C1C] bg-red-50 hover:bg-red-100 rounded-full inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                          className="px-3 py-1.5 text-xs font-bold text-[#991B1B] bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-full inline-flex items-center gap-1 cursor-pointer whitespace-nowrap transition-colors"
                         >
                           <span>খাতায় দেখুন</span>
                           <ArrowRight className="w-3.5 h-3.5" />
@@ -466,17 +466,17 @@ export function InsightsView({
       </div>
 
       {/* Group Tagada / Top Unpaid Customers */}
-      <section className="bg-white border border-zinc-200 rounded-3xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-zinc-100 flex flex-wrap items-center justify-between gap-2">
+      <section className="glass-card rounded-3xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2 bg-slate-50/75">
           <div>
-            <h3 className="text-base font-bold text-zinc-900">
+            <h3 className="font-display-bn text-base font-bold text-slate-900">
               গ্রুপ তাগাদা · সর্বোচ্চ বাকি কাস্টমার
             </h3>
-            <p className="text-xs text-zinc-500">
+            <p className="text-xs text-slate-500">
               এক ট্যাপে কল, SMS বা WhatsApp-এ হিসাব পাঠান অথবা সরাসরি জমা নিন।
             </p>
           </div>
-          <span className="text-xs font-bold text-zinc-500 font-mono-num">
+          <span className="text-xs font-bold text-slate-600 font-mono-num">
             শীর্ষ {formatNumberText(topUnpaid.length, fmt)} জন
           </span>
         </div>
@@ -486,7 +486,7 @@ export function InsightsView({
             অভিনন্দন! এই হালখাতায় কোনো বকেয়া বাকি নেই।
           </div>
         ) : (
-          <div className="divide-y divide-zinc-100">
+          <div className="divide-y divide-slate-200/75">
             {topUnpaid.map((c) => {
               const remaining = getRemainingBalance(c);
               const telHref = getTelHref(c.mobile);
@@ -497,7 +497,7 @@ export function InsightsView({
               return (
                 <div
                   key={c.id}
-                  className="px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 hover:bg-red-50/25 transition-colors"
+                  className="px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 hover:bg-rose-50/40 transition-colors"
                 >
                   <button
                     type="button"
@@ -510,10 +510,10 @@ export function InsightsView({
                       {initial}
                     </div>
                     <div className="min-w-0">
-                      <p className="font-bold text-sm sm:text-base text-zinc-900 group-hover:text-[#B91C1C] truncate">
+                      <p className="font-bold text-sm sm:text-base text-slate-900 group-hover:text-[#991B1B] truncate transition-colors">
                         {c.name}
                       </p>
-                      <p className="text-xs text-zinc-500 font-mono-num truncate">
+                      <p className="text-xs text-slate-500 font-mono-num truncate">
                         {c.address || 'ঠিকানা নেই'}
                         {c.mobile ? ` · ${formatNumberText(c.mobile, fmt)}` : ''}
                       </p>
@@ -530,7 +530,7 @@ export function InsightsView({
                         <button
                           type="button"
                           onClick={() => onQuickPay(c)}
-                          className="px-3 py-1.5 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-full inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                          className="px-3 py-1.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-full inline-flex items-center gap-1 cursor-pointer whitespace-nowrap transition-colors"
                         >
                           <Wallet className="w-3.5 h-3.5" />
                           <span>জমা</span>
@@ -540,7 +540,7 @@ export function InsightsView({
                         <a
                           href={telHref}
                           title="কল করুন"
-                          className="p-2 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-full"
+                          className="p-2 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-full transition-colors"
                         >
                           <Phone className="w-3.5 h-3.5" />
                         </a>
@@ -549,7 +549,7 @@ export function InsightsView({
                         <a
                           href={smsHref}
                           title="SMS পাঠান"
-                          className="p-2 text-amber-800 bg-amber-50 hover:bg-amber-100 rounded-full"
+                          className="p-2 text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-full transition-colors"
                         >
                           <MessageSquare className="w-3.5 h-3.5" />
                         </a>
@@ -560,7 +560,7 @@ export function InsightsView({
                           target="_blank"
                           rel="noopener noreferrer"
                           title="WhatsApp মেসেজ পাঠান"
-                          className="p-2 text-green-800 bg-green-50 hover:bg-green-100 rounded-full"
+                          className="p-2 text-green-700 bg-green-50 hover:bg-green-100 border border-green-200 rounded-full transition-colors"
                         >
                           <MessageCircle className="w-3.5 h-3.5" />
                         </a>

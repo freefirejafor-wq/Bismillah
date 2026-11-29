@@ -47,20 +47,25 @@ export function ShopOnboarding({ userEmail, onCreateShop }: ShopOnboardingProps)
   };
 
   return (
-    <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
-      <div className="max-w-lg w-full bg-white border border-emerald-200 rounded-2xl overflow-hidden">
-        <div className="bg-emerald-900 text-white px-6 py-5 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <Store className="w-6 h-6 text-amber-300 shrink-0" />
-            <div>
-              <h1 className="font-display-bn text-xl font-bold">আপনার দোকানের হালখাতা খুলুন</h1>
-              <p className="text-xs text-emerald-100">{userEmail}</p>
+    <div className="min-h-screen relative flex items-center justify-center p-4">
+      <div className="glass-backdrop" aria-hidden="true" />
+      <div className="relative z-10 max-w-lg w-full glass-panel rounded-3xl overflow-hidden">
+        <div className="bg-gradient-to-r from-[#B91C1C] via-[#991B1B] to-[#7F1D1D] text-white px-6 py-5 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
+              <Store className="w-5 h-5 text-[#FCE89C]" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="font-display-bn text-xl font-bold truncate">
+                আপনার দোকানের হালখাতা খুলুন
+              </h1>
+              <p className="text-xs text-rose-100/85 truncate">{userEmail}</p>
             </div>
           </div>
           <button
             type="button"
             onClick={() => void signOut(auth)}
-            className="px-3 py-1.5 text-xs font-semibold bg-emerald-800 hover:bg-emerald-700 text-white rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-3 py-1.5 text-xs font-bold glass-btn-header text-white rounded-full inline-flex items-center gap-1.5 cursor-pointer shrink-0"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>লগআউট</span>
@@ -73,14 +78,14 @@ export function ShopOnboarding({ userEmail, onCreateShop }: ShopOnboardingProps)
           </p>
 
           {error && (
-            <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs font-medium text-rose-700">
+            <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-medium text-[#991B1B]">
               {error}
             </div>
           )}
 
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">
-              দোকানের নাম <span className="text-rose-600">*</span>
+              দোকানের নাম <span className="text-[#B91C1C]">*</span>
             </label>
             <input
               type="text"
@@ -89,7 +94,7 @@ export function ShopOnboarding({ userEmail, onCreateShop }: ShopOnboardingProps)
               onChange={(e) => setShopName(e.target.value)}
               placeholder="যেমন: ভাই ভাই এন্টারপ্রাইজ"
               maxLength={120}
-              className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              className="w-full px-3.5 py-2.5 text-sm glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[#B91C1C]"
             />
           </div>
 
@@ -102,7 +107,7 @@ export function ShopOnboarding({ userEmail, onCreateShop }: ShopOnboardingProps)
                 onChange={(e) => setShopAddress(e.target.value)}
                 placeholder="যেমন: বাজার রোড, থানা, জেলা"
                 maxLength={200}
-                className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                className="w-full px-3.5 py-2.5 text-sm glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[#B91C1C]"
               />
             </div>
             <div>
@@ -113,7 +118,7 @@ export function ShopOnboarding({ userEmail, onCreateShop }: ShopOnboardingProps)
                 onChange={(e) => setShopPhone(e.target.value)}
                 placeholder="017XXXXXXXX"
                 maxLength={30}
-                className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600 font-mono-num"
+                className="w-full px-3.5 py-2.5 text-sm glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[#B91C1C] font-mono-num"
               />
             </div>
           </div>
@@ -126,7 +131,7 @@ export function ShopOnboarding({ userEmail, onCreateShop }: ShopOnboardingProps)
                 value={halkhataTitle}
                 onChange={(e) => setHalkhataTitle(e.target.value)}
                 maxLength={120}
-                className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                className="w-full px-3.5 py-2.5 text-sm glass-input rounded-xl focus:outline-none focus:border-[#B91C1C]"
               />
             </div>
             <div>
@@ -136,7 +141,7 @@ export function ShopOnboarding({ userEmail, onCreateShop }: ShopOnboardingProps)
                 value={dateLabel}
                 onChange={(e) => setDateLabel(e.target.value)}
                 maxLength={40}
-                className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600 font-mono-num"
+                className="w-full px-3.5 py-2.5 text-sm glass-input rounded-xl focus:outline-none focus:border-[#B91C1C] font-mono-num"
               />
             </div>
           </div>
@@ -144,7 +149,7 @@ export function ShopOnboarding({ userEmail, onCreateShop }: ShopOnboardingProps)
           <button
             type="submit"
             disabled={saving}
-            className="w-full py-3 px-4 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white text-sm font-bold rounded-xl cursor-pointer"
+            className="w-full py-3.5 px-4 glass-btn-crimson disabled:opacity-60 text-white text-sm font-bold rounded-full cursor-pointer transition-all"
           >
             {saving ? 'খাতা তৈরি হচ্ছে...' : 'দোকানের খাতা শুরু করুন'}
           </button>

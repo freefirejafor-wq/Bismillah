@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Download, ExternalLink, MessageCircle, Printer, Share2, X } from 'lucide-react';
+import { Download, ExternalLink, MessageCircle, Phone, Printer, Share2, X } from 'lucide-react';
 import { CONSTRUCTION_MATERIALS, formatMaterialSummary } from '../constants/materials.ts';
 import type { Customer, HalkhataSession, ShopProfile, Transaction } from '../types.ts';
 import {
+  amountToBengaliWords,
   formatAmount,
   formatNumberText,
   formatSerial,
@@ -18,6 +19,74 @@ interface ReceiptModalProps {
   shop: ShopProfile;
   halkhata: HalkhataSession;
   onClose: () => void;
+}
+
+/**
+ * Compact 0-KB inline SVG emblem depicting brick, sand mound, cement bag, and ribbed steel rods
+ * matching the shop's printed Cash Memo pad.
+ */
+function CashMemoMaterialsSvg({ className = 'w-44 h-10' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 240 58"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className={className}
+      aria-hidden="true"
+    >
+      {/* Terracotta Brick (vertical + flat base) */}
+      <g stroke="#7C2D12" strokeWidth="1.2">
+        <polygon points="10,44 38,44 44,50 16,50" fill="#EA580C" />
+        <rect x="10" y="44" width="28" height="7" rx="1" fill="#C2410C" />
+        <rect x="18" y="16" width="14" height="28" rx="1.5" fill="#DC2626" />
+        <polygon points="32,16 36,19 36,44 32,44" fill="#991B1B" />
+      </g>
+      {/* Golden Sand Mound */}
+      <path
+        d="M52 50 C60 22, 82 14, 96 24 C106 32, 112 42, 116 50 Z"
+        fill="#F59E0B"
+        stroke="#B45309"
+        strokeWidth="1.2"
+      />
+      <path
+        d="M66 50 C74 34, 86 24, 98 30 C105 35, 110 43, 114 50 Z"
+        fill="#D97706"
+        opacity="0.55"
+      />
+      {/* Stacked Cement Bags + Upright Bag */}
+      <g>
+        <rect x="122" y="25" width="22" height="8" rx="3" fill="#CBD5E1" stroke="#475569" strokeWidth="1.1" />
+        <rect x="122" y="33" width="22" height="8" rx="3" fill="#E2E8F0" stroke="#475569" strokeWidth="1.1" />
+        <rect x="122" y="41" width="22" height="9" rx="3" fill="#CBD5E1" stroke="#475569" strokeWidth="1.1" />
+        <rect x="142" y="9" width="32" height="41" rx="3" fill="#F8FAFC" stroke="#065F46" strokeWidth="1.4" />
+        <rect x="146" y="19" width="24" height="11" rx="1.5" fill="#047857" />
+        <text
+          x="158"
+          y="27"
+          textAnchor="middle"
+          fill="#FFFFFF"
+          fontSize="5.8"
+          fontWeight="700"
+          fontFamily="sans-serif"
+        >
+          CEMENT
+        </text>
+        <line x1="147" y1="36" x2="169" y2="36" stroke="#991B1B" strokeWidth="1.3" />
+        <line x1="150" y1="41" x2="166" y2="41" stroke="#64748B" strokeWidth="1.1" />
+      </g>
+      {/* Steel Rods */}
+      <g stroke="#1E293B" strokeWidth="1.2" strokeLinecap="round">
+        <line x1="182" y1="15" x2="232" y2="28" stroke="#334155" strokeWidth="4.2" />
+        <line x1="180" y1="22" x2="226" y2="39" stroke="#475569" strokeWidth="4.4" />
+        <line x1="178" y1="30" x2="216" y2="48" stroke="#1E3A8A" strokeWidth="4.4" />
+        <line x1="178" y1="39" x2="200" y2="51" stroke="#64748B" strokeWidth="4.2" />
+        <circle cx="232" cy="28" r="2.2" fill="#E2E8F0" />
+        <circle cx="226" cy="39" r="2.3" fill="#E2E8F0" />
+        <circle cx="216" cy="48" r="2.3" fill="#E2E8F0" />
+        <circle cx="200" cy="51" r="2.2" fill="#E2E8F0" />
+      </g>
+    </svg>
+  );
 }
 
 export function ReceiptModal({
@@ -49,9 +118,20 @@ export function ReceiptModal({
     return transactions.filter((t) => t.customerId === customer.id);
   }, [transactions, customer]);
 
+  // Chronological oldest-first order for a printed Cash Memo
   const orderedTransactions = useMemo(
     () => [...customerTransactions].reverse(),
     [customerTransactions]
+  );
+
+  const dueTransactions = useMemo(
+    () => orderedTransactions.filter((t) => t.type === 'due_added'),
+    [orderedTransactions]
+  );
+
+  const paymentTransactions = useMemo(
+    () => orderedTransactions.filter((t) => t.type === 'cash' || t.type === 'bank'),
+    [orderedTransactions]
   );
 
   const materialBreakdown = useMemo(() => {
@@ -88,10 +168,64 @@ export function ReceiptModal({
   const totalPaid = customer.cashPaid + customer.bankPaid;
   const fmt = shop.numeralFormat;
 
-  const loggedDueTotal = customerTransactions
-    .filter((t) => t.type === 'due_added')
-    .reduce((sum, t) => sum + t.amount, 0);
+  const loggedDueTotal = dueTransactions.reduce((sum, t) => sum + t.amount, 0);
   const openingDue = Math.max(0, customer.totalDue - loggedDueTotal);
+
+  const shopPhones = (shop.shopPhone || '')
+    .split(/[,/]+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  interface MemoLineItem {
+    key: string;
+    description: string;
+    dateLabel: string;
+    quantity: string;
+    rate: string;
+    amount: number;
+  }
+
+  const memoRows: MemoLineItem[] = [];
+  if (openingDue > 0) {
+    memoRows.push({
+      key: 'opening-balance',
+      description: 'পূর্বের খাতার জের / প্রাথমিক পাওনা',
+      dateLabel: formatNumberText(halkhata.dateLabel, fmt),
+      quantity: '—',
+      rate: '—',
+      amount: openingDue,
+    });
+  }
+  dueTransactions.forEach((tx) => {
+    const fallbackDesc = tx.material ? `মালামাল: ${tx.material}` : 'বাকি যোগ';
+    const rawDesc = tx.note
+      ? tx.note.includes(tx.material || '___')
+        ? tx.note
+        : tx.material
+        ? `${tx.material} — ${tx.note}`
+        : tx.note
+      : formatMaterialSummary(tx) || fallbackDesc;
+
+    memoRows.push({
+      key: tx.id,
+      description: formatNumberText(rawDesc, fmt),
+      dateLabel: formatNumberText(tx.dateStr, fmt),
+      quantity: tx.quantity
+        ? formatNumberText(tx.unit ? `${tx.quantity} ${tx.unit}` : tx.quantity, fmt)
+        : '—',
+      rate: tx.unitPrice ? formatAmount(tx.unitPrice, fmt) : '—',
+      amount: tx.amount,
+    });
+  });
+
+  const amountWordsText =
+    remaining > 0
+      ? totalPaid > 0
+        ? `বাকি ${amountToBengaliWords(remaining)} মাত্র।`
+        : `${amountToBengaliWords(remaining)} মাত্র।`
+      : customer.totalDue > 0
+      ? `সম্পূর্ণ পরিশোধিত (মোট ${amountToBengaliWords(customer.totalDue)} মাত্র)।`
+      : 'শূন্য টাকা মাত্র।';
 
   const handleDownloadPdf = async () => {
     setDownloading(true);
@@ -109,7 +243,7 @@ export function ReceiptModal({
       });
       setLastPdf(result);
     } catch (err) {
-      setPdfError(err instanceof Error ? err.message : 'স্টেটমেন্ট PDF তৈরি করা যায়নি।');
+      setPdfError(err instanceof Error ? err.message : 'ক্যাশ মেমো PDF তৈরি করা যায়নি।');
     } finally {
       setDownloading(false);
     }
@@ -122,7 +256,7 @@ export function ReceiptModal({
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({
           files: [file],
-          title: `${customer.name} — বিস্তারিত হিসাব স্টেটমেন্ট`,
+          title: `${customer.name} — ক্যাশ মেমো`,
         });
       }
     } catch {
@@ -142,21 +276,28 @@ export function ReceiptModal({
     }
 
     const lines: string[] = [
-      `*${shop.shopName}*`,
+      `*${shop.shopName}* — ক্যাশ মেমো`,
       ...(shop.shopProprietor ? [shop.shopProprietor] : []),
       ...(shop.shopPhone ? [`মোবাইল: ${formatNumberText(shop.shopPhone, 'bn')}`] : []),
       ...(shop.shopAddress ? [shop.shopAddress] : []),
       `----------------`,
-      `কাস্টমার স্টেটমেন্ট: *${customer.name}*`,
+      `ক্রেতার নাম: *${customer.name}*`,
+      ...(customer.address ? [`ঠিকানা: ${customer.address}`] : []),
       `তারিখ: ${getTodayDateLabel('bn')}`,
       `----------------`,
     ];
 
     if (materialBreakdown.length > 0) {
-      lines.push(`*মালামালের হিসাব:*`);
+      lines.push(`*মালামালের বিবরণ:*`);
       materialBreakdown.forEach((m, idx) => {
-        const qtyStr = m.quantities.length > 0 ? ` (${formatNumberText(m.quantities.join(', '), 'bn')})` : '';
-        lines.push(`${formatNumberText(idx + 1, 'bn')}. ${m.label}${qtyStr} = ${formatAmount(m.totalAmount, 'bn')} ৳`);
+        const qtyStr =
+          m.quantities.length > 0 ? ` (${formatNumberText(m.quantities.join(', '), 'bn')})` : '';
+        lines.push(
+          `${formatNumberText(idx + 1, 'bn')}. ${m.label}${qtyStr} = ${formatAmount(
+            m.totalAmount,
+            'bn'
+          )} ৳`
+        );
       });
       lines.push(`----------------`);
     }
@@ -180,9 +321,10 @@ export function ReceiptModal({
       lines.push(`----------------`);
     }
 
-    lines.push(`মোট পাওনা: ${formatAmount(customer.totalDue, 'bn')} ৳`);
-    lines.push(`মোট জমা: ${formatAmount(totalPaid, 'bn')} ৳`);
-    lines.push(`*অবশিষ্ট বাকি: ${formatAmount(remaining, 'bn')} ৳*`);
+    lines.push(`মোট: ${formatAmount(customer.totalDue, 'bn')} ৳`);
+    lines.push(`অগ্রীম / জমা: ${formatAmount(totalPaid, 'bn')} ৳`);
+    lines.push(`*বাকি: ${formatAmount(remaining, 'bn')} ৳*`);
+    lines.push(`কথায়: ${amountWordsText}`);
 
     const text = encodeURIComponent(lines.join('\n'));
     return intl ? `https://wa.me/${intl}?text=${text}` : `https://wa.me/?text=${text}`;
@@ -195,20 +337,20 @@ export function ReceiptModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-zinc-950/55 flex items-end sm:items-center justify-center sm:p-4"
+      className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="bg-white border border-zinc-200 sm:rounded-3xl rounded-t-3xl w-full max-w-2xl h-[94vh] sm:h-auto sm:max-h-[92vh] flex flex-col overflow-hidden">
+      <div className="glass-modal sm:rounded-3xl rounded-t-3xl w-full max-w-2xl h-[94vh] sm:h-auto sm:max-h-[92vh] flex flex-col overflow-hidden animate-modal-rise">
         {/* Top Action Bar */}
-        <div className="no-print flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-b border-zinc-200 bg-white shrink-0">
+        <div className="no-print flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 bg-white/95 border-b border-slate-200/80 shrink-0">
           <div className="min-w-0">
-            <h2 className="text-sm sm:text-base font-bold text-zinc-900 truncate">
-              {customer.name} — বিস্তারিত স্টেটমেন্ট
+            <h2 className="font-display-bn text-sm sm:text-base font-bold text-slate-900 truncate">
+              {customer.name} — ক্যাশ মেমো
             </h2>
-            <p className="text-[11px] text-zinc-500">
-              শুধুমাত্র এই কাস্টমারের মালামাল ও জমার সম্পূর্ণ হিসাব
+            <p className="text-[11px] text-slate-500">
+              সিঙ্গেল কাস্টমার ক্যাশ মেমো PDF (আপনার দোকানের প্যাড স্টাইল)
             </p>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
@@ -216,7 +358,7 @@ export function ReceiptModal({
               type="button"
               onClick={handleDownloadPdf}
               disabled={downloading}
-              className="px-3 py-1.5 text-xs font-bold text-white bg-[#B91C1C] hover:bg-[#991B1B] disabled:opacity-60 rounded-full flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-1.5 text-xs font-bold text-white glass-btn-crimson disabled:opacity-60 rounded-full flex items-center gap-1.5 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
               <span>{downloading ? 'তৈরি হচ্ছে...' : 'PDF ডাউনলোড'}</span>
@@ -227,7 +369,7 @@ export function ReceiptModal({
                 target="_blank"
                 rel="noopener noreferrer"
                 title="WhatsApp-এ পাঠান"
-                className="px-2.5 py-1.5 text-xs font-bold text-green-800 bg-green-50 border border-green-200 hover:bg-green-100 rounded-full flex items-center gap-1"
+                className="px-2.5 py-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 rounded-full flex items-center gap-1 transition-colors"
               >
                 <MessageCircle className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">WhatsApp</span>
@@ -237,7 +379,7 @@ export function ReceiptModal({
               type="button"
               onClick={() => window.print()}
               title="প্রিন্ট করুন"
-              className="p-2 text-zinc-700 bg-zinc-100 hover:bg-zinc-200 rounded-full cursor-pointer"
+              className="p-2 text-slate-700 glass-btn-frosted rounded-full cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
             </button>
@@ -245,30 +387,30 @@ export function ReceiptModal({
               type="button"
               onClick={onClose}
               aria-label="বন্ধ করুন"
-              className="p-2 text-zinc-500 hover:text-zinc-900 rounded-full hover:bg-zinc-100 cursor-pointer"
+              className="p-2 text-slate-500 hover:text-slate-900 rounded-full hover:bg-slate-100 cursor-pointer transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-        <div className="overflow-y-auto flex-1 bg-[#F4F5F7]">
+        <div className="overflow-y-auto flex-1 bg-slate-100/85">
           {pdfError && (
-            <div className="mx-5 mt-4 p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-semibold text-rose-800">
+            <div className="mx-5 mt-4 p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-semibold text-[#991B1B]">
               {pdfError}
             </div>
           )}
 
           {lastPdf && (
             <div className="no-print mx-5 mt-4 p-3 bg-emerald-50 border border-emerald-200 rounded-2xl flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="text-emerald-900 font-bold">
-                {customer.name}-এর স্টেটমেন্ট PDF তৈরি হয়েছে:
+              <span className="text-emerald-800 font-bold">
+                {customer.name}-এর ক্যাশ মেমো PDF তৈরি হয়েছে:
               </span>
               <div className="flex items-center gap-2">
                 <a
                   href={lastPdf.url}
                   download={lastPdf.fileName}
-                  className="px-3 py-1 bg-emerald-700 text-white rounded-full font-bold inline-flex items-center gap-1"
+                  className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-full font-bold inline-flex items-center gap-1"
                 >
                   <Download className="w-3 h-3" />
                   <span>সেভ</span>
@@ -277,7 +419,7 @@ export function ReceiptModal({
                   href={lastPdf.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="px-3 py-1 bg-white border border-emerald-300 text-emerald-900 rounded-full font-bold inline-flex items-center gap-1"
+                  className="px-3 py-1 glass-btn-frosted text-slate-800 rounded-full font-bold inline-flex items-center gap-1"
                 >
                   <ExternalLink className="w-3 h-3" />
                   <span>খুলুন</span>
@@ -286,7 +428,7 @@ export function ReceiptModal({
                   <button
                     type="button"
                     onClick={handleSharePdf}
-                    className="px-3 py-1 bg-white border border-emerald-300 text-emerald-900 rounded-full font-bold inline-flex items-center gap-1 cursor-pointer"
+                    className="px-3 py-1 glass-btn-frosted text-slate-800 rounded-full font-bold inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Share2 className="w-3 h-3" />
                     <span>শেয়ার</span>
@@ -296,262 +438,294 @@ export function ReceiptModal({
             </div>
           )}
 
-          {/* Printable Individual Statement Sheet */}
-          <div className="p-4 sm:p-5 flex justify-center">
-            <div className="print-sheet w-full bg-white border border-zinc-300 rounded-2xl sm:rounded-none p-5 sm:p-6 space-y-5 text-zinc-900">
-              {/* Shop Masthead */}
-              <div className="text-center border-b-2 border-[#991B1B] pb-4 space-y-1">
-                <h3 className="font-display-bn text-2xl font-bold text-[#991B1B]">
-                  {shop.shopName}
-                </h3>
-                {shop.shopTagline && (
-                  <p className="text-[11px] font-semibold text-zinc-800">
-                    {shop.shopTagline}
-                  </p>
-                )}
-                {(shop.shopProprietor || shop.shopPhone) && (
-                  <p className="text-xs font-bold text-emerald-800 font-mono-num">
-                    {[
-                      shop.shopProprietor,
-                      shop.shopPhone ? `মোবাইল: ${formatNumberText(shop.shopPhone, fmt)}` : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </p>
-                )}
-                <p className="text-xs font-semibold text-sky-900">{shop.shopAddress}</p>
-                <div className="pt-2 flex flex-wrap items-center justify-between gap-1 text-[11px] font-semibold text-zinc-600">
-                  <span>
-                    কাস্টমার স্টেটমেন্ট · {formatNumberText(halkhata.title, fmt)}
-                  </span>
-                  <span className="font-mono-num">তারিখ: {getTodayDateLabel(fmt)}</span>
+          {/* Authentic Printed Cash Memo Pad Preview (Pure White + Brand Colors) */}
+          <div className="p-3 sm:p-5 flex justify-center">
+            <div className="print-sheet w-full bg-white border border-rose-200 rounded-2xl sm:rounded-xl shadow-2xl p-4 sm:p-6 text-slate-900 space-y-3">
+              {/* 1. Split 2-Column Masthead */}
+              <div className="grid grid-cols-12 gap-2 items-stretch pb-1">
+                {/* Left: Royal Crimson Shop Name, Tagline, Sky Pill Address */}
+                <div className="col-span-8 pr-2 sm:pr-3 border-r-2 border-[#991B1B] flex flex-col items-center justify-center text-center">
+                  <h3 className="font-display-bn text-xl sm:text-[26px] leading-tight font-extrabold text-[#991B1B] tracking-tight">
+                    {shop.shopName}
+                  </h3>
+                  {shop.shopTagline && (
+                    <p className="text-[10px] sm:text-[11px] font-semibold text-slate-800 mt-1 leading-snug">
+                      {shop.shopTagline}
+                    </p>
+                  )}
+                  {shop.shopAddress && (
+                    <div className="mt-1.5 inline-block bg-[#075985] text-white text-[10px] sm:text-[11px] font-semibold px-3 py-0.5 rounded-full">
+                      {shop.shopAddress}
+                    </div>
+                  )}
+                </div>
+
+                {/* Right: Royal Crimson ক্যাশ মেমো Badge, Emerald Proprietor, Stacked Phones */}
+                <div className="col-span-4 pl-1 flex flex-col items-center justify-between text-center">
+                  <div className="bg-[#991B1B] text-white text-[11px] sm:text-xs font-bold px-3.5 py-0.5 rounded-md tracking-wide">
+                    ক্যাশ মেমো
+                  </div>
+                  {shop.shopProprietor && (
+                    <p className="text-[11px] sm:text-xs font-bold text-[#065F46] leading-tight mt-1">
+                      {shop.shopProprietor}
+                    </p>
+                  )}
+                  {shopPhones.length > 0 && (
+                    <div className="mt-1 flex items-center justify-center gap-1.5">
+                      <span className="w-4 h-4 rounded-full bg-[#047857] text-white inline-flex items-center justify-center shrink-0">
+                        <Phone className="w-2.5 h-2.5" />
+                      </span>
+                      <div className="text-[10px] sm:text-[11px] font-bold font-mono-num text-slate-900 leading-tight text-left">
+                        {shopPhones.map((ph, idx) => (
+                          <div key={idx}>{formatNumberText(ph, fmt)}</div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
 
-              {/* Customer Info Box */}
-              <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-3.5 grid grid-cols-2 gap-y-1.5 text-xs">
-                <div className="col-span-2 flex items-baseline justify-between gap-2">
-                  <div>
-                    <span className="text-zinc-500">কাস্টমার: </span>
-                    <span className="font-bold text-sm sm:text-base text-zinc-950">
+              {/* 2. Meta Row: Serial No + Materials Emblem + Dotted Date */}
+              <div className="flex items-end justify-between gap-2 pt-0.5">
+                <div className="text-xs sm:text-[13px] font-semibold text-slate-700 whitespace-nowrap">
+                  <span>ক্রমিক নং: </span>
+                  <span className="font-mono-num font-extrabold text-[#991B1B] text-sm sm:text-base ml-1">
+                    {formatSerial(customer.serialNo, fmt)}
+                  </span>
+                </div>
+
+                <CashMemoMaterialsSvg className="w-32 sm:w-44 h-8 sm:h-10 shrink-0" />
+
+                <div className="text-xs sm:text-[13px] font-semibold text-slate-700 whitespace-nowrap flex items-baseline gap-1">
+                  <span>তারিখ :</span>
+                  <span className="font-mono-num font-bold text-slate-950 border-b border-dotted border-[#B91C1C] px-2">
+                    {getTodayDateLabel(fmt)}
+                  </span>
+                </div>
+              </div>
+
+              {/* 3. Two Rounded Pill-Tagged Buyer Bars (Pure White + Royal Crimson) */}
+              <div className="space-y-1.5">
+                <div className="flex items-center border-[1.5px] border-[#991B1B] rounded-full overflow-hidden bg-white">
+                  <span className="bg-[#991B1B] text-white text-[11px] sm:text-xs font-bold px-3 py-1 rounded-full shrink-0">
+                    ক্রেতার নাম :
+                  </span>
+                  <div className="flex-1 px-3 py-1 flex items-center justify-between gap-2 min-w-0">
+                    <span className="font-display-bn font-bold text-xs sm:text-sm text-slate-950 truncate">
                       {customer.name}
                     </span>
+                    {customer.mobile && (
+                      <span className="text-[11px] font-mono-num font-bold text-[#047857] shrink-0">
+                        মোবাইল: {formatNumberText(customer.mobile, fmt)}
+                      </span>
+                    )}
                   </div>
-                  <span className="text-zinc-600 font-mono-num shrink-0">
-                    নং {formatSerial(customer.serialNo, fmt)}
-                    {customer.pageNo ? ` · পৃষ্ঠা ${formatNumberText(customer.pageNo, fmt)}` : ''}
-                  </span>
                 </div>
-                <div>
-                  <span className="text-zinc-500">ঠিকানা: </span>
-                  <span className="font-medium">{customer.address || '—'}</span>
-                </div>
-                <div className="text-right">
-                  <span className="text-zinc-500">মোবাইল: </span>
-                  <span className="font-semibold font-mono-num">
-                    {customer.mobile ? formatNumberText(customer.mobile, fmt) : '—'}
+
+                <div className="flex items-center border-[1.5px] border-[#991B1B] rounded-full overflow-hidden bg-white">
+                  <span className="bg-[#991B1B] text-white text-[11px] sm:text-xs font-bold px-3 py-1 rounded-full shrink-0">
+                    ঠিকানা :
                   </span>
+                  <div className="flex-1 px-3 py-1 flex items-center justify-between gap-2 min-w-0">
+                    <span className="font-semibold text-xs sm:text-[13px] text-slate-900 truncate">
+                      {customer.address || '—'}
+                    </span>
+                    {customer.pageNo && (
+                      <span className="text-[11px] font-mono-num font-bold text-[#075985] shrink-0">
+                        খাতার পৃষ্ঠা: {formatNumberText(customer.pageNo, fmt)}
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
 
-              {/* 4-Card Summary */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
-                <div className="bg-indigo-50/70 border border-indigo-200 rounded-xl p-2.5">
-                  <p className="text-[11px] font-semibold text-zinc-600">মোট পাওনা</p>
-                  <p className="text-sm font-bold text-indigo-950 font-mono-num mt-0.5">
-                    ৳ {formatAmount(customer.totalDue, fmt)}
-                  </p>
+              {/* 4. Iconic 4-Column Rounded Cash Memo Table (Pure White + Colorful Headers) */}
+              <div className="space-y-1">
+                {/* Separate Rounded Pill Headers */}
+                <div className="grid grid-cols-12 gap-1 text-[11px] sm:text-xs font-bold text-white text-center">
+                  <div className="col-span-6 bg-[#991B1B] border border-[#991B1B] rounded-full py-1">
+                    বিবরণ
+                  </div>
+                  <div className="col-span-2 bg-[#047857] border border-[#047857] rounded-full py-1">
+                    পরিমাণ
+                  </div>
+                  <div className="col-span-2 bg-[#075985] border border-[#075985] rounded-full py-1">
+                    দর
+                  </div>
+                  <div className="col-span-2 bg-[#312E81] border border-[#312E81] rounded-full py-1">
+                    টাকা
+                  </div>
                 </div>
-                <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-2.5">
-                  <p className="text-[11px] font-semibold text-zinc-600">জমা (নগদ)</p>
-                  <p className="text-sm font-bold text-emerald-800 font-mono-num mt-0.5">
-                    ৳ {formatAmount(customer.cashPaid, fmt)}
-                  </p>
-                </div>
-                <div className="bg-sky-50/70 border border-sky-200 rounded-xl p-2.5">
-                  <p className="text-[11px] font-semibold text-zinc-600">ব্যাংক / বিকাশ</p>
-                  <p className="text-sm font-bold text-sky-800 font-mono-num mt-0.5">
-                    ৳ {formatAmount(customer.bankPaid, fmt)}
-                  </p>
-                </div>
-                <div
-                  className={`rounded-xl p-2.5 border ${
-                    remaining <= 0
-                      ? 'bg-emerald-50 border-emerald-300'
-                      : 'bg-red-50 border-red-200'
-                  }`}
-                >
-                  <p className="text-[11px] font-semibold text-zinc-600">
-                    {remaining <= 0 ? 'পরিশোধ' : 'অবশিষ্ট বাকি'}
-                  </p>
-                  <p
-                    className={`text-sm font-bold font-mono-num mt-0.5 ${
-                      remaining <= 0 ? 'text-emerald-700' : 'text-[#B91C1C]'
-                    }`}
-                  >
-                    ৳ {formatAmount(remaining, fmt)}
-                  </p>
-                </div>
-              </div>
 
-              {/* Section A: Serial Material Summary */}
-              {materialBreakdown.length > 0 && (
-                <div className="space-y-1.5">
-                  <h4 className="text-xs font-bold text-[#991B1B]">
-                    মালামাল অনুযায়ী মোট হিসাব (সিরিয়াল)
-                  </h4>
-                  <table className="w-full border-collapse border border-zinc-300 text-xs">
-                    <thead>
-                      <tr className="bg-[#991B1B] text-white">
-                        <th className="border border-zinc-300 px-2 py-1.5 text-center w-10">নং</th>
-                        <th className="border border-zinc-300 px-2.5 py-1.5 text-left">মালামাল</th>
-                        <th className="border border-zinc-300 px-2.5 py-1.5 text-left">মোট পরিমাণ</th>
-                        <th className="border border-zinc-300 px-2.5 py-1.5 text-right">মোট টাকা</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {materialBreakdown.map((item, idx) => (
-                        <tr key={item.label} className={idx % 2 === 1 ? 'bg-zinc-50' : 'bg-white'}>
-                          <td className="border border-zinc-300 px-2 py-1.5 text-center font-mono-num text-zinc-500">
-                            {formatNumberText(idx + 1, fmt)}
-                          </td>
-                          <td className="border border-zinc-300 px-2.5 py-1.5 font-bold text-zinc-900">
-                            {item.label}
-                          </td>
-                          <td className="border border-zinc-300 px-2.5 py-1.5 text-zinc-700 font-mono-num">
-                            {item.quantities.length > 0
-                              ? formatNumberText(item.quantities.join(', '), fmt)
-                              : `${formatNumberText(item.count, fmt)} বার`}
-                          </td>
-                          <td className="border border-zinc-300 px-2.5 py-1.5 text-right font-bold text-[#B91C1C] font-mono-num whitespace-nowrap">
-                            ৳ {formatAmount(item.totalAmount, fmt)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+                {/* Tall Pure-White Rounded Column Body Container */}
+                <div className="relative grid grid-cols-12 gap-1 min-h-[300px] sm:min-h-[350px]">
+                  {/* Column 1 Box: বিবরণ */}
+                  <div className="col-span-6 relative border-[1.5px] border-[#991B1B] rounded-xl bg-white overflow-hidden flex flex-col justify-between">
+                    {/* Subtle Center Watermark */}
+                    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center opacity-[0.06] select-none px-3 text-center">
+                      <CashMemoMaterialsSvg className="w-40 h-12" />
+                      <span className="font-display-bn text-lg font-black text-[#991B1B] mt-1">
+                        {shop.shopName}
+                      </span>
+                    </div>
 
-              {/* Section B: Full Dated Transaction List */}
-              <div className="space-y-1.5">
-                <h4 className="text-xs font-bold text-zinc-900">
-                  তারিখসহ বিস্তারিত মালামাল ও জমার তালিকা (
-                  {formatNumberText(customerTransactions.length, fmt)}টি)
-                </h4>
-                <div className="overflow-x-auto">
-                  <table className="w-full border-collapse border border-zinc-300 text-xs">
-                    <thead>
-                      <tr className="bg-zinc-900 text-white">
-                        <th className="border border-zinc-400 px-2 py-1.5 text-center whitespace-nowrap">
-                          তারিখ
-                        </th>
-                        <th className="border border-zinc-400 px-2.5 py-1.5 text-left">
-                          মালামাল / বিবরণ
-                        </th>
-                        <th className="border border-zinc-400 px-2 py-1.5 text-right bg-[#991B1B] whitespace-nowrap">
-                          দিলাম (৳)
-                        </th>
-                        <th className="border border-zinc-400 px-2 py-1.5 text-right bg-emerald-800 whitespace-nowrap">
-                          পেলাম (৳)
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {openingDue > 0 && (
-                        <tr className="bg-amber-50/70">
-                          <td className="border border-zinc-300 px-2 py-1.5 text-center font-mono-num text-zinc-600 whitespace-nowrap">
-                            {formatNumberText(halkhata.dateLabel, fmt)}
-                          </td>
-                          <td className="border border-zinc-300 px-2.5 py-1.5 text-amber-900 font-medium">
-                            পূর্বের খাতার জের / প্রাথমিক পাওনা
-                          </td>
-                          <td className="border border-zinc-300 px-2 py-1.5 text-right font-bold text-amber-900 font-mono-num whitespace-nowrap">
-                            ৳ {formatAmount(openingDue, fmt)}
-                          </td>
-                          <td className="border border-zinc-300 px-2 py-1.5 text-right text-zinc-400">
-                            —
-                          </td>
-                        </tr>
-                      )}
-
-                      {orderedTransactions.length === 0 && openingDue === 0 ? (
-                        <tr>
-                          <td
-                            colSpan={4}
-                            className="border border-zinc-300 px-3 py-5 text-center text-zinc-500"
-                          >
-                            এখনো কোনো বিস্তারিত লেনদেন এন্ট্রি করা হয়নি
-                          </td>
-                        </tr>
+                    <div className="relative z-10 divide-y divide-slate-200/80">
+                      {memoRows.length === 0 ? (
+                        <div className="px-3 py-8 text-center text-xs text-slate-400">
+                          কোনো মালামাল বা বাকি এন্ট্রি নেই
+                        </div>
                       ) : (
-                        orderedTransactions.map((tx, idx) => {
-                          const isDue = tx.type === 'due_added';
-                          const typeLabel =
-                            tx.type === 'cash'
-                              ? 'নগদ জমা'
-                              : tx.type === 'bank'
-                              ? 'ব্যাংক / বিকাশ জমা'
-                              : tx.material
-                              ? `মালামাল: ${tx.material}`
-                              : 'বাকি যোগ';
-                          const matSummary = formatMaterialSummary(tx);
-                          const desc = tx.note
-                            ? tx.note.includes(tx.material || '___')
-                              ? tx.note
-                              : `${typeLabel} — ${tx.note}`
-                            : matSummary || typeLabel;
-
-                          return (
-                            <tr
-                              key={tx.id}
-                              className={idx % 2 === 1 ? 'bg-zinc-50/70' : 'bg-white'}
-                            >
-                              <td className="border border-zinc-300 px-2 py-1.5 text-center font-mono-num text-zinc-600 whitespace-nowrap">
-                                {formatNumberText(tx.dateStr, fmt)}
-                              </td>
-                              <td className="border border-zinc-300 px-2.5 py-1.5 text-zinc-800">
-                                {formatNumberText(desc, fmt)}
-                              </td>
-                              <td className="border border-zinc-300 px-2 py-1.5 text-right font-bold text-[#B91C1C] bg-red-50/35 font-mono-num whitespace-nowrap">
-                                {isDue ? `৳ ${formatAmount(tx.amount, fmt)}` : ''}
-                              </td>
-                              <td className="border border-zinc-300 px-2 py-1.5 text-right font-bold text-emerald-700 bg-emerald-50/35 font-mono-num whitespace-nowrap">
-                                {!isDue ? `৳ ${formatAmount(tx.amount, fmt)}` : ''}
-                              </td>
-                            </tr>
-                          );
-                        })
+                        memoRows.map((row) => (
+                          <div
+                            key={row.key}
+                            className="px-2.5 py-2 text-[11px] sm:text-xs leading-snug min-h-[38px] flex flex-col justify-center"
+                          >
+                            <span className="font-semibold text-slate-900">{row.description}</span>
+                            <span className="text-[10px] text-slate-500 font-mono-num">
+                              তারিখ: {row.dateLabel}
+                            </span>
+                          </div>
+                        ))
                       )}
+                    </div>
 
-                      <tr className="bg-zinc-900 text-white font-bold">
-                        <td
-                          colSpan={2}
-                          className="border border-zinc-700 px-2.5 py-2 text-right"
+                    {/* Deposit & Note Footnote inside bottom of বিবরণ box */}
+                    {(totalPaid > 0 || paymentTransactions.length > 0 || customer.notes) && (
+                      <div className="relative z-10 mt-auto border-t border-dashed border-slate-300 bg-white px-2.5 py-2 text-[10px] sm:text-[11px] text-slate-700 space-y-1">
+                        {totalPaid > 0 && (
+                          <div className="font-bold text-[#047857] font-mono-num">
+                            জমা হিসাব:{' '}
+                            {customer.cashPaid > 0
+                              ? `নগদ ৳${formatAmount(customer.cashPaid, fmt)}`
+                              : ''}
+                            {customer.cashPaid > 0 && customer.bankPaid > 0 ? ' · ' : ''}
+                            {customer.bankPaid > 0
+                              ? `ব্যাংক/বিকাশ ৳${formatAmount(customer.bankPaid, fmt)}`
+                              : ''}
+                          </div>
+                        )}
+                        {paymentTransactions.length > 0 && (
+                          <div className="space-y-0.5 text-[10px] text-slate-600">
+                            {paymentTransactions.slice(-4).map((p) => (
+                              <div key={p.id} className="font-mono-num flex justify-between gap-2">
+                                <span className="truncate">
+                                  • {formatNumberText(p.dateStr, fmt)} (
+                                  {p.type === 'cash' ? 'নগদ' : 'ব্যাংক'})
+                                  {p.note ? ` — ${p.note}` : ''}
+                                </span>
+                                <span className="font-bold text-[#047857] shrink-0">
+                                  ৳{formatAmount(p.amount, fmt)}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                        {customer.notes && (
+                          <div className="text-[10px] text-amber-800 italic">
+                            মন্তব্য: {customer.notes}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Column 2 Box: পরিমাণ */}
+                  <div className="col-span-2 border-[1.5px] border-[#047857] rounded-xl bg-white divide-y divide-slate-200/80 overflow-hidden">
+                    {memoRows.map((row) => (
+                      <div
+                        key={row.key}
+                        className="px-1.5 py-2 text-[11px] sm:text-xs font-mono-num font-bold text-[#065F46] text-center min-h-[38px] flex items-center justify-center"
+                      >
+                        {row.quantity}
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Column 3 Box: দর + Colored Pill Labels (মোট / অগ্রীম / বাকি) */}
+                  <div className="col-span-2 border-[1.5px] border-[#075985] rounded-xl bg-white flex flex-col justify-between overflow-hidden">
+                    <div className="divide-y divide-slate-200/80">
+                      {memoRows.map((row) => (
+                        <div
+                          key={row.key}
+                          className="px-1.5 py-2 text-[11px] sm:text-xs font-mono-num font-bold text-[#075985] text-center min-h-[38px] flex items-center justify-center"
                         >
-                          সর্বমোট হিসাব:
-                        </td>
-                        <td className="border border-zinc-700 px-2 py-2 text-right text-rose-200 font-mono-num whitespace-nowrap">
-                          ৳ {formatAmount(customer.totalDue, fmt)}
-                        </td>
-                        <td className="border border-zinc-700 px-2 py-2 text-right text-emerald-200 font-mono-num whitespace-nowrap">
-                          ৳ {formatAmount(totalPaid, fmt)}
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
+                          {row.rate}
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="p-0.5 space-y-0.5 mt-2">
+                      <div className="bg-[#312E81] text-white text-[11px] sm:text-xs font-bold text-center py-1 rounded-full">
+                        মোট
+                      </div>
+                      <div className="bg-[#047857] text-white text-[11px] sm:text-xs font-bold text-center py-1 rounded-full">
+                        অগ্রীম
+                      </div>
+                      <div
+                        className={`${
+                          remaining > 0 ? 'bg-[#991B1B]' : 'bg-[#047857]'
+                        } text-white text-[11px] sm:text-xs font-bold text-center py-1 rounded-full`}
+                      >
+                        বাকি
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Column 4 Box: টাকা + Rounded Total Value Boxes */}
+                  <div className="col-span-2 border-[1.5px] border-[#312E81] rounded-xl bg-white flex flex-col justify-between overflow-hidden">
+                    <div className="divide-y divide-slate-200/80">
+                      {memoRows.map((row) => (
+                        <div
+                          key={row.key}
+                          className="px-2 py-2 text-[11px] sm:text-xs font-mono-num font-bold text-[#1E1B4B] text-right min-h-[38px] flex items-center justify-end"
+                        >
+                          {formatAmount(row.amount, fmt)}
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="p-0.5 space-y-0.5 mt-2">
+                      <div className="bg-indigo-50 border border-[#312E81] text-[#1E1B4B] text-[11px] sm:text-xs font-bold font-mono-num text-right px-2 py-1 rounded-full">
+                        {formatAmount(customer.totalDue, fmt)}
+                      </div>
+                      <div className="bg-emerald-50 border border-[#047857] text-[#065F46] text-[11px] sm:text-xs font-bold font-mono-num text-right px-2 py-1 rounded-full">
+                        {formatAmount(totalPaid, fmt)}
+                      </div>
+                      <div
+                        className={`border text-[11px] sm:text-xs font-bold font-mono-num text-right px-2 py-1 rounded-full ${
+                          remaining > 0
+                            ? 'bg-rose-50 border-[#991B1B] text-[#B91C1C]'
+                            : 'bg-emerald-50 border-[#047857] text-[#065F46]'
+                        }`}
+                      >
+                        {formatAmount(remaining, fmt)}
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              {customer.notes && (
-                <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
-                  মন্তব্য: {customer.notes}
-                </p>
-              )}
+              {/* 5. Full-Width Rounded কথায় : Bar */}
+              <div className="border-[1.5px] border-[#991B1B] rounded-full bg-rose-50/60 px-3.5 py-1.5 text-xs sm:text-[13px] flex items-baseline gap-1.5">
+                <span className="font-bold text-[#991B1B] shrink-0">কথায় :</span>
+                <span className="font-semibold text-slate-900">{amountWordsText}</span>
+              </div>
 
-              <div className="pt-8 flex items-center justify-between text-xs text-zinc-600">
-                <div className="border-t border-zinc-400 pt-1 px-4">কাস্টমারের স্বাক্ষর</div>
-                <div className="border-t border-zinc-400 pt-1 px-4">দোকানদারের স্বাক্ষর</div>
+              {/* 6. 3-Column Signature Footer Bar */}
+              <div className="pt-8 pb-1 grid grid-cols-3 items-end text-center text-xs sm:text-[13px] font-bold text-slate-700">
+                <div className="flex flex-col items-center">
+                  <div className="w-24 sm:w-28 border-t border-slate-500 pt-1">
+                    ক্রেতার স্বাক্ষর
+                  </div>
+                </div>
+                <div className="text-xs sm:text-sm font-extrabold text-[#047857] pb-0.5">
+                  “নামায কায়েম করুন”
+                </div>
+                <div className="flex flex-col items-center">
+                  <div className="w-24 sm:w-28 border-t border-slate-500 pt-1">
+                    বিক্রেতার স্বাক্ষর
+                  </div>
+                </div>
               </div>
             </div>
           </div>

@@ -1,7 +1,8 @@
 import { jsPDF } from 'jspdf';
-import { CONSTRUCTION_MATERIALS, formatMaterialSummary } from '../constants/materials.ts';
+import { formatMaterialSummary } from '../constants/materials.ts';
 import type { Customer, HalkhataSession, ShopProfile, Transaction } from '../types.ts';
 import {
+  amountToBengaliWords,
   formatAmount,
   formatNumberText,
   formatSerial,
@@ -15,8 +16,8 @@ export interface GeneratedPdfResult {
   fileName: string;
 }
 
-const BN_FONT = '"Noto Sans Bengali", "Hind Siliguri", system-ui, sans-serif';
-const BN_DISPLAY_FONT = '"Tiro Bangla", "Noto Sans Bengali", "Hind Siliguri", serif';
+const BN_FONT = '"Noto Sans Bengali", "Anek Bangla", system-ui, sans-serif';
+const BN_DISPLAY_FONT = '"Anek Bangla", "Noto Sans Bengali", system-ui, sans-serif';
 
 async function ensurePdfFontsLoaded(): Promise<void> {
   if (typeof document === 'undefined' || !document.fonts) return;
@@ -25,7 +26,7 @@ async function ensurePdfFontsLoaded(): Promise<void> {
       document.fonts.load('500 25px "Noto Sans Bengali"'),
       document.fonts.load('600 25px "Noto Sans Bengali"'),
       document.fonts.load('700 25px "Noto Sans Bengali"'),
-      document.fonts.load('700 52px "Tiro Bangla"'),
+      document.fonts.load('700 52px "Anek Bangla"'),
       document.fonts.ready,
     ]);
   } catch {
@@ -526,6 +527,171 @@ export async function generateHalkhataLedgerPdf(options: {
   return { blob, url, fileName };
 }
 
+function traceRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+): void {
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.lineTo(x + w - radius, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+  ctx.lineTo(x + w, y + h - radius);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+  ctx.lineTo(x + radius, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+  ctx.lineTo(x, y + radius);
+  ctx.quadraticCurveTo(x, y, x + radius, y);
+  ctx.closePath();
+}
+
+function drawRoundedBox(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+  fillStyle?: string,
+  strokeStyle?: string,
+  lineWidth = 2.4
+): void {
+  traceRoundedRect(ctx, x, y, w, h, r);
+  if (fillStyle) {
+    ctx.fillStyle = fillStyle;
+    ctx.fill();
+  }
+  if (strokeStyle) {
+    ctx.strokeStyle = strokeStyle;
+    ctx.lineWidth = lineWidth;
+    ctx.stroke();
+  }
+}
+
+/**
+ * Draws crisp vector construction materials (brick, sand mound, cement bags, ribbed rods)
+ * directly on canvas — 0 KB external image dependency.
+ */
+function drawMaterialsEmblem(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  alpha = 1
+): void {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(x, y);
+  ctx.scale(w / 240, h / 58);
+
+  // Terracotta Brick (base + upright brick)
+  ctx.fillStyle = '#ea580c';
+  ctx.strokeStyle = '#7c2d12';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(10, 44);
+  ctx.lineTo(38, 44);
+  ctx.lineTo(44, 50);
+  ctx.lineTo(16, 50);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#c2410c';
+  ctx.fillRect(10, 44, 28, 7);
+  ctx.strokeRect(10, 44, 28, 7);
+
+  ctx.fillStyle = '#dc2626';
+  ctx.fillRect(18, 16, 14, 28);
+  ctx.strokeRect(18, 16, 14, 28);
+
+  ctx.fillStyle = '#991b1b';
+  ctx.beginPath();
+  ctx.moveTo(32, 16);
+  ctx.lineTo(36, 19);
+  ctx.lineTo(36, 44);
+  ctx.lineTo(32, 44);
+  ctx.closePath();
+  ctx.fill();
+
+  // Golden Sand mound
+  ctx.fillStyle = '#f59e0b';
+  ctx.strokeStyle = '#b45309';
+  ctx.lineWidth = 1.3;
+  ctx.beginPath();
+  ctx.moveTo(52, 50);
+  ctx.bezierCurveTo(60, 22, 82, 14, 96, 24);
+  ctx.bezierCurveTo(106, 32, 112, 42, 116, 50);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = 'rgba(217, 119, 6, 0.55)';
+  ctx.beginPath();
+  ctx.moveTo(66, 50);
+  ctx.bezierCurveTo(74, 34, 86, 24, 98, 30);
+  ctx.bezierCurveTo(105, 35, 110, 43, 114, 50);
+  ctx.closePath();
+  ctx.fill();
+
+  // Stacked cement bags + front standing cement bag
+  drawRoundedBox(ctx, 122, 25, 22, 8, 3, '#cbd5e1', '#475569', 1.2);
+  drawRoundedBox(ctx, 122, 33, 22, 8, 3, '#e2e8f0', '#475569', 1.2);
+  drawRoundedBox(ctx, 122, 41, 22, 9, 3, '#cbd5e1', '#475569', 1.2);
+
+  drawRoundedBox(ctx, 142, 9, 32, 41, 3, '#f8fafc', '#065f46', 1.6);
+  drawRoundedBox(ctx, 146, 19, 24, 11, 1.5, '#047857');
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 5.6px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('CEMENT', 158, 25);
+
+  ctx.strokeStyle = '#991b1b';
+  ctx.lineWidth = 1.3;
+  ctx.beginPath();
+  ctx.moveTo(147, 36);
+  ctx.lineTo(169, 36);
+  ctx.stroke();
+  ctx.strokeStyle = '#64748b';
+  ctx.beginPath();
+  ctx.moveTo(150, 41);
+  ctx.lineTo(166, 41);
+  ctx.stroke();
+
+  // Steel rods
+  const rods: Array<[number, number, number, number, string]> = [
+    [182, 15, 232, 28, '#334155'],
+    [180, 22, 226, 39, '#475569'],
+    [178, 30, 216, 48, '#1e3a8a'],
+    [178, 39, 200, 51, '#64748b'],
+  ];
+  rods.forEach(([x1, y1, x2, y2, color]) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 4.4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+
+    ctx.fillStyle = '#e2e8f0';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.arc(x2, y2, 2.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  });
+
+  ctx.restore();
+}
+
 export async function generateCustomerReceiptPdf(options: {
   customer: Customer;
   shop: ShopProfile;
@@ -542,48 +708,82 @@ export async function generateCustomerReceiptPdf(options: {
   const remaining = getRemainingBalance(customer);
   const totalPaid = customer.cashPaid + customer.bankPaid;
 
-  // Build serial material breakdown (ordered by standard construction materials)
-  const matMap = new Map<
-    string,
-    { label: string; count: number; totalAmount: number; quantities: string[] }
-  >();
-  customerTransactions.forEach((tx) => {
-    if (tx.type !== 'due_added' || !tx.material) return;
-    const key = tx.material.trim();
-    if (!key) return;
-    const existing = matMap.get(key) ?? { label: key, count: 0, totalAmount: 0, quantities: [] };
-    existing.count += 1;
-    existing.totalAmount += tx.amount;
-    if (tx.quantity) {
-      existing.quantities.push(tx.unit ? `${tx.quantity} ${tx.unit}` : tx.quantity);
-    }
-    matMap.set(key, existing);
-  });
+  // Chronological oldest-first order
+  const orderedTxs = [...customerTransactions].reverse();
+  const dueTxs = orderedTxs.filter((t) => t.type === 'due_added');
+  const paymentTxs = orderedTxs.filter((t) => t.type === 'cash' || t.type === 'bank');
 
-  const orderIndex = new Map<string, number>(
-    CONSTRUCTION_MATERIALS.map((m, idx) => [m.id, idx])
-  );
-  const materialSummary = Array.from(matMap.values()).sort((a, b) => {
-    const idxA = orderIndex.get(a.label) ?? 999;
-    const idxB = orderIndex.get(b.label) ?? 999;
-    if (idxA !== idxB) return idxA - idxB;
-    return a.label.localeCompare(b.label, 'bn');
-  });
-
-  const loggedDueTotal = customerTransactions
-    .filter((t) => t.type === 'due_added')
-    .reduce((sum, t) => sum + t.amount, 0);
-  const loggedPaidTotal = customerTransactions
-    .filter((t) => t.type === 'cash' || t.type === 'bank')
-    .reduce((sum, t) => sum + t.amount, 0);
+  const loggedDueTotal = dueTxs.reduce((sum, t) => sum + t.amount, 0);
   const openingDue = Math.max(0, customer.totalDue - loggedDueTotal);
+
+  interface MemoRow {
+    description: string;
+    dateLabel: string;
+    quantity: string;
+    rate: string;
+    amount: number;
+  }
+
+  const allMemoRows: MemoRow[] = [];
+  if (openingDue > 0) {
+    allMemoRows.push({
+      description: 'পূর্বের খাতার জের / প্রাথমিক পাওনা',
+      dateLabel: formatNumberText(halkhata.dateLabel, fmt),
+      quantity: '—',
+      rate: '—',
+      amount: openingDue,
+    });
+  }
+  dueTxs.forEach((tx) => {
+    const fallbackDesc = tx.material ? `মালামাল: ${tx.material}` : 'বাকি যোগ';
+    const rawDesc = tx.note
+      ? tx.note.includes(tx.material || '___')
+        ? tx.note
+        : tx.material
+        ? `${tx.material} — ${tx.note}`
+        : tx.note
+      : formatMaterialSummary(tx) || fallbackDesc;
+
+    allMemoRows.push({
+      description: formatNumberText(rawDesc, fmt),
+      dateLabel: formatNumberText(tx.dateStr, fmt),
+      quantity: tx.quantity
+        ? formatNumberText(tx.unit ? `${tx.quantity} ${tx.unit}` : tx.quantity, fmt)
+        : '—',
+      rate: tx.unitPrice ? formatAmount(tx.unitPrice, fmt) : '—',
+      amount: tx.amount,
+    });
+  });
+
+  const shopPhones = (shop.shopPhone || '')
+    .split(/[,/]+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  const amountWordsText =
+    remaining > 0
+      ? totalPaid > 0
+        ? `বাকি ${amountToBengaliWords(remaining)} মাত্র।`
+        : `${amountToBengaliWords(remaining)} মাত্র।`
+      : customer.totalDue > 0
+      ? `সম্পূর্ণ পরিশোধিত (মোট ${amountToBengaliWords(customer.totalDue)} মাত্র)।`
+      : 'শূন্য টাকা মাত্র।';
 
   // A4 portrait at 200 DPI: 1654 x 2339
   const PAGE_W = 1654;
   const PAGE_H = 2339;
-  const MX = 66;
-  const CW = PAGE_W - MX * 2; // 1522
-  const BOTTOM_SAFE_Y = PAGE_H - 125;
+  const MX = 64;
+  const CW = PAGE_W - MX * 2; // 1526
+
+  // Column geometry matching the printed Cash Memo pad (4 separate rounded columns)
+  const COL_GAP = 10;
+  const COL_W = [736, 224, 224, 312] as const; // sums + 3*10 = 1526
+  const COL_X = [
+    MX,
+    MX + COL_W[0] + COL_GAP,
+    MX + COL_W[0] + COL_W[1] + COL_GAP * 2,
+    MX + COL_W[0] + COL_W[1] + COL_W[2] + COL_GAP * 3,
+  ] as const;
 
   const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const pdfW = pdf.internal.pageSize.getWidth();
@@ -597,656 +797,574 @@ export async function generateCustomerReceiptPdf(options: {
     throw new Error('ক্যানভাস চালু করা যায়নি।');
   }
 
-  let pageNumber = 1;
-  let y = 56;
+  // Split rows into pages (13 rows max on final page so deposit footnote + totals stack fit cleanly)
+  const ROWS_PER_CONT_PAGE = 17;
+  const ROWS_ON_FINAL_PAGE = 13;
+  const rowPages: MemoRow[][] = [];
+  if (allMemoRows.length <= ROWS_ON_FINAL_PAGE) {
+    rowPages.push(allMemoRows);
+  } else {
+    let idx = 0;
+    while (idx < allMemoRows.length) {
+      const remainingCount = allMemoRows.length - idx;
+      if (remainingCount <= ROWS_ON_FINAL_PAGE) {
+        rowPages.push(allMemoRows.slice(idx));
+        break;
+      }
+      rowPages.push(allMemoRows.slice(idx, idx + ROWS_PER_CONT_PAGE));
+      idx += ROWS_PER_CONT_PAGE;
+    }
+  }
+  if (rowPages.length === 0) rowPages.push([]);
 
-  const drawFooter = (pageNo: number) => {
-    ctx.strokeStyle = '#cbd5e1';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(MX, PAGE_H - 76);
-    ctx.lineTo(PAGE_W - MX, PAGE_H - 76);
-    ctx.stroke();
+  // Original Signature Palette on Crisp Pure White Paper
+  const CRIMSON = '#991b1b';
+  const EMERALD = '#047857';
+  const SKY = '#075985';
+  const INDIGO = '#312e81';
+  const INK_DEEP = '#0f172a';
+  const BORDER_RED = '#b91c1c';
 
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = '#991b1b';
-    ctx.font = `700 20px ${BN_FONT}`;
-    ctx.textAlign = 'left';
-    ctx.fillText(`${shop.shopName} · কাস্টমার স্টেটমেন্ট (${customer.name})`, MX, PAGE_H - 60);
+  for (let pIdx = 0; pIdx < rowPages.length; pIdx++) {
+    const pageRows = rowPages[pIdx];
+    const isLastPage = pIdx === rowPages.length - 1;
 
-    ctx.fillStyle = '#475569';
-    ctx.font = `600 20px ${BN_FONT}`;
-    ctx.textAlign = 'right';
-    ctx.fillText(
-      `পাতা ${formatNumberText(pageNo, fmt)} · প্রিন্ট: ${getTodayDateLabel(fmt)}`,
-      PAGE_W - MX,
-      PAGE_H - 60
-    );
-  };
-
-  const commitPageAndStartNext = () => {
-    drawFooter(pageNumber);
-    if (pageNumber > 1) pdf.addPage();
-    pdf.addImage(canvas.toDataURL('image/jpeg', 0.85), 'JPEG', 0, 0, pdfW, pdfH);
-
-    pageNumber += 1;
+    // Pure bright white paper background
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, PAGE_W, PAGE_H);
 
-    // Compact continuation header
-    ctx.fillStyle = '#fef2f2';
-    ctx.fillRect(MX, 52, CW, 74);
-    ctx.strokeStyle = '#991b1b';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(MX, 52, CW, 74);
+    // ---------------------------------------------------------
+    // 1. 2-COLUMN SPLIT MASTHEAD (Cash Memo Layout + Original Colors)
+    // ---------------------------------------------------------
+    const TOP_Y = 58;
+    const LEFT_W = 1040;
+    const DIVIDER_X = MX + LEFT_W;
+    const RIGHT_X = DIVIDER_X + 26;
+    const RIGHT_W = PAGE_W - MX - RIGHT_X;
 
+    // Vertical divider line between left shop title and right Cash Memo block
+    ctx.strokeStyle = CRIMSON;
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(DIVIDER_X, TOP_Y);
+    ctx.lineTo(DIVIDER_X, TOP_Y + 216);
+    ctx.stroke();
+
+    // Left Column: Royal Crimson Shop Name, Dark Tagline, Sky/Crimson Pill Address
+    const leftCenterX = MX + LEFT_W / 2 - 10;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = CRIMSON;
+    ctx.font = `800 72px ${BN_DISPLAY_FONT}`;
+    ctx.fillText(fitText(ctx, shop.shopName, LEFT_W - 28), leftCenterX, TOP_Y + 2);
+
+    if (shop.shopTagline?.trim()) {
+      ctx.fillStyle = '#1e293b';
+      ctx.font = `600 25px ${BN_FONT}`;
+      ctx.fillText(fitText(ctx, shop.shopTagline.trim(), LEFT_W - 24), leftCenterX, TOP_Y + 94);
+    }
+
+    if (shop.shopAddress?.trim()) {
+      ctx.font = `700 25px ${BN_FONT}`;
+      const addrText = fitText(ctx, shop.shopAddress.trim(), LEFT_W - 110);
+      const addrPillW = Math.min(LEFT_W - 60, ctx.measureText(addrText).width + 64);
+      const addrPillH = 48;
+      const addrPillX = leftCenterX - addrPillW / 2;
+      const addrPillY = TOP_Y + 136;
+      drawRoundedBox(ctx, addrPillX, addrPillY, addrPillW, addrPillH, 24, SKY);
+      ctx.fillStyle = '#ffffff';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(addrText, leftCenterX, addrPillY + addrPillH / 2 + 1);
+    }
+
+    // Right Column: Royal Crimson ক্যাশ মেমো badge, Emerald Proprietor, Phone icon + numbers
+    const rightCenterX = RIGHT_X + RIGHT_W / 2;
+    const badgeW = 248;
+    const badgeH = 48;
+    drawRoundedBox(ctx, rightCenterX - badgeW / 2, TOP_Y + 4, badgeW, badgeH, 10, CRIMSON);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `700 27px ${BN_FONT}`;
+    ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#991b1b';
-    ctx.font = `700 24px ${BN_FONT}`;
-    ctx.textAlign = 'left';
-    ctx.fillText(`${shop.shopName} — ${customer.name} (চলমান স্টেটমেন্ট)`, MX + 20, 89);
+    ctx.fillText('ক্যাশ মেমো', rightCenterX, TOP_Y + 29);
 
+    if (shop.shopProprietor?.trim()) {
+      ctx.fillStyle = '#065f46';
+      ctx.font = `700 30px ${BN_FONT}`;
+      ctx.textBaseline = 'top';
+      ctx.fillText(fitText(ctx, shop.shopProprietor.trim(), RIGHT_W), rightCenterX, TOP_Y + 68);
+    }
+
+    if (shopPhones.length > 0) {
+      const phoneStartY = TOP_Y + 118;
+      const iconR = 20;
+      const iconCx = RIGHT_X + 46;
+      const iconCy = phoneStartY + (shopPhones.length > 1 ? 30 : 16);
+      ctx.fillStyle = EMERALD;
+      ctx.beginPath();
+      ctx.arc(iconCx, iconCy, iconR, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `700 22px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('☎', iconCx, iconCy + 1);
+
+      ctx.fillStyle = INK_DEEP;
+      ctx.font = `800 31px ${BN_FONT}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      shopPhones.slice(0, 2).forEach((ph, idx) => {
+        ctx.fillText(
+          fitText(ctx, formatNumberText(ph, fmt), RIGHT_W - 84),
+          iconCx + 32,
+          phoneStartY + idx * 38
+        );
+      });
+    }
+
+    // ---------------------------------------------------------
+    // 2. META ROW: ক্রমিক নং + Colorful Vector Materials + Dotted তারিখ
+    // ---------------------------------------------------------
+    const META_Y = TOP_Y + 236;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
     ctx.fillStyle = '#334155';
-    ctx.font = `600 21px ${BN_FONT}`;
-    ctx.textAlign = 'right';
+    ctx.font = `700 25px ${BN_FONT}`;
+    ctx.fillText('ক্রমিক নং:', MX + 6, META_Y + 42);
+
+    ctx.fillStyle = CRIMSON;
+    ctx.font = `800 38px ${BN_FONT}`;
+    ctx.fillText(formatSerial(customer.serialNo, fmt), MX + 150, META_Y + 42);
+
+    // Center construction materials colorful vector emblem
+    drawMaterialsEmblem(ctx, PAGE_W / 2 - 220, META_Y - 12, 410, 96, 1);
+
+    // Right date with dotted underline
+    const dateLabelX = PAGE_W - MX - 380;
+    ctx.fillStyle = '#334155';
+    ctx.font = `700 26px ${BN_FONT}`;
+    ctx.textAlign = 'left';
+    ctx.fillText('তারিখ :', dateLabelX, META_Y + 42);
+
+    ctx.fillStyle = INK_DEEP;
+    ctx.font = `700 28px ${BN_FONT}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(getTodayDateLabel(fmt), dateLabelX + 232, META_Y + 34);
+
+    ctx.save();
+    ctx.setLineDash([4, 6]);
+    ctx.strokeStyle = BORDER_RED;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(dateLabelX + 94, META_Y + 54);
+    ctx.lineTo(PAGE_W - MX - 6, META_Y + 54);
+    ctx.stroke();
+    ctx.restore();
+
+    // ---------------------------------------------------------
+    // 3. TWO ROUNDED PILL-TAGGED BUYER BARS (Pure White + Crimson Pill)
+    // ---------------------------------------------------------
+    const BAR_H = 62;
+    const BAR1_Y = META_Y + 96;
+    const BAR2_Y = BAR1_Y + BAR_H + 14;
+    const TAG_W = 224;
+
+    // Bar 1: ক্রেতার নাম :
+    drawRoundedBox(ctx, MX, BAR1_Y, CW, BAR_H, BAR_H / 2, '#ffffff', CRIMSON, 2.4);
+    drawRoundedBox(ctx, MX, BAR1_Y, TAG_W, BAR_H, BAR_H / 2, CRIMSON);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `700 27px ${BN_FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('ক্রেতার নাম :', MX + TAG_W / 2, BAR1_Y + BAR_H / 2 + 1);
+
+    ctx.fillStyle = INK_DEEP;
+    ctx.font = `700 30px ${BN_FONT}`;
+    ctx.textAlign = 'left';
+    const maxNameW = customer.mobile ? CW - TAG_W - 390 : CW - TAG_W - 44;
+    ctx.fillText(fitText(ctx, customer.name, maxNameW), MX + TAG_W + 24, BAR1_Y + BAR_H / 2 + 1);
+
+    if (customer.mobile) {
+      ctx.fillStyle = EMERALD;
+      ctx.font = `700 24px ${BN_FONT}`;
+      ctx.textAlign = 'right';
+      ctx.fillText(
+        `মোবাইল: ${formatNumberText(customer.mobile, fmt)}`,
+        PAGE_W - MX - 26,
+        BAR1_Y + BAR_H / 2 + 1
+      );
+    }
+
+    // Bar 2: ঠিকানা :
+    drawRoundedBox(ctx, MX, BAR2_Y, CW, BAR_H, BAR_H / 2, '#ffffff', CRIMSON, 2.4);
+    drawRoundedBox(ctx, MX, BAR2_Y, TAG_W, BAR_H, BAR_H / 2, CRIMSON);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `700 27px ${BN_FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('ঠিকানা :', MX + TAG_W / 2, BAR2_Y + BAR_H / 2 + 1);
+
+    ctx.fillStyle = '#1e293b';
+    ctx.font = `600 27px ${BN_FONT}`;
+    ctx.textAlign = 'left';
+    const maxAddrW = customer.pageNo || rowPages.length > 1 ? CW - TAG_W - 390 : CW - TAG_W - 44;
     ctx.fillText(
-      `পাতা ${formatNumberText(pageNumber, fmt)} · ${formatNumberText(halkhata.dateLabel, fmt)}`,
-      PAGE_W - MX - 20,
-      89
+      fitText(ctx, customer.address || '—', maxAddrW),
+      MX + TAG_W + 24,
+      BAR2_Y + BAR_H / 2 + 1
     );
 
-    y = 148;
-  };
+    const rightBar2Meta = [
+      customer.pageNo ? `পৃষ্ঠা: ${formatNumberText(customer.pageNo, fmt)}` : '',
+      rowPages.length > 1
+        ? `পাতা ${formatNumberText(pIdx + 1, fmt)}/${formatNumberText(rowPages.length, fmt)}`
+        : '',
+    ]
+      .filter(Boolean)
+      .join('  ·  ');
+    if (rightBar2Meta) {
+      ctx.fillStyle = SKY;
+      ctx.font = `700 23px ${BN_FONT}`;
+      ctx.textAlign = 'right';
+      ctx.fillText(rightBar2Meta, PAGE_W - MX - 26, BAR2_Y + BAR_H / 2 + 1);
+    }
 
-  // Start Page 1
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, PAGE_W, PAGE_H);
+    // ---------------------------------------------------------
+    // 4. 4-COLUMN ROUNDED CASH MEMO TABLE (Crisp White Columns + Colored Headers)
+    // ---------------------------------------------------------
+    const HEAD_Y = BAR2_Y + BAR_H + 18;
+    const HEAD_H = 58;
+    const HEAD_DEFS = [
+      { label: 'বিবরণ', bg: CRIMSON },
+      { label: 'পরিমাণ', bg: EMERALD },
+      { label: 'দর', bg: SKY },
+      { label: 'টাকা', bg: INDIGO },
+    ] as const;
 
-  // Royal Crimson Official Shop Letterhead Banner
-  const stmtPropPhoneLine = [
-    shop.shopProprietor?.trim(),
-    shop.shopPhone ? `মোবাইল: ${formatNumberText(shop.shopPhone, fmt)}` : '',
-  ]
-    .filter(Boolean)
-    .join('   ·   ');
-  const stmtHasTagline = Boolean(shop.shopTagline?.trim());
-  const stmtHasPropPhone = Boolean(stmtPropPhoneLine);
-  const BANNER_H = 166 + (stmtHasTagline ? 30 : 0) + (stmtHasPropPhone ? 32 : 0);
-  ctx.fillStyle = '#fef2f2';
-  ctx.fillRect(MX, y, CW, BANNER_H);
-  ctx.strokeStyle = '#991b1b';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(MX, y, CW, BANNER_H);
-
-  ctx.fillStyle = '#991b1b';
-  ctx.fillRect(MX, y, CW, 12);
-
-  let hy = y + 24;
-  ctx.fillStyle = '#991b1b';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'top';
-  ctx.font = `bold 50px ${BN_DISPLAY_FONT}`;
-  ctx.fillText(shop.shopName, PAGE_W / 2, hy);
-
-  if (stmtHasTagline) {
-    hy += 58;
-    ctx.fillStyle = '#1e293b';
-    ctx.font = `600 22px ${BN_FONT}`;
-    ctx.fillText(fitText(ctx, shop.shopTagline!.trim(), CW - 60), PAGE_W / 2, hy);
-    hy += 31;
-  } else {
-    hy += 60;
-  }
-
-  if (stmtHasPropPhone) {
-    ctx.fillStyle = '#065f46';
-    ctx.font = `700 22px ${BN_FONT}`;
-    ctx.fillText(fitText(ctx, stmtPropPhoneLine, CW - 60), PAGE_W / 2, hy);
-    hy += 31;
-  }
-
-  ctx.fillStyle = '#0f172a';
-  ctx.font = `600 23px ${BN_FONT}`;
-  ctx.fillText(shop.shopAddress, PAGE_W / 2, hy);
-
-  const subY = y + BANNER_H - 38;
-  ctx.fillStyle = '#7f1d1d';
-  ctx.font = `700 22px ${BN_FONT}`;
-  ctx.textAlign = 'left';
-  ctx.fillText(
-    `কাস্টমারের বিস্তারিত হিসাব স্টেটমেন্ট (${formatNumberText(halkhata.title, fmt)})`,
-    MX + 22,
-    subY
-  );
-  ctx.fillStyle = '#0f172a';
-  ctx.textAlign = 'right';
-  ctx.fillText(`তারিখ: ${getTodayDateLabel(fmt)}`, PAGE_W - MX - 22, subY);
-
-  y += BANNER_H + 22;
-
-  // Customer Identity Box
-  const INFO_H = 128;
-  ctx.fillStyle = '#f8fafc';
-  ctx.fillRect(MX, y, CW, INFO_H);
-  ctx.strokeStyle = '#cbd5e1';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(MX, y, CW, INFO_H);
-
-  ctx.textBaseline = 'top';
-  ctx.fillStyle = '#0f172a';
-  ctx.font = `700 32px ${BN_FONT}`;
-  ctx.textAlign = 'left';
-  ctx.fillText(`কাস্টমার: ${customer.name}`, MX + 24, y + 20);
-
-  ctx.fillStyle = '#475569';
-  ctx.font = `700 23px ${BN_FONT}`;
-  ctx.textAlign = 'right';
-  ctx.fillText(
-    `ক্রমিক নং: ${formatSerial(customer.serialNo, fmt)}   |   খাতার পৃষ্ঠা: ${
-      customer.pageNo ? formatNumberText(customer.pageNo, fmt) : '—'
-    }`,
-    PAGE_W - MX - 24,
-    y + 26
-  );
-
-  ctx.fillStyle = '#334155';
-  ctx.font = `600 23px ${BN_FONT}`;
-  ctx.textAlign = 'left';
-  ctx.fillText(`ঠিকানা / এলাকা: ${customer.address || '—'}`, MX + 24, y + 74);
-
-  ctx.fillStyle = '#0f172a';
-  ctx.font = `700 23px ${BN_FONT}`;
-  ctx.textAlign = 'right';
-  ctx.fillText(
-    `মোবাইল: ${customer.mobile ? formatNumberText(customer.mobile, fmt) : '—'}`,
-    PAGE_W - MX - 24,
-    y + 74
-  );
-
-  y += INFO_H + 22;
-
-  // 4-Column Financial Summary Strip
-  const summaryCards = [
-    {
-      label: 'মোট পাওনা',
-      value: `৳ ${formatAmount(customer.totalDue, fmt)}`,
-      bg: '#eef2ff',
-      border: '#c7d2fe',
-      color: '#1e1b4b',
-    },
-    {
-      label: 'জমা (নগদ)',
-      value: `৳ ${formatAmount(customer.cashPaid, fmt)}`,
-      bg: '#ecfdf5',
-      border: '#a7f3d0',
-      color: '#065f46',
-    },
-    {
-      label: 'জমা (ব্যাংক/বিকাশ)',
-      value: `৳ ${formatAmount(customer.bankPaid, fmt)}`,
-      bg: '#f0f9ff',
-      border: '#bae6fd',
-      color: '#075985',
-    },
-    {
-      label: remaining <= 0 ? 'অবস্থা (পরিশোধ)' : 'বর্তমান অবশিষ্ট বাকি',
-      value: `৳ ${formatAmount(remaining, fmt)}`,
-      bg: remaining <= 0 ? '#ecfdf5' : '#fff1f2',
-      border: remaining <= 0 ? '#6ee7b7' : '#fecdd3',
-      color: remaining <= 0 ? '#047857' : '#b91c1c',
-    },
-  ];
-
-  const CARD_GAP = 14;
-  const CARD_W = (CW - CARD_GAP * 3) / 4;
-  const CARD_H = 112;
-  summaryCards.forEach((card, idx) => {
-    const cx = MX + idx * (CARD_W + CARD_GAP);
-    ctx.fillStyle = card.bg;
-    ctx.fillRect(cx, y, CARD_W, CARD_H);
-    ctx.strokeStyle = card.border;
-    ctx.lineWidth = 2;
-    ctx.strokeRect(cx, y, CARD_W, CARD_H);
-
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = '#475569';
-    ctx.font = `700 20px ${BN_FONT}`;
-    ctx.fillText(card.label, cx + CARD_W / 2, y + 18);
-
-    ctx.fillStyle = card.color;
-    ctx.font = `700 30px ${BN_FONT}`;
-    ctx.fillText(fitText(ctx, card.value, CARD_W - 20), cx + CARD_W / 2, y + 54);
-  });
-
-  y += CARD_H + 28;
-
-  // Section A: Serial Material Breakdown (if customer has materials)
-  if (materialSummary.length > 0) {
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = '#991b1b';
-    ctx.font = `700 25px ${BN_FONT}`;
-    ctx.fillText('মালামাল অনুযায়ী মোট হিসাব (সিরিয়াল তালিকা)', MX, y);
-    y += 38;
-
-    const matCols = [
-      { label: 'নং', width: 82, align: 'center' as const },
-      { label: 'মালামালের নাম', width: 320, align: 'left' as const },
-      { label: 'মোট পরিমাণ', width: 690, align: 'left' as const },
-      { label: 'বার', width: 130, align: 'center' as const },
-      { label: 'মোট টাকা (৳)', width: 300, align: 'right' as const },
-    ];
-
-    const M_HEAD_H = 54;
-    ctx.fillStyle = '#991b1b';
-    ctx.fillRect(MX, y, CW, M_HEAD_H);
-    ctx.strokeStyle = '#7f1d1d';
-    ctx.lineWidth = 1.8;
-    ctx.strokeRect(MX, y, CW, M_HEAD_H);
-
-    let mx = MX;
-    ctx.fillStyle = '#ffffff';
-    ctx.font = `700 22px ${BN_FONT}`;
-    ctx.textBaseline = 'middle';
-    matCols.forEach((col, cIdx) => {
-      if (cIdx > 0) {
-        ctx.strokeStyle = 'rgba(255,255,255,0.3)';
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.moveTo(mx, y);
-        ctx.lineTo(mx, y + M_HEAD_H);
-        ctx.stroke();
-      }
-      ctx.textAlign = col.align;
-      const tx =
-        col.align === 'center'
-          ? mx + col.width / 2
-          : col.align === 'right'
-          ? mx + col.width - 14
-          : mx + 14;
-      ctx.fillText(col.label, tx, y + M_HEAD_H / 2 + 1);
-      mx += col.width;
-    });
-    y += M_HEAD_H;
-
-    const M_ROW_H = 56;
-    materialSummary.forEach((item, rIdx) => {
-      if (y + M_ROW_H > BOTTOM_SAFE_Y) {
-        commitPageAndStartNext();
-      }
-      ctx.fillStyle = rIdx % 2 === 1 ? '#f8fafc' : '#ffffff';
-      ctx.fillRect(MX, y, CW, M_ROW_H);
-      ctx.strokeStyle = '#cbd5e1';
-      ctx.lineWidth = 1.4;
-      ctx.strokeRect(MX, y, CW, M_ROW_H);
-
-      const vals = [
-        formatNumberText(rIdx + 1, fmt),
-        item.label,
-        item.quantities.length > 0 ? formatNumberText(item.quantities.join(', '), fmt) : '—',
-        `${formatNumberText(item.count, fmt)} বার`,
-        `৳ ${formatAmount(item.totalAmount, fmt)}`,
-      ];
-
-      let cx = MX;
-      matCols.forEach((col, cIdx) => {
-        if (cIdx > 0) {
-          ctx.strokeStyle = '#e2e8f0';
-          ctx.lineWidth = 1.2;
-          ctx.beginPath();
-          ctx.moveTo(cx, y);
-          ctx.lineTo(cx, y + M_ROW_H);
-          ctx.stroke();
-        }
-        ctx.textAlign = col.align;
-        ctx.fillStyle = cIdx === 4 ? '#b91c1c' : cIdx === 1 ? '#0f172a' : '#334155';
-        const tx =
-          col.align === 'center'
-            ? cx + col.width / 2
-            : col.align === 'right'
-            ? cx + col.width - 14
-            : cx + 14;
-        drawCellText(
-          ctx,
-          vals[cIdx],
-          tx,
-          y + M_ROW_H / 2,
-          col.width - 24,
-          cIdx === 1 || cIdx === 4 ? '700' : '600',
-          22,
-          cIdx === 2
-        );
-        cx += col.width;
-      });
-      y += M_ROW_H;
-    });
-
-    y += 28;
-  }
-
-  // Section B: Full Dated Transaction History (ONLY this customer)
-  if (y + 160 > BOTTOM_SAFE_Y) {
-    commitPageAndStartNext();
-  }
-
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
-  ctx.fillStyle = '#0f172a';
-  ctx.font = `700 25px ${BN_FONT}`;
-  ctx.fillText(
-    `তারিখসহ বিস্তারিত মালামাল ও জমার তালিকা (${formatNumberText(customerTransactions.length, fmt)}টি লেনদেন)`,
-    MX,
-    y
-  );
-  y += 38;
-
-  const txCols = [
-    { label: 'নং', width: 76, align: 'center' as const, headerBg: '#1e293b' },
-    { label: 'তারিখ', width: 196, align: 'center' as const, headerBg: '#1e293b' },
-    { label: 'মালামাল ও বিবরণ', width: 730, align: 'left' as const, headerBg: '#1e293b' },
-    { label: 'দিলাম / বাকি (৳)', width: 260, align: 'right' as const, headerBg: '#991b1b' },
-    { label: 'পেলাম / জমা (৳)', width: 260, align: 'right' as const, headerBg: '#047857' },
-  ];
-
-  const drawTxTableHeader = () => {
-    const T_HEAD_H = 58;
-    let hx = MX;
-    txCols.forEach((col) => {
-      ctx.fillStyle = col.headerBg;
-      ctx.fillRect(hx, y, col.width, T_HEAD_H);
-      hx += col.width;
-    });
-    ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 1.8;
-    ctx.strokeRect(MX, y, CW, T_HEAD_H);
-
-    let cx = MX;
-    ctx.fillStyle = '#ffffff';
-    ctx.font = `700 22px ${BN_FONT}`;
-    ctx.textBaseline = 'middle';
-    txCols.forEach((col, cIdx) => {
-      if (cIdx > 0) {
-        ctx.strokeStyle = 'rgba(255,255,255,0.3)';
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.moveTo(cx, y);
-        ctx.lineTo(cx, y + T_HEAD_H);
-        ctx.stroke();
-      }
-      ctx.textAlign = col.align;
-      const textX =
-        col.align === 'center'
-          ? cx + col.width / 2
-          : col.align === 'right'
-          ? cx + col.width - 14
-          : cx + 14;
-      ctx.fillText(col.label, textX, y + T_HEAD_H / 2 + 1);
-      cx += col.width;
-    });
-    y += T_HEAD_H;
-  };
-
-  drawTxTableHeader();
-
-  // Optional opening balance row if customer started with prior due before logged transactions
-  const TX_ROW_H = 68;
-  let serialCounter = 1;
-
-  if (openingDue > 0) {
-    ctx.fillStyle = '#fffbeb';
-    ctx.fillRect(MX, y, CW, TX_ROW_H);
-    ctx.strokeStyle = '#cbd5e1';
-    ctx.lineWidth = 1.4;
-    ctx.strokeRect(MX, y, CW, TX_ROW_H);
-
-    const openCells = [
-      '—',
-      formatNumberText(halkhata.dateLabel, fmt),
-      'পূর্বের খাতার জের / প্রাথমিক পাওনা',
-      `৳ ${formatAmount(openingDue, fmt)}`,
-      '',
-    ];
-    let cx = MX;
-    txCols.forEach((col, cIdx) => {
-      if (cIdx > 0) {
-        ctx.strokeStyle = '#e2e8f0';
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.moveTo(cx, y);
-        ctx.lineTo(cx, y + TX_ROW_H);
-        ctx.stroke();
-      }
-      ctx.textAlign = col.align;
-      ctx.fillStyle = cIdx === 3 ? '#92400e' : '#334155';
-      const textX =
-        col.align === 'center'
-          ? cx + col.width / 2
-          : col.align === 'right'
-          ? cx + col.width - 14
-          : cx + 14;
-      drawCellText(
+    HEAD_DEFS.forEach((hd, idx) => {
+      drawRoundedBox(
         ctx,
-        openCells[cIdx],
-        textX,
-        y + TX_ROW_H / 2,
-        col.width - 24,
-        cIdx === 3 ? '700' : '600',
-        21,
-        cIdx === 2
+        COL_X[idx],
+        HEAD_Y,
+        COL_W[idx],
+        HEAD_H,
+        HEAD_H / 2,
+        hd.bg,
+        hd.bg,
+        2.2
       );
-      cx += col.width;
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `700 27px ${BN_FONT}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(hd.label, COL_X[idx] + COL_W[idx] / 2, HEAD_Y + HEAD_H / 2 + 1);
     });
-    y += TX_ROW_H;
-  }
 
-  if (customerTransactions.length === 0 && openingDue === 0) {
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(MX, y, CW, 80);
-    ctx.strokeStyle = '#cbd5e1';
-    ctx.lineWidth = 1.4;
-    ctx.strokeRect(MX, y, CW, 80);
-    ctx.fillStyle = '#64748b';
-    ctx.font = `600 22px ${BN_FONT}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('এখনো কোনো বিস্তারিত লেনদেন এন্ট্রি করা হয়নি', PAGE_W / 2, y + 40);
-    y += 80;
-  } else {
-    // Oldest-first order reads naturally on a printed statement
-    const orderedTxs = [...customerTransactions].reverse();
-    orderedTxs.forEach((tx, idx) => {
-      if (y + TX_ROW_H > BOTTOM_SAFE_Y) {
-        commitPageAndStartNext();
-        drawTxTableHeader();
-      }
+    const BODY_Y = HEAD_Y + HEAD_H + 12;
+    const WORDS_BAR_Y = PAGE_H - 250;
+    const BODY_H = WORDS_BAR_Y - BODY_Y - 20;
 
-      const isDue = tx.type === 'due_added';
-      const typeLabel =
-        tx.type === 'cash'
-          ? 'নগদ জমা'
-          : tx.type === 'bank'
-          ? 'ব্যাংক / বিকাশ জমা'
-          : tx.material
-          ? `মালামাল: ${tx.material}`
-          : 'বাকি যোগ';
-
-      const matDetail = formatMaterialSummary(tx);
-      const rawDesc = tx.note
-        ? tx.note.includes(tx.material || '___')
-          ? tx.note
-          : `${typeLabel} — ${tx.note}`
-        : matDetail || typeLabel;
-      const descText = formatNumberText(rawDesc, fmt);
-
-      ctx.fillStyle = idx % 2 === 1 ? '#f8fafc' : '#ffffff';
-      ctx.fillRect(MX, y, CW, TX_ROW_H);
-
-      // Subtle tint on numeric columns
-      ctx.fillStyle = isDue ? '#fff1f2' : idx % 2 === 1 ? '#f8fafc' : '#ffffff';
-      ctx.fillRect(MX + txCols[0].width + txCols[1].width + txCols[2].width, y, txCols[3].width, TX_ROW_H);
-      ctx.fillStyle = !isDue ? '#ecfdf5' : idx % 2 === 1 ? '#f8fafc' : '#ffffff';
-      ctx.fillRect(
-        MX + txCols[0].width + txCols[1].width + txCols[2].width + txCols[3].width,
-        y,
-        txCols[4].width,
-        TX_ROW_H
+    // Draw the 4 tall rounded pure-white vertical column boxes
+    const COL_BORDERS = [CRIMSON, EMERALD, SKY, INDIGO] as const;
+    COL_X.forEach((cx, idx) => {
+      drawRoundedBox(
+        ctx,
+        cx,
+        BODY_Y,
+        COL_W[idx],
+        BODY_H,
+        26,
+        '#ffffff',
+        COL_BORDERS[idx],
+        2.2
       );
+    });
 
-      ctx.strokeStyle = '#cbd5e1';
-      ctx.lineWidth = 1.4;
-      ctx.strokeRect(MX, y, CW, TX_ROW_H);
+    // Subtle center watermark inside the বিবরণ box
+    const wmCenterX = COL_X[0] + COL_W[0] / 2;
+    const wmCenterY = BODY_Y + BODY_H * 0.48;
+    drawMaterialsEmblem(ctx, wmCenterX - 210, wmCenterY - 88, 420, 102, 0.08);
+    ctx.save();
+    ctx.globalAlpha = 0.06;
+    ctx.fillStyle = CRIMSON;
+    ctx.font = `800 44px ${BN_DISPLAY_FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillText(fitText(ctx, shop.shopName, COL_W[0] - 80), wmCenterX, wmCenterY + 26);
+    ctx.restore();
 
-      const rowCells = [
-        formatNumberText(serialCounter++, fmt),
-        formatNumberText(tx.dateStr, fmt),
-        descText,
-        isDue ? `৳ ${formatAmount(tx.amount, fmt)}` : '',
-        !isDue ? `৳ ${formatAmount(tx.amount, fmt)}` : '',
-      ];
+    // Render Memo Rows inside the 4 pure-white columns
+    const ROW_H = 78;
+    if (pageRows.length === 0) {
+      ctx.fillStyle = '#64748b';
+      ctx.font = `600 26px ${BN_FONT}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('কোনো মালামাল বা বাকি এন্ট্রি নেই', COL_X[0] + COL_W[0] / 2, BODY_Y + 120);
+    } else {
+      pageRows.forEach((row, rIdx) => {
+        const ry = BODY_Y + 14 + rIdx * ROW_H;
 
-      let cx = MX;
-      txCols.forEach((col, cIdx) => {
-        if (cIdx > 0) {
+        if (rIdx > 0) {
           ctx.strokeStyle = '#e2e8f0';
-          ctx.lineWidth = 1.2;
-          ctx.beginPath();
-          ctx.moveTo(cx, y);
-          ctx.lineTo(cx, y + TX_ROW_H);
-          ctx.stroke();
+          ctx.lineWidth = 1.4;
+          COL_X.forEach((cx, cIdx) => {
+            ctx.beginPath();
+            ctx.moveTo(cx + 12, ry);
+            ctx.lineTo(cx + COL_W[cIdx] - 12, ry);
+            ctx.stroke();
+          });
         }
-        ctx.textAlign = col.align;
-        ctx.fillStyle =
-          cIdx === 3 ? '#b91c1c' : cIdx === 4 ? '#047857' : cIdx === 2 ? '#0f172a' : '#334155';
-        const textX =
-          col.align === 'center'
-            ? cx + col.width / 2
-            : col.align === 'right'
-            ? cx + col.width - 14
-            : cx + 14;
+
+        // Col 0: বিবরণ (description + date subline)
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = INK_DEEP;
+        ctx.font = `700 24px ${BN_FONT}`;
+        ctx.fillText(fitText(ctx, row.description, COL_W[0] - 44), COL_X[0] + 22, ry + 13);
+
+        ctx.fillStyle = '#64748b';
+        ctx.font = `600 19px ${BN_FONT}`;
+        ctx.fillText(`তারিখ: ${row.dateLabel}`, COL_X[0] + 22, ry + 45);
+
+        // Col 1: পরিমাণ
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#065f46';
         drawCellText(
           ctx,
-          rowCells[cIdx],
-          textX,
-          y + TX_ROW_H / 2,
-          col.width - 24,
-          cIdx >= 3 ? '700' : '600',
-          21,
-          cIdx === 2
+          row.quantity,
+          COL_X[1] + COL_W[1] / 2,
+          ry + ROW_H / 2,
+          COL_W[1] - 20,
+          '700',
+          22,
+          true
         );
-        cx += col.width;
+
+        // Col 2: দর
+        ctx.textAlign = 'center';
+        ctx.fillStyle = SKY;
+        drawCellText(
+          ctx,
+          row.rate,
+          COL_X[2] + COL_W[2] / 2,
+          ry + ROW_H / 2,
+          COL_W[2] - 20,
+          '700',
+          22,
+          false
+        );
+
+        // Col 3: টাকা
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#1e1b4b';
+        drawCellText(
+          ctx,
+          formatAmount(row.amount, fmt),
+          COL_X[3] + COL_W[3] - 22,
+          ry + ROW_H / 2,
+          COL_W[3] - 36,
+          '700',
+          25,
+          false
+        );
       });
-      y += TX_ROW_H;
-    });
-  }
+    }
 
-  // Totals Footer Row of Transaction Table
-  if (y + 72 > BOTTOM_SAFE_Y) {
-    commitPageAndStartNext();
-  }
-  const TOTAL_ROW_H = 66;
-  ctx.fillStyle = '#0f172a';
-  ctx.fillRect(MX, y, CW, TOTAL_ROW_H);
-  ctx.strokeStyle = '#0f172a';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(MX, y, CW, TOTAL_ROW_H);
+    // Bottom of Final Page: Deposit summary inside বিবরণ + মোট/অগ্রীম/বাকি pill stack
+    if (isLastPage) {
+      const SUMMARY_PILL_H = 58;
+      const SUMMARY_GAP = 8;
+      const SUMMARY_START_Y = BODY_Y + BODY_H - (SUMMARY_PILL_H * 3 + SUMMARY_GAP * 2) - 10;
 
-  const labelSpan = txCols[0].width + txCols[1].width + txCols[2].width;
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#ffffff';
-  ctx.font = `700 22px ${BN_FONT}`;
-  ctx.textAlign = 'right';
-  ctx.fillText('সর্বমোট হিসাব:', MX + labelSpan - 16, y + TOTAL_ROW_H / 2 + 1);
+      if (totalPaid > 0 || paymentTxs.length > 0 || customer.notes) {
+        const footLines: string[] = [];
+        if (totalPaid > 0) {
+          const parts = [
+            customer.cashPaid > 0 ? `নগদ ৳${formatAmount(customer.cashPaid, fmt)}` : '',
+            customer.bankPaid > 0 ? `ব্যাংক/বিকাশ ৳${formatAmount(customer.bankPaid, fmt)}` : '',
+          ].filter(Boolean);
+          footLines.push(`জমা হিসাব: ${parts.join('  ·  ')}`);
+        }
+        paymentTxs.slice(-3).forEach((p) => {
+          const kind = p.type === 'cash' ? 'নগদ' : 'ব্যাংক';
+          const notePart = p.note ? ` — ${p.note}` : '';
+          footLines.push(
+            `• ${formatNumberText(p.dateStr, fmt)} (${kind}): ৳${formatAmount(p.amount, fmt)}${notePart}`
+          );
+        });
+        if (customer.notes) {
+          footLines.push(`মন্তব্য: ${customer.notes}`);
+        }
 
-  ctx.strokeStyle = '#334155';
-  ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  ctx.moveTo(MX + labelSpan, y);
-  ctx.lineTo(MX + labelSpan, y + TOTAL_ROW_H);
-  ctx.moveTo(MX + labelSpan + txCols[3].width, y);
-  ctx.lineTo(MX + labelSpan + txCols[3].width, y + TOTAL_ROW_H);
-  ctx.stroke();
+        const footH = Math.max(82, footLines.length * 32 + 24);
+        const footY = BODY_Y + BODY_H - footH - 12;
 
-  ctx.fillStyle = '#fda4af';
-  ctx.font = `700 24px ${BN_FONT}`;
-  ctx.fillText(
-    `৳ ${formatAmount(customer.totalDue, fmt)}`,
-    MX + labelSpan + txCols[3].width - 14,
-    y + TOTAL_ROW_H / 2 + 1
-  );
+        ctx.save();
+        ctx.setLineDash([6, 6]);
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(COL_X[0] + 18, footY);
+        ctx.lineTo(COL_X[0] + COL_W[0] - 18, footY);
+        ctx.stroke();
+        ctx.restore();
 
-  ctx.fillStyle = '#6ee7b7';
-  ctx.fillText(
-    `৳ ${formatAmount(Math.max(totalPaid, loggedPaidTotal), fmt)}`,
-    MX + CW - 14,
-    y + TOTAL_ROW_H / 2 + 1
-  );
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        footLines.forEach((line, lIdx) => {
+          ctx.fillStyle = lIdx === 0 && totalPaid > 0 ? EMERALD : '#334155';
+          ctx.font = `${lIdx === 0 ? '700' : '600'} 21px ${BN_FONT}`;
+          ctx.fillText(
+            fitText(ctx, line, COL_W[0] - 44),
+            COL_X[0] + 22,
+            footY + 14 + lIdx * 32
+          );
+        });
+      }
 
-  y += TOTAL_ROW_H + 24;
+      // Signature 3-row stacked pill summary inside দর & টাকা columns (Indigo / Emerald / Crimson)
+      const summaryRows = [
+        {
+          label: 'মোট',
+          pillBg: INDIGO,
+          valBg: '#eef2ff',
+          valBorder: INDIGO,
+          value: formatAmount(customer.totalDue, fmt),
+          color: '#1e1b4b',
+        },
+        {
+          label: 'অগ্রীম',
+          pillBg: EMERALD,
+          valBg: '#ecfdf5',
+          valBorder: EMERALD,
+          value: formatAmount(totalPaid, fmt),
+          color: '#065f46',
+        },
+        {
+          label: 'বাকি',
+          pillBg: remaining > 0 ? CRIMSON : EMERALD,
+          valBg: remaining > 0 ? '#fff1f2' : '#ecfdf5',
+          valBorder: remaining > 0 ? CRIMSON : EMERALD,
+          value: formatAmount(remaining, fmt),
+          color: remaining > 0 ? '#b91c1c' : '#065f46',
+        },
+      ];
 
-  // Final Net Remaining Strip
-  if (y + 210 > BOTTOM_SAFE_Y) {
-    commitPageAndStartNext();
-  }
+      summaryRows.forEach((item, sIdx) => {
+        const sy = SUMMARY_START_Y + sIdx * (SUMMARY_PILL_H + SUMMARY_GAP);
 
-  ctx.fillStyle = remaining <= 0 ? '#ecfdf5' : '#fff1f2';
-  ctx.fillRect(MX, y, CW, 70);
-  ctx.strokeStyle = remaining <= 0 ? '#059669' : '#b91c1c';
-  ctx.lineWidth = 2.2;
-  ctx.strokeRect(MX, y, CW, 70);
+        drawRoundedBox(
+          ctx,
+          COL_X[2] + 6,
+          sy,
+          COL_W[2] - 12,
+          SUMMARY_PILL_H,
+          SUMMARY_PILL_H / 2,
+          item.pillBg
+        );
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `700 26px ${BN_FONT}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(item.label, COL_X[2] + COL_W[2] / 2, sy + SUMMARY_PILL_H / 2 + 1);
 
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#0f172a';
-  ctx.font = `700 25px ${BN_FONT}`;
-  ctx.textAlign = 'left';
-  ctx.fillText(
-    remaining <= 0 ? 'সর্বশেষ অবস্থা: সম্পূর্ণ পরিশোধ' : 'সর্বশেষ অবশিষ্ট পাওনা / বাকি:',
-    MX + 24,
-    y + 36
-  );
+        drawRoundedBox(
+          ctx,
+          COL_X[3] + 6,
+          sy,
+          COL_W[3] - 12,
+          SUMMARY_PILL_H,
+          SUMMARY_PILL_H / 2,
+          item.valBg,
+          item.valBorder,
+          2.2
+        );
+        ctx.fillStyle = item.color;
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        drawCellText(
+          ctx,
+          item.value,
+          COL_X[3] + COL_W[3] - 24,
+          sy + SUMMARY_PILL_H / 2,
+          COL_W[3] - 48,
+          '700',
+          27,
+          false
+        );
+      });
+    } else {
+      ctx.fillStyle = CRIMSON;
+      ctx.font = `700 22px ${BN_FONT}`;
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText('পরবর্তী পাতায় চলমান →', COL_X[3] + COL_W[3] - 18, BODY_Y + BODY_H - 18);
+    }
 
-  ctx.fillStyle = remaining <= 0 ? '#047857' : '#b91c1c';
-  ctx.font = `700 32px ${BN_FONT}`;
-  ctx.textAlign = 'right';
-  ctx.fillText(`৳ ${formatAmount(remaining, fmt)}`, PAGE_W - MX - 24, y + 36);
-
-  y += 90;
-
-  if (customer.notes) {
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = '#92400e';
-    ctx.font = `600 21px ${BN_FONT}`;
+    // ---------------------------------------------------------
+    // 5. FULL-WIDTH ROUNDED কথায় : BAR (Pure White + Crimson Border)
+    // ---------------------------------------------------------
+    const WORDS_BAR_H = 62;
+    drawRoundedBox(
+      ctx,
+      MX,
+      WORDS_BAR_Y,
+      CW,
+      WORDS_BAR_H,
+      WORDS_BAR_H / 2,
+      '#fef2f2',
+      CRIMSON,
+      2.4
+    );
+    ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
-    ctx.fillText(fitText(ctx, `মন্তব্য: ${customer.notes}`, CW), MX, y);
-    y += 38;
+    ctx.fillStyle = CRIMSON;
+    ctx.font = `700 26px ${BN_FONT}`;
+    ctx.fillText('কথায় :', MX + 28, WORDS_BAR_Y + WORDS_BAR_H / 2 + 1);
+
+    ctx.fillStyle = INK_DEEP;
+    ctx.font = `600 25px ${BN_FONT}`;
+    ctx.fillText(
+      fitText(ctx, isLastPage ? amountWordsText : 'পরবর্তী পাতায় সর্বমোট হিসাব দেখুন।', CW - 165),
+      MX + 132,
+      WORDS_BAR_Y + WORDS_BAR_H / 2 + 1
+    );
+
+    // ---------------------------------------------------------
+    // 6. 3-COLUMN SIGNATURE FOOTER BAR (With “নামায কায়েম করুন”)
+    // ---------------------------------------------------------
+    const SIG_LINE_Y = PAGE_H - 110;
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(MX + 60, SIG_LINE_Y);
+    ctx.lineTo(MX + 340, SIG_LINE_Y);
+    ctx.moveTo(PAGE_W - MX - 340, SIG_LINE_Y);
+    ctx.lineTo(PAGE_W - MX - 60, SIG_LINE_Y);
+    ctx.stroke();
+
+    ctx.textBaseline = 'top';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#334155';
+    ctx.font = `700 26px ${BN_FONT}`;
+    ctx.fillText('ক্রেতার স্বাক্ষর', MX + 200, SIG_LINE_Y + 12);
+    ctx.fillText('বিক্রেতার স্বাক্ষর', PAGE_W - MX - 200, SIG_LINE_Y + 12);
+
+    ctx.fillStyle = EMERALD;
+    ctx.font = `800 30px ${BN_DISPLAY_FONT}`;
+    ctx.fillText('“নামায কায়েম করুন”', PAGE_W / 2, SIG_LINE_Y + 4);
+
+    if (pIdx > 0) pdf.addPage();
+    pdf.addImage(canvas.toDataURL('image/jpeg', 0.86), 'JPEG', 0, 0, pdfW, pdfH);
   }
-
-  // Signatures near bottom of final page
-  const sigY = Math.max(y + 90, PAGE_H - 175);
-  ctx.strokeStyle = '#334155';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(MX + 40, sigY);
-  ctx.lineTo(MX + 340, sigY);
-  ctx.moveTo(PAGE_W - MX - 340, sigY);
-  ctx.lineTo(PAGE_W - MX - 40, sigY);
-  ctx.stroke();
-
-  ctx.textBaseline = 'top';
-  ctx.fillStyle = '#334155';
-  ctx.font = `700 22px ${BN_FONT}`;
-  ctx.textAlign = 'center';
-  ctx.fillText('কাস্টমারের স্বাক্ষর', MX + 190, sigY + 14);
-  ctx.fillText('দোকানদারের স্বাক্ষর', PAGE_W - MX - 190, sigY + 14);
-
-  // Commit final page
-  drawFooter(pageNumber);
-  if (pageNumber > 1) pdf.addPage();
-  pdf.addImage(canvas.toDataURL('image/jpeg', 0.85), 'JPEG', 0, 0, pdfW, pdfH);
 
   const blob = pdf.output('blob');
   const safeSerial = String(customer.serialNo).padStart(2, '0');
-  const fileName = `Customer_Statement_${safeSerial}.pdf`;
+  const fileName = `Cash_Memo_${safeSerial}.pdf`;
   const url = triggerPdfDownload(blob, fileName);
 
   return { blob, url, fileName };
