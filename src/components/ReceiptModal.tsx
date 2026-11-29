@@ -10,10 +10,7 @@ import {
   getTodayDateLabel,
   toEnDigits,
 } from '../utils/bengali.ts';
-import {
-  generateCustomerReceiptPdf,
-  type GeneratedPdfResult,
-} from '../utils/pdfGenerator.ts';
+import type { GeneratedPdfResult } from '../utils/pdfGenerator.ts';
 
 interface ReceiptModalProps {
   customer: Customer | null;
@@ -103,6 +100,7 @@ export function ReceiptModal({
       if (lastPdf?.url) {
         URL.revokeObjectURL(lastPdf.url);
       }
+      const { generateCustomerReceiptPdf } = await import('../utils/pdfGenerator.ts');
       const result = await generateCustomerReceiptPdf({
         customer,
         shop,
@@ -145,6 +143,10 @@ export function ReceiptModal({
 
     const lines: string[] = [
       `*${shop.shopName}*`,
+      ...(shop.shopProprietor ? [shop.shopProprietor] : []),
+      ...(shop.shopPhone ? [`মোবাইল: ${formatNumberText(shop.shopPhone, 'bn')}`] : []),
+      ...(shop.shopAddress ? [shop.shopAddress] : []),
+      `----------------`,
       `কাস্টমার স্টেটমেন্ট: *${customer.name}*`,
       `তারিখ: ${getTodayDateLabel('bn')}`,
       `----------------`,
@@ -302,12 +304,22 @@ export function ReceiptModal({
                 <h3 className="font-display-bn text-2xl font-bold text-[#991B1B]">
                   {shop.shopName}
                 </h3>
-                <p className="text-xs text-zinc-700">{shop.shopAddress}</p>
-                {shop.shopPhone && (
-                  <p className="text-xs text-[#991B1B] font-semibold font-mono-num">
-                    মোবাইল: {formatNumberText(shop.shopPhone, fmt)}
+                {shop.shopTagline && (
+                  <p className="text-[11px] font-semibold text-zinc-800">
+                    {shop.shopTagline}
                   </p>
                 )}
+                {(shop.shopProprietor || shop.shopPhone) && (
+                  <p className="text-xs font-bold text-emerald-800 font-mono-num">
+                    {[
+                      shop.shopProprietor,
+                      shop.shopPhone ? `মোবাইল: ${formatNumberText(shop.shopPhone, fmt)}` : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                )}
+                <p className="text-xs font-semibold text-sky-900">{shop.shopAddress}</p>
                 <div className="pt-2 flex flex-wrap items-center justify-between gap-1 text-[11px] font-semibold text-zinc-600">
                   <span>
                     কাস্টমার স্টেটমেন্ট · {formatNumberText(halkhata.title, fmt)}

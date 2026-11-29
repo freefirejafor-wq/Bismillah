@@ -17,6 +17,7 @@ function createDb() {
       app,
       {
         localCache: persistentLocalCache({
+          cacheSizeBytes: 20 * 1024 * 1024,
           tabManager: persistentMultipleTabManager(),
         }),
       },

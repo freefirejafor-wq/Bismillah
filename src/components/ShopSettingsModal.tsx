@@ -15,6 +15,8 @@ interface ShopSettingsModalProps {
     shopName: string;
     shopAddress: string;
     shopPhone: string;
+    shopProprietor: string;
+    shopTagline: string;
     numeralFormat: NumeralFormat;
     activeHalkhataTitle: string;
     activeHalkhataDateLabel: string;
@@ -38,6 +40,8 @@ export function ShopSettingsModal({
   const [shopName, setShopName] = useState(shop.shopName);
   const [shopAddress, setShopAddress] = useState(shop.shopAddress);
   const [shopPhone, setShopPhone] = useState(shop.shopPhone);
+  const [shopProprietor, setShopProprietor] = useState(shop.shopProprietor ?? '');
+  const [shopTagline, setShopTagline] = useState(shop.shopTagline ?? '');
   const [numeralFormat, setNumeralFormat] = useState<NumeralFormat>(shop.numeralFormat);
   const [hTitle, setHTitle] = useState(activeHalkhata?.title ?? 'হালখাতা');
   const [hDate, setHDate] = useState(
@@ -59,6 +63,8 @@ export function ShopSettingsModal({
     setShopName(shop.shopName);
     setShopAddress(shop.shopAddress);
     setShopPhone(shop.shopPhone);
+    setShopProprietor(shop.shopProprietor ?? '');
+    setShopTagline(shop.shopTagline ?? '');
     setNumeralFormat(shop.numeralFormat);
     setHTitle(activeHalkhata?.title ?? 'হালখাতা');
     setHDate(activeHalkhata?.dateLabel ?? getTodayDateLabel(shop.numeralFormat));
@@ -83,7 +89,9 @@ export function ShopSettingsModal({
       await onSaveShop({
         shopName: shopName.trim().slice(0, 120),
         shopAddress: shopAddress.trim().slice(0, 200),
-        shopPhone: shopPhone.trim().slice(0, 30),
+        shopPhone: shopPhone.trim().slice(0, 60),
+        shopProprietor: shopProprietor.trim().slice(0, 100),
+        shopTagline: shopTagline.trim().slice(0, 200),
         numeralFormat,
         activeHalkhataTitle: hTitle.trim().slice(0, 120) || 'হালখাতা',
         activeHalkhataDateLabel: hDate.trim().slice(0, 40) || getTodayDateLabel(numeralFormat),
@@ -162,96 +170,156 @@ export function ShopSettingsModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-      <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
-          <h2 className="text-lg font-semibold text-slate-900">দোকানের তথ্য ও হালখাতা সেটিংস</h2>
+    <div
+      className="fixed inset-0 z-50 bg-zinc-950/55 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="bg-white border border-zinc-200 rounded-t-3xl sm:rounded-3xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl animate-modal-rise">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-200 bg-white shrink-0">
+          <div>
+            <h2 className="text-base sm:text-lg font-bold text-zinc-950">দোকানের তথ্য ও হালখাতা সেটিংস</h2>
+            <p className="text-[11px] text-zinc-500">আপনার দোকানের কার্ড, প্যাড, PDF ও হালখাতা পরিচালনা করুন</p>
+          </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="বন্ধ করুন"
-            className="p-2 text-slate-500 hover:text-slate-900 rounded-lg hover:bg-slate-100 cursor-pointer"
+            className="p-2 text-zinc-500 hover:text-zinc-900 rounded-full hover:bg-zinc-100 cursor-pointer"
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="p-6 space-y-8">
+        <div className="p-5 sm:p-6 space-y-7 overflow-y-auto flex-1">
           {error && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700">
+            <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-semibold text-rose-800">
               {error}
             </div>
           )}
 
+          {/* Live Digital Visiting Card Preview */}
+          <div className="rounded-2xl overflow-hidden border border-zinc-200 bg-white surface-card">
+            <div className="bg-gradient-to-r from-[#B91C1C] via-[#9E1019] to-[#7F0B13] px-5 py-3.5 text-white flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="font-display-bn text-xl font-bold truncate">
+                  {shopName || 'দোকানের নাম'}
+                </p>
+                {shopTagline && (
+                  <p className="text-[11px] text-red-100/90 mt-0.5 leading-snug">
+                    {shopTagline}
+                  </p>
+                )}
+              </div>
+              {shopProprietor && (
+                <div className="text-right shrink-0">
+                  <p className="text-xs font-bold text-[#FCE89C]">{shopProprietor}</p>
+                  {shopPhone && (
+                    <p className="text-[11px] text-white/95 font-mono-num">{shopPhone}</p>
+                  )}
+                </div>
+              )}
+            </div>
+            <div className="px-5 py-2 bg-[#FAFAFB] border-t border-zinc-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-600">
+              <span className="font-semibold text-zinc-800">{shopAddress || 'দোকানের ঠিকানা'}</span>
+              {!shopProprietor && shopPhone && (
+                <span className="font-semibold text-[#B91C1C] font-mono-num">{shopPhone}</span>
+              )}
+            </div>
+          </div>
+
           <form onSubmit={handleSave} className="space-y-4">
-            <h3 className="text-sm font-semibold text-slate-900 border-b border-slate-200 pb-2">
-              ১. দোকান ও বর্তমান হালখাতার শিরোনাম (PDF-এ দেখাবে)
+            <h3 className="text-sm font-bold text-[#B91C1C] border-b border-zinc-200 pb-2">
+              ১. দোকান ও বর্তমান হালখাতার শিরোনাম (PDF ও স্টেটমেন্টে দেখাবে)
             </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">দোকানের নাম</label>
+                <label className="block text-xs font-bold text-zinc-700 mb-1">দোকানের নাম</label>
                 <input
                   type="text"
                   value={shopName}
                   onChange={(e) => setShopName(e.target.value)}
                   maxLength={120}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                  className="w-full px-3.5 py-2.5 text-sm border border-zinc-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#B91C1C]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">দোকানের মোবাইল</label>
+                <label className="block text-xs font-bold text-zinc-700 mb-1">প্রোপ্রাইটর / মালিক</label>
+                <input
+                  type="text"
+                  value={shopProprietor}
+                  onChange={(e) => setShopProprietor(e.target.value)}
+                  placeholder="প্রোঃ মোঃ আব্দুল জব্বার"
+                  maxLength={100}
+                  className="w-full px-3.5 py-2.5 text-sm border border-zinc-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#B91C1C]"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-bold text-zinc-700 mb-1">দোকানের মোবাইল (একাধিক নম্বর কমা দিয়ে)</label>
                 <input
                   type="text"
                   value={shopPhone}
                   onChange={(e) => setShopPhone(e.target.value)}
-                  placeholder="017XXXXXXXX"
-                  maxLength={30}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 font-mono-num"
+                  placeholder="01306-866334, 01646-542094"
+                  maxLength={60}
+                  className="w-full px-3.5 py-2.5 text-sm border border-zinc-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#B91C1C] font-mono-num"
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className="block text-xs font-medium text-slate-700 mb-1">দোকানের ঠিকানা</label>
+                <label className="block text-xs font-bold text-zinc-700 mb-1">ব্যবসার বিবরণ / ট্যাগলাইন</label>
+                <input
+                  type="text"
+                  value={shopTagline}
+                  onChange={(e) => setShopTagline(e.target.value)}
+                  placeholder="এখানে ইট, বালু, রড, সিমেন্ট, কংক্রিট ইত্যাদি বিক্রয় করা হয়।"
+                  maxLength={200}
+                  className="w-full px-3.5 py-2.5 text-sm border border-zinc-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#B91C1C]"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-bold text-zinc-700 mb-1">দোকানের ঠিকানা</label>
                 <input
                   type="text"
                   value={shopAddress}
                   onChange={(e) => setShopAddress(e.target.value)}
                   maxLength={200}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                  className="w-full px-3.5 py-2.5 text-sm border border-zinc-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#B91C1C]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">চলমান হালখাতার নাম</label>
+                <label className="block text-xs font-bold text-zinc-700 mb-1">চলমান হালখাতার নাম</label>
                 <input
                   type="text"
                   value={hTitle}
                   onChange={(e) => setHTitle(e.target.value)}
                   disabled={activeHalkhata?.status === 'closed'}
                   maxLength={120}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 disabled:bg-slate-100"
+                  className="w-full px-3.5 py-2.5 text-sm border border-zinc-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#B91C1C] disabled:bg-zinc-100"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">হালখাতার তারিখ (PDF শিরোনাম)</label>
+                <label className="block text-xs font-bold text-zinc-700 mb-1">হালখাতার তারিখ (PDF শিরোনাম)</label>
                 <input
                   type="text"
                   value={hDate}
                   onChange={(e) => setHDate(e.target.value)}
                   disabled={activeHalkhata?.status === 'closed'}
                   maxLength={40}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 disabled:bg-slate-100"
+                  className="w-full px-3.5 py-2.5 text-sm border border-zinc-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#B91C1C] disabled:bg-zinc-100 font-mono-num"
                 />
               </div>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
               <div className="flex items-center gap-3">
-                <span className="text-xs font-medium text-slate-700">সংখ্যার ধরন:</span>
-                <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+                <span className="text-xs font-bold text-zinc-700">সংখ্যার ধরন:</span>
+                <div className="flex items-center gap-1 p-1 bg-zinc-100 rounded-full">
                   <button
                     type="button"
                     onClick={() => setNumeralFormat('bn')}
-                    className={`px-3 py-1 text-xs font-medium rounded-md cursor-pointer ${
-                      numeralFormat === 'bn' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                    className={`px-3.5 py-1.5 text-xs font-bold rounded-full cursor-pointer transition-colors ${
+                      numeralFormat === 'bn' ? 'bg-[#B91C1C] text-white' : 'text-zinc-600'
                     }`}
                   >
                     বাংলা (১২৩)
@@ -259,8 +327,8 @@ export function ShopSettingsModal({
                   <button
                     type="button"
                     onClick={() => setNumeralFormat('en')}
-                    className={`px-3 py-1 text-xs font-medium rounded-md cursor-pointer ${
-                      numeralFormat === 'en' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                    className={`px-3.5 py-1.5 text-xs font-bold rounded-full cursor-pointer transition-colors ${
+                      numeralFormat === 'en' ? 'bg-[#B91C1C] text-white' : 'text-zinc-600'
                     }`}
                   >
                     ইংরেজি (123)
@@ -270,7 +338,7 @@ export function ShopSettingsModal({
               <button
                 type="submit"
                 disabled={saving}
-                className="px-4 py-2 text-sm font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg cursor-pointer"
+                className="px-5 py-2.5 text-sm font-bold text-white bg-[#B91C1C] hover:bg-[#991B1B] rounded-full cursor-pointer transition-colors"
               >
                 {saving ? 'সেভ হচ্ছে...' : 'তথ্য সংরক্ষণ করুন'}
               </button>

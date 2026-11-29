@@ -240,36 +240,53 @@ export async function generateHalkhataLedgerPdf(options: {
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, PAGE_W, PAGE_H);
 
-    // Colorful Emerald Masthead Banner
-    const BANNER_H = shop.shopPhone ? 196 : 164;
+    // Official Shop Letterhead Banner
+    const propPhoneLine = [
+      shop.shopProprietor?.trim(),
+      shop.shopPhone ? `মোবাইল: ${formatNumberText(shop.shopPhone, fmt)}` : '',
+    ]
+      .filter(Boolean)
+      .join('   ·   ');
+    const hasTagline = Boolean(shop.shopTagline?.trim());
+    const hasPropPhone = Boolean(propPhoneLine);
+    const BANNER_H = 166 + (hasTagline ? 30 : 0) + (hasPropPhone ? 32 : 0);
     ctx.fillStyle = '#ecfdf5';
     ctx.fillRect(MARGIN_X, MARGIN_TOP, CONTENT_W, BANNER_H);
     ctx.strokeStyle = '#065f46';
     ctx.lineWidth = 3;
     ctx.strokeRect(MARGIN_X, MARGIN_TOP, CONTENT_W, BANNER_H);
 
-    // Top gold accent strip inside masthead
+    // Top accent strip inside masthead
     ctx.fillStyle = '#065f46';
     ctx.fillRect(MARGIN_X, MARGIN_TOP, CONTENT_W, 10);
 
-    let y = MARGIN_TOP + 26;
+    let y = MARGIN_TOP + 24;
     ctx.fillStyle = '#064e3b';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     ctx.font = `bold 52px ${BN_DISPLAY_FONT}`;
     ctx.fillText(shop.shopName, PAGE_W / 2, y);
 
-    y += 62;
-    ctx.fillStyle = '#0f172a';
-    ctx.font = `600 25px ${BN_FONT}`;
-    ctx.fillText(shop.shopAddress, PAGE_W / 2, y);
+    if (hasTagline) {
+      y += 60;
+      ctx.fillStyle = '#1e293b';
+      ctx.font = `600 22px ${BN_FONT}`;
+      ctx.fillText(fitText(ctx, shop.shopTagline!.trim(), CONTENT_W - 60), PAGE_W / 2, y);
+      y += 32;
+    } else {
+      y += 62;
+    }
 
-    if (shop.shopPhone) {
-      y += 34;
+    if (hasPropPhone) {
       ctx.fillStyle = '#047857';
       ctx.font = `700 23px ${BN_FONT}`;
-      ctx.fillText(`মোবাইল: ${formatNumberText(shop.shopPhone, fmt)}`, PAGE_W / 2, y);
+      ctx.fillText(fitText(ctx, propPhoneLine, CONTENT_W - 60), PAGE_W / 2, y);
+      y += 32;
     }
+
+    ctx.fillStyle = '#0f172a';
+    ctx.font = `600 24px ${BN_FONT}`;
+    ctx.fillText(shop.shopAddress, PAGE_W / 2, y);
 
     // Sub-bar inside masthead bottom
     const subY = MARGIN_TOP + BANNER_H - 40;
@@ -330,7 +347,7 @@ export async function generateHalkhataLedgerPdf(options: {
     y += HEADER_H;
 
     // Table Rows (18 rows per page, taller cells for handwriting)
-    const ROW_H = 98;
+    const ROW_H = 96;
     if (pageRows.length === 0) {
       ctx.strokeStyle = '#334155';
       ctx.lineWidth = 1.6;
@@ -493,7 +510,7 @@ export async function generateHalkhataLedgerPdf(options: {
     ctx.textAlign = 'right';
     ctx.fillText(`প্রিন্ট তারিখ: ${getTodayDateLabel(fmt)}`, PAGE_W - MARGIN_X, PAGE_H - 44);
 
-    const imgData = canvas.toDataURL('image/jpeg', 0.95);
+    const imgData = canvas.toDataURL('image/jpeg', 0.85);
     if (renderIdx > 0) pdf.addPage();
     pdf.addImage(imgData, 'JPEG', 0, 0, pdfW, pdfH);
   }
@@ -610,7 +627,7 @@ export async function generateCustomerReceiptPdf(options: {
   const commitPageAndStartNext = () => {
     drawFooter(pageNumber);
     if (pageNumber > 1) pdf.addPage();
-    pdf.addImage(canvas.toDataURL('image/jpeg', 0.95), 'JPEG', 0, 0, pdfW, pdfH);
+    pdf.addImage(canvas.toDataURL('image/jpeg', 0.85), 'JPEG', 0, 0, pdfW, pdfH);
 
     pageNumber += 1;
     ctx.fillStyle = '#ffffff';
@@ -645,8 +662,16 @@ export async function generateCustomerReceiptPdf(options: {
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, PAGE_W, PAGE_H);
 
-  // Royal Crimson Masthead Banner
-  const BANNER_H = shop.shopPhone ? 196 : 164;
+  // Royal Crimson Official Shop Letterhead Banner
+  const stmtPropPhoneLine = [
+    shop.shopProprietor?.trim(),
+    shop.shopPhone ? `মোবাইল: ${formatNumberText(shop.shopPhone, fmt)}` : '',
+  ]
+    .filter(Boolean)
+    .join('   ·   ');
+  const stmtHasTagline = Boolean(shop.shopTagline?.trim());
+  const stmtHasPropPhone = Boolean(stmtPropPhoneLine);
+  const BANNER_H = 166 + (stmtHasTagline ? 30 : 0) + (stmtHasPropPhone ? 32 : 0);
   ctx.fillStyle = '#fef2f2';
   ctx.fillRect(MX, y, CW, BANNER_H);
   ctx.strokeStyle = '#991b1b';
@@ -656,24 +681,33 @@ export async function generateCustomerReceiptPdf(options: {
   ctx.fillStyle = '#991b1b';
   ctx.fillRect(MX, y, CW, 12);
 
-  let hy = y + 26;
+  let hy = y + 24;
   ctx.fillStyle = '#991b1b';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   ctx.font = `bold 50px ${BN_DISPLAY_FONT}`;
   ctx.fillText(shop.shopName, PAGE_W / 2, hy);
 
-  hy += 60;
-  ctx.fillStyle = '#0f172a';
-  ctx.font = `600 24px ${BN_FONT}`;
-  ctx.fillText(shop.shopAddress, PAGE_W / 2, hy);
-
-  if (shop.shopPhone) {
-    hy += 33;
-    ctx.fillStyle = '#991b1b';
-    ctx.font = `700 22px ${BN_FONT}`;
-    ctx.fillText(`মোবাইল: ${formatNumberText(shop.shopPhone, fmt)}`, PAGE_W / 2, hy);
+  if (stmtHasTagline) {
+    hy += 58;
+    ctx.fillStyle = '#1e293b';
+    ctx.font = `600 22px ${BN_FONT}`;
+    ctx.fillText(fitText(ctx, shop.shopTagline!.trim(), CW - 60), PAGE_W / 2, hy);
+    hy += 31;
+  } else {
+    hy += 60;
   }
+
+  if (stmtHasPropPhone) {
+    ctx.fillStyle = '#065f46';
+    ctx.font = `700 22px ${BN_FONT}`;
+    ctx.fillText(fitText(ctx, stmtPropPhoneLine, CW - 60), PAGE_W / 2, hy);
+    hy += 31;
+  }
+
+  ctx.fillStyle = '#0f172a';
+  ctx.font = `600 23px ${BN_FONT}`;
+  ctx.fillText(shop.shopAddress, PAGE_W / 2, hy);
 
   const subY = y + BANNER_H - 38;
   ctx.fillStyle = '#7f1d1d';
@@ -1208,7 +1242,7 @@ export async function generateCustomerReceiptPdf(options: {
   // Commit final page
   drawFooter(pageNumber);
   if (pageNumber > 1) pdf.addPage();
-  pdf.addImage(canvas.toDataURL('image/jpeg', 0.95), 'JPEG', 0, 0, pdfW, pdfH);
+  pdf.addImage(canvas.toDataURL('image/jpeg', 0.85), 'JPEG', 0, 0, pdfW, pdfH);
 
   const blob = pdf.output('blob');
   const safeSerial = String(customer.serialNo).padStart(2, '0');

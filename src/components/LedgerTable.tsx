@@ -74,7 +74,7 @@ export function LedgerTable({
 
   if (customers.length === 0) {
     return (
-      <div className="bg-white border border-zinc-200 rounded-3xl p-8 sm:p-12 text-center space-y-4">
+      <div className="bg-white border border-zinc-200/90 rounded-3xl p-8 sm:p-12 text-center space-y-4 surface-card">
         <p className="text-base sm:text-lg font-bold text-zinc-900">
           {totalCustomersCount === 0
             ? 'এই হালখাতায় এখনো কোনো কাস্টমার যোগ করা হয়নি'
@@ -121,7 +121,7 @@ export function LedgerTable({
   // TallyKhata Smart Mobile/Modern List View (Screenshot 4)
   if (viewMode === 'tally') {
     return (
-      <div className="bg-white border border-zinc-200 rounded-3xl overflow-hidden">
+      <div className="bg-white border border-zinc-200/90 rounded-3xl overflow-hidden surface-card">
         <div className="px-4 sm:px-5 py-3 border-b border-zinc-100 flex items-center justify-between gap-2 text-xs font-bold text-zinc-500 bg-[#FAFAFB]">
           <div className="flex flex-wrap items-center gap-x-1.5 min-w-0">
             <span>কাস্টমার {formatNumberText(customers.length, fmt)} জন</span>
@@ -151,7 +151,7 @@ export function LedgerTable({
             return (
               <div
                 key={c.id}
-                className="px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-red-50/25 transition-colors"
+                className="px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-red-50/30 active:bg-red-50/55 transition-colors"
               >
                 {/* Main Clickable Customer Row */}
                 <button
@@ -272,7 +272,7 @@ export function LedgerTable({
                     href={telHref}
                     aria-label="কল করুন"
                     title="কল করুন"
-                    className="md:hidden p-2 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-full shrink-0"
+                    className="md:hidden p-2.5 text-emerald-700 bg-emerald-50 border border-emerald-200/70 hover:bg-emerald-100 active:scale-95 rounded-full shrink-0 transition-all"
                   >
                     <Phone className="w-4 h-4" />
                   </a>
@@ -329,7 +329,7 @@ export function LedgerTable({
 
   // Classic Horizontal-Scrollable Multi-Column Spreadsheet Table Mode
   return (
-    <div className="bg-white border border-zinc-200 rounded-3xl overflow-hidden">
+    <div className="bg-white border border-zinc-200/90 rounded-3xl overflow-hidden surface-card">
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-xs sm:text-sm">
           <thead>

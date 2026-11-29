@@ -24,7 +24,17 @@
         "shopPhone": {
           "type": "string",
           "minLength": 0,
-          "maxLength": 30
+          "maxLength": 60
+        },
+        "shopProprietor": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 100
+        },
+        "shopTagline": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200
         },
         "activeHalkhataId": {
           "type": "string",

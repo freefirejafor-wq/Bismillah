@@ -44,12 +44,15 @@ service cloud.firestore {
       ])
       && data.keys().hasOnly([
         'ownerId', 'shopName', 'shopAddress', 'shopPhone',
+        'shopProprietor', 'shopTagline',
         'activeHalkhataId', 'numeralFormat', 'materialRates', 'createdAt', 'updatedAt'
       ])
       && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
       && data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 120
       && data.shopAddress is string && data.shopAddress.size() <= 200
-      && data.shopPhone is string && data.shopPhone.size() <= 30
+      && data.shopPhone is string && data.shopPhone.size() <= 60
+      && (!('shopProprietor' in data) || (data.shopProprietor is string && data.shopProprietor.size() <= 100))
+      && (!('shopTagline' in data) || (data.shopTagline is string && data.shopTagline.size() <= 200))
       && data.activeHalkhataId is string && data.activeHalkhataId.size() <= 128
       && data.numeralFormat is string && (data.numeralFormat == 'bn' || data.numeralFormat == 'en')
       && (!('materialRates' in data) || isValidMaterialRates(data.materialRates))
@@ -143,7 +146,7 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          incoming().diff(existing()).affectedKeys().hasOnly(['shopName', 'shopAddress', 'shopPhone', 'numeralFormat', 'materialRates', 'updatedAt'])
+          incoming().diff(existing()).affectedKeys().hasOnly(['shopName', 'shopAddress', 'shopPhone', 'shopProprietor', 'shopTagline', 'numeralFormat', 'materialRates', 'updatedAt'])
           || incoming().diff(existing()).affectedKeys().hasOnly(['materialRates', 'updatedAt'])
           || incoming().diff(existing()).affectedKeys().hasOnly(['activeHalkhataId', 'updatedAt'])
         );

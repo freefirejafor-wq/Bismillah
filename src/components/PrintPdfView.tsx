@@ -7,10 +7,7 @@ import {
   formatSerial,
   getRemainingBalance,
 } from '../utils/bengali.ts';
-import {
-  generateHalkhataLedgerPdf,
-  type GeneratedPdfResult,
-} from '../utils/pdfGenerator.ts';
+import type { GeneratedPdfResult } from '../utils/pdfGenerator.ts';
 
 interface PrintPdfViewProps {
   customers: Customer[];
@@ -87,6 +84,7 @@ export function PrintPdfView({ customers, shop, halkhata }: PrintPdfViewProps) {
       if (lastPdf?.url) {
         URL.revokeObjectURL(lastPdf.url);
       }
+      const { generateHalkhataLedgerPdf } = await import('../utils/pdfGenerator.ts');
       const result = await generateHalkhataLedgerPdf({
         customers: filteredCustomers,
         shop,
@@ -125,11 +123,13 @@ export function PrintPdfView({ customers, shop, halkhata }: PrintPdfViewProps) {
   return (
     <div className="space-y-6">
       {/* Print Controls Toolbar */}
-      <div className="no-print bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+      <div className="no-print bg-white border border-zinc-200/90 rounded-3xl p-5 sm:p-6 space-y-4 surface-card">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="text-lg font-semibold text-slate-900">A4 হালখাতা শিট ও PDF প্রিন্ট</h2>
-            <p className="text-xs text-slate-500">
+            <h2 className="font-display-bn text-lg sm:text-xl font-bold text-zinc-900">
+              A4 হালখাতা শিট ও PDF প্রিন্ট
+            </h2>
+            <p className="text-xs text-zinc-500 mt-0.5">
               হুবহু আপনার কাগজের শিটের ফরম্যাটে পরিষ্কার A4 PDF ডাউনলোড বা সরাসরি প্রিন্ট করুন।
             </p>
           </div>
@@ -138,7 +138,7 @@ export function PrintPdfView({ customers, shop, halkhata }: PrintPdfViewProps) {
               type="button"
               onClick={() => handleDownloadPdf()}
               disabled={exportingKey !== null}
-              className="px-4 py-2 text-sm font-medium text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-lg inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+              className="px-4 py-2.5 text-sm font-bold text-white bg-[#B91C1C] hover:bg-[#991B1B] disabled:opacity-60 rounded-full shadow-sm inline-flex items-center gap-2 cursor-pointer whitespace-nowrap transition-colors"
             >
               <Download className="w-4 h-4" />
               <span>
@@ -152,9 +152,9 @@ export function PrintPdfView({ customers, shop, halkhata }: PrintPdfViewProps) {
             <button
               type="button"
               onClick={() => window.print()}
-              className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+              className="px-4 py-2.5 text-sm font-bold text-zinc-700 bg-white border border-zinc-300 hover:bg-zinc-50 rounded-full inline-flex items-center gap-2 cursor-pointer whitespace-nowrap transition-colors"
             >
-              <Printer className="w-4 h-4" />
+              <Printer className="w-4 h-4 text-[#B91C1C]" />
               <span>প্রিন্ট করুন</span>
             </button>
           </div>
@@ -203,15 +203,15 @@ export function PrintPdfView({ customers, shop, halkhata }: PrintPdfViewProps) {
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-4 pt-3 border-t border-slate-200 text-xs">
-          <div className="flex items-center gap-2">
-            <span className="font-medium text-slate-700">প্রিন্ট ধরন:</span>
-            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+        <div className="flex flex-wrap items-center gap-4 pt-3.5 border-t border-zinc-100 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-bold text-zinc-700">প্রিন্ট ধরন:</span>
+            <div className="flex items-center gap-1 p-1 bg-zinc-100 rounded-full">
               <button
                 type="button"
                 onClick={() => setPrintMode('filled')}
-                className={`px-3 py-1 rounded-md font-medium cursor-pointer ${
-                  printMode === 'filled' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                className={`px-3 py-1.5 rounded-full font-bold cursor-pointer transition-colors ${
+                  printMode === 'filled' ? 'bg-white text-[#B91C1C] shadow-sm' : 'text-zinc-600'
                 }`}
               >
                 পূর্ণ হিসাব (জমা ও বাকিসহ)
@@ -219,10 +219,10 @@ export function PrintPdfView({ customers, shop, halkhata }: PrintPdfViewProps) {
               <button
                 type="button"
                 onClick={() => setPrintMode('blank_deposit')}
-                className={`px-3 py-1 rounded-md font-medium cursor-pointer ${
+                className={`px-3 py-1.5 rounded-full font-bold cursor-pointer transition-colors ${
                   printMode === 'blank_deposit'
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-600'
+                    ? 'bg-white text-[#B91C1C] shadow-sm'
+                    : 'text-zinc-600'
                 }`}
               >
                 খালি জমার ঘর (কলমে লেখার জন্য)
@@ -231,11 +231,11 @@ export function PrintPdfView({ customers, shop, halkhata }: PrintPdfViewProps) {
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="font-medium text-slate-700">কাস্টমার:</span>
+            <span className="font-bold text-zinc-700">কাস্টমার:</span>
             <select
               value={rowFilter}
               onChange={(e) => setRowFilter(e.target.value as RowFilter)}
-              className="px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white text-slate-800"
+              className="px-3 py-1.5 border border-zinc-300 rounded-xl bg-white text-zinc-800 font-semibold focus:outline-none focus:ring-2 focus:ring-[#B91C1C]"
             >
               <option value="all">সকল কাস্টমার</option>
               <option value="unpaid_only">শুধু যাদের বাকি আছে</option>
@@ -243,11 +243,11 @@ export function PrintPdfView({ customers, shop, halkhata }: PrintPdfViewProps) {
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="font-medium text-slate-700">এলাকা/ঠিকানা:</span>
+            <span className="font-bold text-zinc-700">এলাকা/ঠিকানা:</span>
             <select
               value={areaFilter}
               onChange={(e) => setAreaFilter(e.target.value)}
-              className="px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white text-slate-800"
+              className="px-3 py-1.5 border border-zinc-300 rounded-xl bg-white text-zinc-800 font-semibold focus:outline-none focus:ring-2 focus:ring-[#B91C1C]"
             >
               <option value="all">সকল এলাকা</option>
               {uniqueAreas.map((area) => (
@@ -258,12 +258,12 @@ export function PrintPdfView({ customers, shop, halkhata }: PrintPdfViewProps) {
             </select>
           </div>
 
-          <label className="flex items-center gap-2 text-slate-700 cursor-pointer">
+          <label className="flex items-center gap-2 text-zinc-700 font-semibold cursor-pointer">
             <input
               type="checkbox"
               checked={showRemainingCol}
               onChange={(e) => setShowRemainingCol(e.target.checked)}
-              className="rounded border-slate-300 text-emerald-700"
+              className="rounded border-zinc-300 accent-[#B91C1C]"
             />
             <span>&quot;অবশিষ্ট বাকি&quot; কলাম দেখান</span>
           </label>
@@ -277,8 +277,8 @@ export function PrintPdfView({ customers, shop, halkhata }: PrintPdfViewProps) {
           const isDownloadingThis = exportingKey === `page_${pageIndex}`;
           return (
             <div key={pageIndex} className="w-full max-w-[210mm] space-y-2">
-              <div className="no-print flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-slate-100 border border-slate-200 rounded-lg text-xs">
-                <span className="font-semibold text-slate-800">
+              <div className="no-print flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-white border border-zinc-200/90 rounded-2xl text-xs surface-card">
+                <span className="font-bold text-zinc-800 font-mono-num">
                   পাতা {formatNumberText(pageIndex + 1, fmt)} / {formatNumberText(pages.length, fmt)} ·{' '}
                   {formatNumberText(pageRows.length, fmt)} জন কাস্টমার
                 </span>
@@ -286,9 +286,9 @@ export function PrintPdfView({ customers, shop, halkhata }: PrintPdfViewProps) {
                   type="button"
                   onClick={() => handleDownloadPdf(pageIndex)}
                   disabled={exportingKey !== null}
-                  className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 disabled:opacity-60 text-slate-900 font-medium rounded-md inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="px-3.5 py-1.5 bg-red-50 border border-red-200 hover:bg-red-100 disabled:opacity-60 text-[#A8121B] font-bold rounded-full inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
                 >
-                  <Download className="w-3.5 h-3.5 text-emerald-700" />
+                  <Download className="w-3.5 h-3.5 text-[#B91C1C]" />
                   <span>
                     {isDownloadingThis
                       ? 'তৈরি হচ্ছে...'
@@ -297,20 +297,30 @@ export function PrintPdfView({ customers, shop, halkhata }: PrintPdfViewProps) {
                 </button>
               </div>
               <div
-                className="print-sheet bg-white border border-slate-300 shadow-sm w-full p-5 sm:p-7 text-black overflow-x-auto"
+                className="print-sheet bg-white border border-zinc-300 rounded-2xl print:rounded-none shadow-sm w-full p-5 sm:p-7 text-black overflow-x-auto"
               >
               <div className="relative text-center bg-emerald-50 border-2 border-emerald-900 border-t-[6px] p-4 mb-4">
                 <h1 className="font-display-bn text-2xl sm:text-3xl font-bold tracking-tight text-emerald-950">
                   {shop.shopName}
                 </h1>
+                {shop.shopTagline && (
+                  <p className="text-xs font-semibold text-slate-800 mt-0.5">
+                    {shop.shopTagline}
+                  </p>
+                )}
+                {(shop.shopProprietor || shop.shopPhone) && (
+                  <p className="text-xs font-bold text-emerald-800 font-mono-num mt-0.5">
+                    {[
+                      shop.shopProprietor,
+                      shop.shopPhone ? `মোবাইল: ${formatNumberText(shop.shopPhone, fmt)}` : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                )}
                 <p className="text-xs sm:text-sm font-semibold text-slate-900 mt-0.5">
                   {shop.shopAddress}
                 </p>
-                {shop.shopPhone && (
-                  <p className="text-xs font-bold text-emerald-800 font-mono-num">
-                    মোবাইল: {formatNumberText(shop.shopPhone, fmt)}
-                  </p>
-                )}
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs font-bold font-mono-num">
                   <span className="text-emerald-900">
                     {formatNumberText(halkhata.title, fmt)}

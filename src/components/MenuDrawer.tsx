@@ -13,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import type { HalkhataSession, ShopProfile } from '../types.ts';
-import { formatNumberText, getBengaliInitial } from '../utils/bengali.ts';
+import { formatNumberText } from '../utils/bengali.ts';
 import { PWAInstallButton } from './PWAInstallButton.tsx';
 
 interface MenuDrawerProps {
@@ -44,7 +44,6 @@ export function MenuDrawer({
   if (!open) return null;
 
   const fmt = shop.numeralFormat;
-  const shopInitial = getBengaliInitial(shop.shopName);
 
   const handleGo = (tab: 'ledger' | 'insights' | 'pdf' | 'transactions') => {
     onNavigate(tab);
@@ -53,30 +52,43 @@ export function MenuDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-zinc-950/50 flex justify-end"
+      className="fixed inset-0 z-50 bg-zinc-950/55 backdrop-blur-xs flex justify-end"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="bg-white w-[84%] max-w-sm h-full flex flex-col overflow-hidden shadow-2xl">
-        {/* Top Shop Identity Row (Screenshot 3) */}
-        <div className="px-5 py-5 flex items-center justify-between gap-3 border-b border-zinc-100">
-          <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-12 h-12 rounded-full bg-amber-400 text-zinc-950 font-bold text-lg flex items-center justify-center shrink-0">
-              {shopInitial}
-            </div>
+      <div className="bg-white w-[85%] max-w-sm h-full flex flex-col overflow-hidden shadow-2xl">
+        {/* Royal Crimson Digital Visiting Card Header */}
+        <div className="px-5 py-5 bg-gradient-to-br from-[#B91C1C] via-[#9E1019] to-[#7F0B13] bg-heritage-grid text-white flex items-start justify-between gap-3">
+          <div className="flex items-start gap-3.5 min-w-0">
+            <img
+              src="./halkhata-icon-192.png"
+              alt={shop.shopName}
+              referrerPolicy="no-referrer"
+              className="w-12 h-12 rounded-2xl ring-2 ring-white/25 shadow-sm shrink-0 object-cover bg-[#8b0c14]"
+            />
             <div className="min-w-0">
-              <p className="font-display-bn text-base font-bold text-zinc-950 truncate">
+              <p className="font-display-bn text-base font-bold text-white truncate">
                 {shop.shopName}
               </p>
-              <p className="text-xs text-zinc-500 truncate mt-0.5">{shop.shopAddress}</p>
+              {shop.shopProprietor && (
+                <p className="text-xs font-semibold text-[#FCE89C] truncate mt-0.5">
+                  {shop.shopProprietor}
+                </p>
+              )}
+              {shop.shopPhone && (
+                <p className="text-[11px] font-semibold text-red-100 font-mono-num truncate mt-0.5">
+                  {formatNumberText(shop.shopPhone, fmt)}
+                </p>
+              )}
+              <p className="text-[11px] text-red-100/80 truncate mt-0.5">{shop.shopAddress}</p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="মেনু বন্ধ করুন"
-            className="p-2 text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 rounded-full cursor-pointer shrink-0"
+            className="p-2 -mr-1 text-red-100 hover:text-white hover:bg-white/15 rounded-full cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>

@@ -14,11 +14,11 @@ export default defineConfig(() => {
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: [
-          'apple-touch-icon.png',
+          'halkhata-apple-touch-icon.png',
+          'halkhata-icon-192.png',
+          'halkhata-icon-512.png',
+          'halkhata-maskable-512.png',
           'icon.svg',
-          'pwa-192x192.png',
-          'pwa-512x512.png',
-          'pwa-maskable-512x512.png',
         ],
         manifest: {
           id: './',
@@ -30,26 +30,26 @@ export default defineConfig(() => {
           dir: 'ltr',
           categories: ['business', 'finance', 'productivity'],
           theme_color: '#a8121b',
-          background_color: '#f4f5f7',
+          background_color: '#a8121b',
           display: 'standalone',
           orientation: 'portrait',
           start_url: './',
           scope: './',
           icons: [
             {
-              src: 'pwa-192x192.png',
+              src: 'halkhata-icon-192.png',
               sizes: '192x192',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: 'pwa-512x512.png',
+              src: 'halkhata-icon-512.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: 'pwa-maskable-512x512.png',
+              src: 'halkhata-maskable-512.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
@@ -57,8 +57,13 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          mode: 'production',
+          sourcemap: false,
+          cleanupOutdatedCaches: true,
+          clientsClaim: true,
+          skipWaiting: true,
+          maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
+          globPatterns: ['**/*.{js,css,html,png,svg}'],
           globIgnores: ['assets/aistudio/**'],
           runtimeCaching: [
             {
@@ -67,7 +72,7 @@ export default defineConfig(() => {
               options: {
                 cacheName: 'google-fonts-cache',
                 expiration: {
-                  maxEntries: 10,
+                  maxEntries: 6,
                   maxAgeSeconds: 60 * 60 * 24 * 365,
                 },
                 cacheableResponse: {
@@ -81,7 +86,7 @@ export default defineConfig(() => {
               options: {
                 cacheName: 'gstatic-fonts-cache',
                 expiration: {
-                  maxEntries: 20,
+                  maxEntries: 12,
                   maxAgeSeconds: 60 * 60 * 24 * 365,
                 },
                 cacheableResponse: {
@@ -96,9 +101,7 @@ export default defineConfig(() => {
           type: 'module',
         },
       }),
-      // Copies src/assets into dist/ so root-relative URLs like
-      // "/src/assets/images/..." (e.g. generate_image output) still resolve
-      // in production builds. Do not remove.
+      // Copies src/assets into dist/ if present so root-relative URLs still resolve.
       {
         name: 'copy-unbundled-src-assets',
         apply: 'build',
@@ -115,9 +118,18 @@ export default defineConfig(() => {
         },
       },
     ],
+    build: {
+      target: 'es2020',
+      sourcemap: false,
+      cssMinify: true,
+    },
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, '.'),
+        // Stub out unused optional jsPDF plugins (our PDF generator draws via Canvas2D directly)
+        html2canvas: path.resolve(import.meta.dirname, 'src/utils/emptyStub.ts'),
+        canvg: path.resolve(import.meta.dirname, 'src/utils/emptyStub.ts'),
+        dompurify: path.resolve(import.meta.dirname, 'src/utils/emptyStub.ts'),
       },
     },
     server: {

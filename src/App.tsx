@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import {
   collection,
-  deleteDoc,
   doc,
   getDoc,
   onSnapshot,
@@ -34,24 +33,41 @@ import {
   Table2,
   Tag,
   UserPlus,
+  X,
 } from 'lucide-react';
 import { AuthGate } from './components/AuthGate.tsx';
-import { CustomerDetailModal } from './components/CustomerDetailModal.tsx';
 import { CustomerModal } from './components/CustomerModal.tsx';
-import { InsightsView } from './components/InsightsView.tsx';
 import { LedgerTable } from './components/LedgerTable.tsx';
-import { MarketRatesModal } from './components/MarketRatesModal.tsx';
 import { MenuDrawer } from './components/MenuDrawer.tsx';
 import { OfflineIndicator } from './components/OfflineIndicator.tsx';
 import { PaymentModal } from './components/PaymentModal.tsx';
-import { PrintPdfView } from './components/PrintPdfView.tsx';
 import { PWAInstallButton } from './components/PWAInstallButton.tsx';
-import { ReceiptModal } from './components/ReceiptModal.tsx';
-import { ShopOnboarding } from './components/ShopOnboarding.tsx';
-import { ShopSettingsModal } from './components/ShopSettingsModal.tsx';
-import { TransactionsView } from './components/TransactionsView.tsx';
-import { INITIAL_HALKHATA_CUSTOMERS } from './data/initialLedger.ts';
 import { auth, db, handleFirestoreError, OperationType } from './firebase.ts';
+
+const CustomerDetailModal = lazy(() =>
+  import('./components/CustomerDetailModal.tsx').then((m) => ({ default: m.CustomerDetailModal }))
+);
+const InsightsView = lazy(() =>
+  import('./components/InsightsView.tsx').then((m) => ({ default: m.InsightsView }))
+);
+const MarketRatesModal = lazy(() =>
+  import('./components/MarketRatesModal.tsx').then((m) => ({ default: m.MarketRatesModal }))
+);
+const PrintPdfView = lazy(() =>
+  import('./components/PrintPdfView.tsx').then((m) => ({ default: m.PrintPdfView }))
+);
+const ReceiptModal = lazy(() =>
+  import('./components/ReceiptModal.tsx').then((m) => ({ default: m.ReceiptModal }))
+);
+const ShopOnboarding = lazy(() =>
+  import('./components/ShopOnboarding.tsx').then((m) => ({ default: m.ShopOnboarding }))
+);
+const ShopSettingsModal = lazy(() =>
+  import('./components/ShopSettingsModal.tsx').then((m) => ({ default: m.ShopSettingsModal }))
+);
+const TransactionsView = lazy(() =>
+  import('./components/TransactionsView.tsx').then((m) => ({ default: m.TransactionsView }))
+);
 import type {
   Customer,
   FilterStatus,
@@ -130,6 +146,10 @@ export default function App() {
 
     async function ensureShopInitialized(currentUser: User) {
       const uid = currentUser.uid;
+      const initKey = `halkhata_init_ok_${uid}`;
+      if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem(initKey) === '1') {
+        return;
+      }
       const isOwner = currentUser.email?.toLowerCase() === OWNER_EMAIL;
       const shopRef = doc(db, 'shops', uid);
       try {
@@ -140,12 +160,15 @@ export default function App() {
             return;
           }
           if (!cancelled) setBootstrapping(true);
+          const { INITIAL_HALKHATA_CUSTOMERS } = await import('./data/initialLedger.ts');
           const defaultHalkhataId = 'halkhata_14_12_25';
           await setDoc(shopRef, {
             ownerId: uid,
             shopName: 'বিসমিল্লাহ এন্টারপ্রাইজ',
             shopAddress: 'বাদৈর বাজার, কসবা, ব্রাহ্মণবাড়িয়া',
-            shopPhone: '',
+            shopPhone: '01306-866334, 01646-542094',
+            shopProprietor: 'প্রোঃ মোঃ আব্দুল জব্বার',
+            shopTagline: 'এখানে ইট, বালু, রড, সিমেন্ট, কংক্রিট ইত্যাদি বিক্রয় করা হয়।',
             activeHalkhataId: defaultHalkhataId,
             numeralFormat: 'bn',
             createdAt: serverTimestamp(),
@@ -237,11 +260,27 @@ export default function App() {
         } else {
           if (!cancelled) setNeedsOnboarding(false);
           const existingData = snap.data() as Partial<ShopProfile>;
-          if (isOwner && existingData.shopAddress === 'বাইদের বাজার, কসবা, ব্রাহ্মণবাড়িয়া') {
-            await updateDoc(shopRef, {
-              shopAddress: 'বাদৈর বাজার, কসবা, ব্রাহ্মণবাড়িয়া',
-              updatedAt: serverTimestamp(),
-            });
+          if (isOwner) {
+            const cardPatch: Record<string, unknown> = {};
+            if (existingData.shopAddress === 'বাইদের বাজার, কসবা, ব্রাহ্মণবাড়িয়া') {
+              cardPatch.shopAddress = 'বাদৈর বাজার, কসবা, ব্রাহ্মণবাড়িয়া';
+            }
+            if (!existingData.shopPhone) {
+              cardPatch.shopPhone = '01306-866334, 01646-542094';
+            }
+            if (!existingData.shopProprietor) {
+              cardPatch.shopProprietor = 'প্রোঃ মোঃ আব্দুল জব্বার';
+            }
+            if (!existingData.shopTagline) {
+              cardPatch.shopTagline =
+                'এখানে ইট, বালু, রড, সিমেন্ট, কংক্রিট ইত্যাদি বিক্রয় করা হয়।';
+            }
+            if (Object.keys(cardPatch).length > 0) {
+              await updateDoc(shopRef, {
+                ...cardPatch,
+                updatedAt: serverTimestamp(),
+              });
+            }
           }
           const activeHId = existingData.activeHalkhataId;
           if (activeHId) {
@@ -261,6 +300,9 @@ export default function App() {
                 });
               }
             }
+          }
+          if (typeof sessionStorage !== 'undefined') {
+            sessionStorage.setItem(initKey, '1');
           }
         }
       } catch (error) {
@@ -489,36 +531,44 @@ export default function App() {
 
   if (needsOnboarding && !shop) {
     return (
-      <ShopOnboarding
-        userEmail={user.email ?? ''}
-        onCreateShop={async (data) => {
-          const uid = user.uid;
-          const halkhataId = 'halkhata_1';
-          try {
-            await setDoc(doc(db, 'shops', uid), {
-              ownerId: uid,
-              shopName: data.shopName,
-              shopAddress: data.shopAddress,
-              shopPhone: data.shopPhone,
-              activeHalkhataId: halkhataId,
-              numeralFormat: 'bn',
-              createdAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-            });
-            await setDoc(doc(db, 'shops', uid, 'halkhatas', halkhataId), {
-              ownerId: uid,
-              title: data.halkhataTitle,
-              dateLabel: data.dateLabel,
-              status: 'active',
-              createdAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-            });
-            setNeedsOnboarding(false);
-          } catch (err) {
-            handleFirestoreError(err, OperationType.WRITE, `shops/${uid}`);
-          }
-        }}
-      />
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-[#F4F5F7] flex items-center justify-center p-6">
+            <p className="text-sm font-semibold text-zinc-600">লোড হচ্ছে...</p>
+          </div>
+        }
+      >
+        <ShopOnboarding
+          userEmail={user.email ?? ''}
+          onCreateShop={async (data) => {
+            const uid = user.uid;
+            const halkhataId = 'halkhata_1';
+            try {
+              await setDoc(doc(db, 'shops', uid), {
+                ownerId: uid,
+                shopName: data.shopName,
+                shopAddress: data.shopAddress,
+                shopPhone: data.shopPhone,
+                activeHalkhataId: halkhataId,
+                numeralFormat: 'bn',
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+              });
+              await setDoc(doc(db, 'shops', uid, 'halkhatas', halkhataId), {
+                ownerId: uid,
+                title: data.halkhataTitle,
+                dateLabel: data.dateLabel,
+                status: 'active',
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+              });
+              setNeedsOnboarding(false);
+            } catch (err) {
+              handleFirestoreError(err, OperationType.WRITE, `shops/${uid}`);
+            }
+          }}
+        />
+      </Suspense>
     );
   }
 
@@ -578,11 +628,33 @@ export default function App() {
 
   const handleDeleteCustomer = async () => {
     if (!deletingCustomer) return;
-    const path = `shops/${user.uid}/halkhatas/${activeHalkhata.id}/customers/${deletingCustomer.id}`;
+    const targetId = deletingCustomer.id;
+    const path = `shops/${user.uid}/halkhatas/${activeHalkhata.id}/customers/${targetId}`;
     try {
-      await deleteDoc(
-        doc(db, 'shops', user.uid, 'halkhatas', activeHalkhata.id, 'customers', deletingCustomer.id)
-      );
+      // Cascade-delete all associated transactions in safe chunks so no orphan docs bloat Firestore
+      const orphanTxs = transactions.filter((t) => t.customerId === targetId);
+      const CHUNK_SIZE = 450;
+      for (let i = 0; i < orphanTxs.length; i += CHUNK_SIZE) {
+        const batch = writeBatch(db);
+        orphanTxs.slice(i, i + CHUNK_SIZE).forEach((tx) => {
+          batch.delete(
+            doc(db, 'shops', user.uid, 'halkhatas', activeHalkhata.id, 'transactions', tx.id)
+          );
+        });
+        if (i + CHUNK_SIZE >= orphanTxs.length) {
+          batch.delete(
+            doc(db, 'shops', user.uid, 'halkhatas', activeHalkhata.id, 'customers', targetId)
+          );
+        }
+        await batch.commit();
+      }
+      if (orphanTxs.length === 0) {
+        const batch = writeBatch(db);
+        batch.delete(
+          doc(db, 'shops', user.uid, 'halkhatas', activeHalkhata.id, 'customers', targetId)
+        );
+        await batch.commit();
+      }
       setDeletingCustomer(null);
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, path);
@@ -771,6 +843,8 @@ export default function App() {
     shopName: string;
     shopAddress: string;
     shopPhone: string;
+    shopProprietor: string;
+    shopTagline: string;
     numeralFormat: NumeralFormat;
     activeHalkhataTitle: string;
     activeHalkhataDateLabel: string;
@@ -781,6 +855,8 @@ export default function App() {
         shopName: updates.shopName,
         shopAddress: updates.shopAddress,
         shopPhone: updates.shopPhone,
+        shopProprietor: updates.shopProprietor,
+        shopTagline: updates.shopTagline,
         numeralFormat: updates.numeralFormat,
         updatedAt: serverTimestamp(),
       });
@@ -837,16 +913,17 @@ export default function App() {
 
       if (carryForwardUnpaid) {
         const unpaidList = customers.filter((c) => getRemainingBalance(c) > 0);
-        if (unpaidList.length > 0) {
+        const CHUNK_SIZE = 450;
+        for (let offset = 0; offset < unpaidList.length; offset += CHUNK_SIZE) {
           const batch = writeBatch(db);
-          unpaidList.forEach((c, idx) => {
+          unpaidList.slice(offset, offset + CHUNK_SIZE).forEach((c, localIdx) => {
             const remaining = getRemainingBalance(c);
             const custRef = doc(
               collection(db, 'shops', user.uid, 'halkhatas', newHalkhataRef.id, 'customers')
             );
             batch.set(custRef, {
               ownerId: user.uid,
-              serialNo: idx + 1,
+              serialNo: offset + localIdx + 1,
               pageNo: c.pageNo,
               name: c.name,
               address: c.address,
@@ -937,6 +1014,7 @@ export default function App() {
     setSeeding(true);
     const path = `shops/${user.uid}/halkhatas/${activeHalkhata.id}/customers`;
     try {
+      const { INITIAL_HALKHATA_CUSTOMERS } = await import('./data/initialLedger.ts');
       const batch = writeBatch(db);
       INITIAL_HALKHATA_CUSTOMERS.forEach((item) => {
         const custId = `cust_${String(item.serialNo).padStart(2, '0')}`;
@@ -1017,24 +1095,32 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F4F5F7] text-zinc-900 pb-24 md:pb-8">
-      {/* TallyKhata-Inspired Royal Crimson App Header */}
-      <header className="no-print bg-[#A8121B] text-white sticky top-0 z-30">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-3 pb-7 sm:py-4 flex items-center justify-between gap-4">
-          {/* Left: Shop Selector White Pill (Exact Screenshot 4 & 5 Pattern) */}
-          <div className="flex flex-col items-start min-w-0">
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(true)}
-              className="px-3.5 py-1.5 bg-white text-zinc-950 rounded-full inline-flex items-center gap-1.5 text-sm sm:text-base font-bold max-w-[230px] sm:max-w-xs cursor-pointer hover:bg-red-50 transition-colors"
-            >
-              <span className="truncate font-display-bn">{shop.shopName}</span>
-              <ChevronDown className="w-4 h-4 text-zinc-700 shrink-0" />
-            </button>
-            <span className="text-[11px] font-semibold text-red-100 mt-1 pl-1 truncate max-w-[240px] sm:max-w-sm">
-              {formatNumberText(activeHalkhata.title, fmt)} ·{' '}
-              {isClosed ? 'আর্কাইভ করা' : 'চলমান হালখাতা'}
-            </span>
+    <div className="min-h-screen bg-[#F3F4F6] text-zinc-900 pb-24 md:pb-10">
+      {/* Royal Crimson Brand Header */}
+      <header className="no-print bg-gradient-to-br from-[#B91C1C] via-[#9E1019] to-[#7F0B13] bg-heritage-grid text-white sticky top-0 z-30 border-b border-[#FCE89C]/15 shadow-[0_4px_18px_rgba(127,11,19,0.22)]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-3 pb-7 sm:py-3.5 flex items-center justify-between gap-4">
+          {/* Left: Shop Brand Emblem + Selector Pill */}
+          <div className="flex items-center gap-2.5 min-w-0">
+            <img
+              src="./halkhata-icon-192.png"
+              alt={shop.shopName}
+              referrerPolicy="no-referrer"
+              className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl ring-2 ring-white/25 shadow-sm shrink-0 object-cover bg-[#8b0c14]"
+            />
+            <div className="flex flex-col items-start min-w-0">
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                className="px-3 py-1 bg-white/95 hover:bg-white text-zinc-950 rounded-full inline-flex items-center gap-1.5 text-sm sm:text-base font-bold max-w-[195px] sm:max-w-xs cursor-pointer transition-colors shadow-xs"
+              >
+                <span className="truncate font-display-bn">{shop.shopName}</span>
+                <ChevronDown className="w-4 h-4 text-zinc-700 shrink-0" />
+              </button>
+              <span className="text-[11px] font-semibold text-red-100/95 mt-1 pl-1 truncate max-w-[205px] sm:max-w-sm">
+                {formatNumberText(activeHalkhata.title, fmt)} ·{' '}
+                {isClosed ? 'আর্কাইভ করা' : 'চলমান হালখাতা'}
+              </span>
+            </div>
           </div>
 
           {/* Center: Desktop Single-Line Nav */}
@@ -1138,15 +1224,15 @@ export default function App() {
       <main className="max-w-6xl mx-auto px-3 sm:px-6 -mt-4 sm:mt-5 relative z-10 space-y-4">
         {activeTab === 'ledger' && (
           <>
-            {/* 8-Tile Quick Tool Grid Card (Exact Screenshot 4 Pattern — All Real Features) */}
-            <section className="no-print bg-white border border-zinc-200 rounded-3xl px-3 py-4 sm:px-5 sm:py-5">
+            {/* 8-Tile Quick Tool Grid Card */}
+            <section className="no-print bg-white border border-zinc-200/90 rounded-3xl surface-card px-3 py-4 sm:px-5 sm:py-5">
               <div className="grid grid-cols-4 md:grid-cols-8 gap-y-4 gap-x-2 text-center">
                 <button
                   type="button"
                   onClick={() => setSettingsOpen(true)}
-                  className="flex flex-col items-center gap-1.5 group cursor-pointer"
+                  className="flex flex-col items-center gap-1.5 group cursor-pointer active:scale-95 transition-transform"
                 >
-                  <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-700 group-hover:bg-emerald-100 flex items-center justify-center transition-colors">
+                  <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-200/60 text-emerald-700 group-hover:bg-emerald-100 group-hover:-translate-y-0.5 flex items-center justify-center transition-all">
                     <BookCopy className="w-5 h-5" />
                   </div>
                   <span className="text-[11px] sm:text-xs font-semibold text-zinc-800 leading-tight">
@@ -1157,9 +1243,9 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setMarketRatesOpen(true)}
-                  className="flex flex-col items-center gap-1.5 group cursor-pointer"
+                  className="flex flex-col items-center gap-1.5 group cursor-pointer active:scale-95 transition-transform"
                 >
-                  <div className="w-11 h-11 rounded-2xl bg-red-50 text-[#B91C1C] group-hover:bg-red-100 flex items-center justify-center transition-colors">
+                  <div className="w-11 h-11 rounded-2xl bg-red-50 border border-red-200/70 text-[#B91C1C] group-hover:bg-red-100 group-hover:-translate-y-0.5 flex items-center justify-center transition-all">
                     <Tag className="w-5 h-5" />
                   </div>
                   <span className="text-[11px] sm:text-xs font-semibold text-zinc-800 leading-tight">
@@ -1170,9 +1256,9 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setActiveTab('pdf')}
-                  className="flex flex-col items-center gap-1.5 group cursor-pointer"
+                  className="flex flex-col items-center gap-1.5 group cursor-pointer active:scale-95 transition-transform"
                 >
-                  <div className="w-11 h-11 rounded-2xl bg-amber-50 text-amber-700 group-hover:bg-amber-100 flex items-center justify-center transition-colors">
+                  <div className="w-11 h-11 rounded-2xl bg-amber-50 border border-amber-200/70 text-amber-700 group-hover:bg-amber-100 group-hover:-translate-y-0.5 flex items-center justify-center transition-all">
                     <FileText className="w-5 h-5" />
                   </div>
                   <span className="text-[11px] sm:text-xs font-semibold text-zinc-800 leading-tight">
@@ -1183,9 +1269,9 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setActiveTab('insights')}
-                  className="flex flex-col items-center gap-1.5 group cursor-pointer"
+                  className="flex flex-col items-center gap-1.5 group cursor-pointer active:scale-95 transition-transform"
                 >
-                  <div className="w-11 h-11 rounded-2xl bg-green-50 text-green-700 group-hover:bg-green-100 flex items-center justify-center transition-colors">
+                  <div className="w-11 h-11 rounded-2xl bg-green-50 border border-green-200/70 text-green-700 group-hover:bg-green-100 group-hover:-translate-y-0.5 flex items-center justify-center transition-all">
                     <BellRing className="w-5 h-5" />
                   </div>
                   <span className="text-[11px] sm:text-xs font-semibold text-zinc-800 leading-tight">
@@ -1196,9 +1282,9 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleExportCsv}
-                  className="flex flex-col items-center gap-1.5 group cursor-pointer"
+                  className="flex flex-col items-center gap-1.5 group cursor-pointer active:scale-95 transition-transform"
                 >
-                  <div className="w-11 h-11 rounded-2xl bg-teal-50 text-teal-700 group-hover:bg-teal-100 flex items-center justify-center transition-colors">
+                  <div className="w-11 h-11 rounded-2xl bg-teal-50 border border-teal-200/70 text-teal-700 group-hover:bg-teal-100 group-hover:-translate-y-0.5 flex items-center justify-center transition-all">
                     <CloudUpload className="w-5 h-5" />
                   </div>
                   <span className="text-[11px] sm:text-xs font-semibold text-zinc-800 leading-tight">
@@ -1209,9 +1295,9 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setActiveTab('transactions')}
-                  className="flex flex-col items-center gap-1.5 group cursor-pointer"
+                  className="flex flex-col items-center gap-1.5 group cursor-pointer active:scale-95 transition-transform"
                 >
-                  <div className="w-11 h-11 rounded-2xl bg-rose-50 text-rose-700 group-hover:bg-rose-100 flex items-center justify-center transition-colors">
+                  <div className="w-11 h-11 rounded-2xl bg-rose-50 border border-rose-200/70 text-rose-700 group-hover:bg-rose-100 group-hover:-translate-y-0.5 flex items-center justify-center transition-all">
                     <ReceiptText className="w-5 h-5" />
                   </div>
                   <span className="text-[11px] sm:text-xs font-semibold text-zinc-800 leading-tight">
@@ -1222,9 +1308,9 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleToggleNumeralFormat}
-                  className="flex flex-col items-center gap-1.5 group cursor-pointer"
+                  className="flex flex-col items-center gap-1.5 group cursor-pointer active:scale-95 transition-transform"
                 >
-                  <div className="w-11 h-11 rounded-2xl bg-sky-50 text-sky-700 group-hover:bg-sky-100 flex items-center justify-center transition-colors">
+                  <div className="w-11 h-11 rounded-2xl bg-sky-50 border border-sky-200/70 text-sky-700 group-hover:bg-sky-100 group-hover:-translate-y-0.5 flex items-center justify-center transition-all">
                     <Languages className="w-5 h-5" />
                   </div>
                   <span className="text-[11px] sm:text-xs font-semibold text-zinc-800 leading-tight">
@@ -1235,9 +1321,9 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setActiveTab('insights')}
-                  className="flex flex-col items-center gap-1.5 group cursor-pointer"
+                  className="flex flex-col items-center gap-1.5 group cursor-pointer active:scale-95 transition-transform"
                 >
-                  <div className="w-11 h-11 rounded-2xl bg-orange-50 text-orange-700 group-hover:bg-orange-100 flex items-center justify-center transition-colors">
+                  <div className="w-11 h-11 rounded-2xl bg-orange-50 border border-orange-200/70 text-orange-700 group-hover:bg-orange-100 group-hover:-translate-y-0.5 flex items-center justify-center transition-all">
                     <Inbox className="w-5 h-5" />
                   </div>
                   <span className="text-[11px] sm:text-xs font-semibold text-zinc-800 leading-tight">
@@ -1247,22 +1333,32 @@ export default function App() {
               </div>
             </section>
 
-            {/* Signature TallyKhata Split Balance Card: মোট পাবো | মোট আদায় */}
-            <section className="no-print bg-white border border-zinc-200 rounded-3xl overflow-hidden">
-              <div className="grid grid-cols-2 divide-x divide-zinc-200 py-5 px-4 text-center">
-                <div>
-                  <p className="text-xl sm:text-3xl font-bold text-[#B91C1C] font-mono-num">
-                    {formatAmount(kpi.remaining, fmt)}
+            {/* Signature Split Balance Card: মোট পাবো | মোট আদায় + Visual Progress Track */}
+            <section className="no-print bg-white border border-zinc-200/90 rounded-3xl surface-card overflow-hidden">
+              <div className="grid grid-cols-2 divide-x divide-zinc-200/80 py-5 px-4 text-center">
+                <div className="px-2">
+                  <p className="text-xl sm:text-3xl font-bold text-[#B91C1C] font-mono-num tracking-tight">
+                    ৳ {formatAmount(kpi.remaining, fmt)}
                   </p>
                   <p className="mt-1 text-xs sm:text-sm font-bold text-zinc-700">মোট পাবো (বাকি)</p>
                 </div>
-                <div>
-                  <p className="text-xl sm:text-3xl font-bold text-emerald-700 font-mono-num">
-                    {formatAmount(kpi.totalCollected, fmt)}
+                <div className="px-2">
+                  <p className="text-xl sm:text-3xl font-bold text-emerald-700 font-mono-num tracking-tight">
+                    ৳ {formatAmount(kpi.totalCollected, fmt)}
                   </p>
                   <p className="mt-1 text-xs sm:text-sm font-bold text-zinc-700">
                     মোট আদায় ({formatNumberText(kpi.collectionPct, fmt)}%)
                   </p>
+                </div>
+              </div>
+
+              {/* Clean Collection Progress Track */}
+              <div className="px-4 sm:px-5 pb-3">
+                <div className="h-1.5 w-full bg-zinc-100 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-emerald-600 to-emerald-500 rounded-full transition-all duration-300"
+                    style={{ width: `${Math.min(100, Math.max(0, kpi.collectionPct))}%` }}
+                  />
                 </div>
               </div>
 
@@ -1284,18 +1380,28 @@ export default function App() {
               </div>
             </section>
 
-            {/* Search Pill + Circular Filter / View-Mode / Export Controls (Screenshot 4) */}
+            {/* Search Pill + Circular Filter / View-Mode / Export Controls */}
             <section className="no-print space-y-2.5">
               <div className="flex items-center gap-2">
                 <div className="relative flex-1">
-                  <Search className="w-4 h-4 text-zinc-500 absolute left-4 top-1/2 -translate-y-1/2" />
+                  <Search className="w-4 h-4 text-zinc-500 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="খোঁজ (নাম, পৃষ্ঠা নং, মোবাইল বা এলাকা)..."
-                    className="w-full pl-11 pr-4 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-500 bg-white border border-zinc-200 rounded-full focus:outline-none focus:border-[#B91C1C]"
+                    className="w-full pl-11 pr-10 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-500 bg-white border border-zinc-200/90 rounded-full surface-card focus:outline-none focus:border-[#B91C1C] focus:ring-2 focus:ring-[#B91C1C]/15 transition-shadow"
                   />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      aria-label="খোঁজ মুছুন"
+                      className="p-1.5 text-zinc-400 hover:text-zinc-700 rounded-full absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
                 </div>
 
                 <button
@@ -1456,41 +1562,51 @@ export default function App() {
           </>
         )}
 
-        {activeTab === 'insights' && (
-          <InsightsView
-            customers={customers}
-            transactions={transactions}
-            shop={shop}
-            halkhata={activeHalkhata}
-            isClosed={isClosed}
-            onSelectCustomer={(c) => setSelectedCustomerId(c.id)}
-            onQuickPay={(c) => setPayingCustomer(c)}
-            onFilterByArea={(area) => {
-              setAreaFilter(area);
-              setStatusFilter('all');
-              setSearchQuery('');
-              setShowFilters(true);
-              setActiveTab('ledger');
-            }}
-            onGoToPdf={() => setActiveTab('pdf')}
-            onGoToTransactions={() => setActiveTab('transactions')}
-          />
-        )}
+        {activeTab !== 'ledger' && (
+          <Suspense
+            fallback={
+              <div className="bg-white border border-zinc-200/90 rounded-3xl p-8 text-center text-sm font-semibold text-zinc-500 surface-card">
+                লোড হচ্ছে...
+              </div>
+            }
+          >
+            {activeTab === 'insights' && (
+              <InsightsView
+                customers={customers}
+                transactions={transactions}
+                shop={shop}
+                halkhata={activeHalkhata}
+                isClosed={isClosed}
+                onSelectCustomer={(c) => setSelectedCustomerId(c.id)}
+                onQuickPay={(c) => setPayingCustomer(c)}
+                onFilterByArea={(area) => {
+                  setAreaFilter(area);
+                  setStatusFilter('all');
+                  setSearchQuery('');
+                  setShowFilters(true);
+                  setActiveTab('ledger');
+                }}
+                onGoToPdf={() => setActiveTab('pdf')}
+                onGoToTransactions={() => setActiveTab('transactions')}
+              />
+            )}
 
-        {activeTab === 'pdf' && (
-          <PrintPdfView customers={customers} shop={shop} halkhata={activeHalkhata} />
-        )}
+            {activeTab === 'pdf' && (
+              <PrintPdfView customers={customers} shop={shop} halkhata={activeHalkhata} />
+            )}
 
-        {activeTab === 'transactions' && (
-          <TransactionsView
-            transactions={transactions}
-            numeralFormat={fmt}
-            onSelectCustomerId={(customerId) => setSelectedCustomerId(customerId)}
-          />
+            {activeTab === 'transactions' && (
+              <TransactionsView
+                transactions={transactions}
+                numeralFormat={fmt}
+                onSelectCustomerId={(customerId) => setSelectedCustomerId(customerId)}
+              />
+            )}
+          </Suspense>
         )}
       </main>
 
-      {/* Mobile Floating Crimson Action Pill (Exact Screenshot 4 Pattern) */}
+      {/* Mobile Floating Crimson Action Pill */}
       {!isClosed && activeTab === 'ledger' && (
         <button
           type="button"
@@ -1498,15 +1614,15 @@ export default function App() {
             setEditingCustomer(null);
             setCustomerModalOpen(true);
           }}
-          className="no-print md:hidden fixed right-4 bottom-20 z-30 px-5 py-3.5 bg-[#B91C1C] hover:bg-[#991B1B] text-white text-sm font-bold rounded-full shadow-lg inline-flex items-center gap-2 cursor-pointer"
+          className="no-print md:hidden fixed right-4 bottom-20 z-30 px-5 py-3.5 bg-gradient-to-r from-[#B91C1C] to-[#991B1B] hover:brightness-105 text-white text-sm font-bold rounded-full shadow-[0_8px_24px_rgba(185,28,28,0.36)] active:scale-95 transition-transform inline-flex items-center gap-2 cursor-pointer"
         >
           <UserPlus className="w-4 h-4" />
           <span>নতুন কাস্টমার</span>
         </button>
       )}
 
-      {/* Fixed Pure-White Mobile Bottom Navigation Bar (Exact Screenshots 4 & 5) */}
-      <nav className="no-print md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-zinc-200 px-2 py-1.5 grid grid-cols-4 gap-1">
+      {/* Fixed Frosted-Glass Mobile Bottom Navigation Bar */}
+      <nav className="no-print md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-zinc-200/90 shadow-[0_-4px_20px_rgba(15,23,42,0.06)] px-2 pt-1.5 pb-safe grid grid-cols-4 gap-1">
         <button
           type="button"
           onClick={() => setActiveTab('ledger')}
@@ -1609,27 +1725,63 @@ export default function App() {
         onSave={handleSaveCustomer}
       />
 
-      <CustomerDetailModal
-        customer={
-          selectedCustomerId
-            ? customers.find((c) => c.id === selectedCustomerId) ?? null
-            : null
-        }
-        transactions={transactions}
-        shop={shop}
-        halkhata={activeHalkhata}
-        isClosed={isClosed}
-        onClose={() => setSelectedCustomerId(null)}
-        onSubmitTransaction={handlePaymentSubmit}
-        onSubmitTransactions={handleBatchTransactionsSubmit}
-        onDeleteTransaction={handleDeleteTransaction}
-        onEditCustomer={(c) => {
-          setEditingCustomer(c);
-          setCustomerModalOpen(true);
-        }}
-        onShowReceipt={(c) => setReceiptCustomer(c)}
-        onOpenMarketRates={() => setMarketRatesOpen(true)}
-      />
+      <Suspense fallback={null}>
+        {selectedCustomerId && (
+          <CustomerDetailModal
+            customer={customers.find((c) => c.id === selectedCustomerId) ?? null}
+            transactions={transactions}
+            shop={shop}
+            halkhata={activeHalkhata}
+            isClosed={isClosed}
+            onClose={() => setSelectedCustomerId(null)}
+            onSubmitTransaction={handlePaymentSubmit}
+            onSubmitTransactions={handleBatchTransactionsSubmit}
+            onDeleteTransaction={handleDeleteTransaction}
+            onEditCustomer={(c) => {
+              setEditingCustomer(c);
+              setCustomerModalOpen(true);
+            }}
+            onShowReceipt={(c) => setReceiptCustomer(c)}
+            onOpenMarketRates={() => setMarketRatesOpen(true)}
+          />
+        )}
+
+        {receiptCustomer && (
+          <ReceiptModal
+            customer={
+              customers.find((c) => c.id === receiptCustomer.id) ?? receiptCustomer
+            }
+            transactions={transactions}
+            shop={shop}
+            halkhata={activeHalkhata}
+            onClose={() => setReceiptCustomer(null)}
+          />
+        )}
+
+        {marketRatesOpen && (
+          <MarketRatesModal
+            open={marketRatesOpen}
+            materialRates={shop.materialRates}
+            numeralFormat={fmt}
+            onClose={() => setMarketRatesOpen(false)}
+            onSave={handleSaveMaterialRates}
+          />
+        )}
+
+        {settingsOpen && (
+          <ShopSettingsModal
+            open={settingsOpen}
+            shop={shop}
+            activeHalkhata={activeHalkhata}
+            halkhatas={halkhatas}
+            onClose={() => setSettingsOpen(false)}
+            onSaveShop={handleSaveShopSettings}
+            onCreateNewHalkhata={handleCreateNewHalkhata}
+            onCloseCurrentHalkhata={handleCloseCurrentHalkhata}
+            onSelectHalkhata={handleSelectHalkhata}
+          />
+        )}
+      </Suspense>
 
       <PaymentModal
         open={Boolean(payingCustomer)}
@@ -1645,57 +1797,30 @@ export default function App() {
         onSubmitBatch={handleBatchTransactionsSubmit}
       />
 
-      <ReceiptModal
-        customer={
-          receiptCustomer
-            ? customers.find((c) => c.id === receiptCustomer.id) ?? receiptCustomer
-            : null
-        }
-        transactions={transactions}
-        shop={shop}
-        halkhata={activeHalkhata}
-        onClose={() => setReceiptCustomer(null)}
-      />
-
-      <MarketRatesModal
-        open={marketRatesOpen}
-        materialRates={shop.materialRates}
-        numeralFormat={fmt}
-        onClose={() => setMarketRatesOpen(false)}
-        onSave={handleSaveMaterialRates}
-      />
-
-      <ShopSettingsModal
-        open={settingsOpen}
-        shop={shop}
-        activeHalkhata={activeHalkhata}
-        halkhatas={halkhatas}
-        onClose={() => setSettingsOpen(false)}
-        onSaveShop={handleSaveShopSettings}
-        onCreateNewHalkhata={handleCreateNewHalkhata}
-        onCloseCurrentHalkhata={handleCloseCurrentHalkhata}
-        onSelectHalkhata={handleSelectHalkhata}
-      />
-
       {deletingCustomer && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-sm p-6 space-y-4">
-            <h3 className="text-base font-semibold text-slate-900">কাস্টমার মুছে ফেলবেন?</h3>
-            <p className="text-sm text-slate-600">
-              আপনি কি নিশ্চিতভাবে <strong>{deletingCustomer.name}</strong>-এর হিসাব তালিকা থেকে মুছে ফেলতে চান?
+        <div
+          className="fixed inset-0 z-50 bg-zinc-950/55 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setDeletingCustomer(null);
+          }}
+        >
+          <div className="bg-white border border-zinc-200 rounded-3xl w-full max-w-sm p-6 space-y-4 shadow-2xl animate-modal-rise">
+            <h3 className="text-base font-bold text-zinc-900">কাস্টমার মুছে ফেলবেন?</h3>
+            <p className="text-sm text-zinc-600 leading-relaxed">
+              আপনি কি নিশ্চিতভাবে <strong className="text-zinc-950">{deletingCustomer.name}</strong>-এর হিসাব তালিকা থেকে মুছে ফেলতে চান?
             </p>
-            <div className="flex items-center justify-end gap-3 pt-2">
+            <div className="flex items-center justify-end gap-2.5 pt-2">
               <button
                 type="button"
                 onClick={() => setDeletingCustomer(null)}
-                className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
+                className="px-4 py-2.5 text-xs sm:text-sm font-bold text-zinc-700 bg-zinc-100 hover:bg-zinc-200 rounded-full cursor-pointer transition-colors"
               >
                 বাতিল
               </button>
               <button
                 type="button"
                 onClick={handleDeleteCustomer}
-                className="px-4 py-2 text-sm font-medium text-white bg-red-700 hover:bg-red-800 rounded-lg cursor-pointer"
+                className="px-5 py-2.5 text-xs sm:text-sm font-bold text-white bg-[#B91C1C] hover:bg-[#991B1B] rounded-full cursor-pointer transition-colors"
               >
                 হ্যাঁ, মুছে ফেলুন
               </button>

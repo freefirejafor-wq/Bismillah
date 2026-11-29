@@ -11,6 +11,8 @@ export interface ShopProfile {
   shopName: string;
   shopAddress: string;
   shopPhone: string;
+  shopProprietor?: string;
+  shopTagline?: string;
   activeHalkhataId: string;
   numeralFormat: NumeralFormat;
   materialRates?: Record<string, number>;

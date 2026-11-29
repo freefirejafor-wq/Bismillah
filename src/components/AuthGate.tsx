@@ -163,7 +163,7 @@ export function AuthGate({
   if (pendingVerificationUser) {
     return (
       <div className="min-h-screen bg-[#F4F5F7] flex items-center justify-center p-4">
-        <div className="max-w-md w-full bg-white border border-zinc-200 rounded-3xl p-6 sm:p-8 space-y-5">
+        <div className="max-w-md w-full bg-white border border-zinc-200/90 rounded-3xl p-6 sm:p-8 space-y-5 surface-card">
           <div className="space-y-2">
             <p className="text-xs font-bold text-[#B91C1C]">ইমেইল ভেরিফিকেশন প্রয়োজন</p>
             <h2 className="font-display-bn text-2xl font-bold text-zinc-900">
@@ -221,19 +221,32 @@ export function AuthGate({
 
   return (
     <div className="min-h-screen bg-[#F4F5F7] flex flex-col justify-center py-6 sm:py-10 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-5xl w-full mx-auto bg-white border border-zinc-200 rounded-3xl overflow-hidden grid grid-cols-1 lg:grid-cols-12">
+      <div className="max-w-5xl w-full mx-auto bg-white border border-zinc-200/90 rounded-3xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 surface-card">
         {/* Left Royal Crimson Lal-Khata Showcase Panel */}
-        <div className="lg:col-span-7 bg-[#A8121B] bg-heritage-grid text-white p-7 sm:p-10 flex flex-col justify-between gap-8">
+        <div className="lg:col-span-7 bg-gradient-to-br from-[#B91C1C] via-[#9E1019] to-[#7F0B13] bg-heritage-grid text-white p-7 sm:p-10 flex flex-col justify-between gap-8">
           <div className="space-y-4">
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-xs font-bold text-[#FCE89C] tracking-wide">
-                বিসমিল্লাহ এন্টারপ্রাইজ · স্মার্ট লাল-খাতা ও টালি
-              </p>
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <img
+                  src="./halkhata-icon-192.png"
+                  alt="বিসমিল্লাহ এন্টারপ্রাইজ"
+                  referrerPolicy="no-referrer"
+                  className="w-12 h-12 rounded-2xl object-cover ring-2 ring-[#FCE89C]/55 shadow-md shrink-0"
+                />
+                <div className="min-w-0">
+                  <p className="font-display-bn text-base sm:text-lg font-bold text-white leading-tight truncate">
+                    বিসমিল্লাহ এন্টারপ্রাইজ
+                  </p>
+                  <p className="text-[11px] font-semibold text-[#FCE89C] truncate mt-0.5">
+                    প্রোঃ মোঃ আব্দুল জব্বার · বাদৈর বাজার, কসবা, ব্রাহ্মণবাড়িয়া
+                  </p>
+                </div>
+              </div>
               <PWAInstallButton />
             </div>
 
-            <h1 className="font-display-bn text-3xl sm:text-4xl font-bold text-white leading-tight">
-              দোকানের বাকি, নগদ আদায় ও হালখাতার সহজ টালি অ্যাপ
+            <h1 className="font-display-bn text-3xl sm:text-4xl font-bold text-white leading-tight pt-1">
+              দোকানের বাকি, নগদ আদায় ও হালখাতার স্মার্ট লাল-খাতা
             </h1>
             <p className="text-sm sm:text-base text-red-100/90 leading-relaxed max-w-xl">
               দিলাম/পেলাম হিসাব, ইট-বালু-রড-সিমেন্ট-কনক্রিট-রিং সিলেকশন, ক্যাশবক্স, গ্রুপ তাগাদা এবং ঝকঝকে A4 PDF প্রিন্ট — সবকিছু একদম হাতের মুঠোয়।
