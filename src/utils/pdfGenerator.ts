@@ -1,5 +1,5 @@
 import { jsPDF } from 'jspdf';
-import { formatMaterialSummary } from '../constants/materials.ts';
+import { getCashMemoItemDescription } from '../constants/materials.ts';
 import type { Customer, HalkhataSession, ShopProfile, Transaction } from '../types.ts';
 import {
   amountToBengaliWords,
@@ -700,7 +700,7 @@ export async function generateCustomerReceiptPdf(options: {
 }): Promise<GeneratedPdfResult> {
   await ensurePdfFontsLoaded();
 
-  const { customer, shop, halkhata } = options;
+  const { customer, shop } = options;
   const customerTransactions = (options.transactions ?? []).filter(
     (t) => t.customerId === customer.id
   );
@@ -718,42 +718,19 @@ export async function generateCustomerReceiptPdf(options: {
 
   interface MemoRow {
     description: string;
-    dateLabel: string;
     quantity: string;
     rate: string;
     amount: number;
   }
 
-  const allMemoRows: MemoRow[] = [];
-  if (openingDue > 0) {
-    allMemoRows.push({
-      description: 'পূর্বের খাতার জের / প্রাথমিক পাওনা',
-      dateLabel: formatNumberText(halkhata.dateLabel, fmt),
-      quantity: '—',
-      rate: '—',
-      amount: openingDue,
-    });
-  }
-  dueTxs.forEach((tx) => {
-    const fallbackDesc = tx.material ? `মালামাল: ${tx.material}` : 'বাকি যোগ';
-    const rawDesc = tx.note
-      ? tx.note.includes(tx.material || '___')
-        ? tx.note
-        : tx.material
-        ? `${tx.material} — ${tx.note}`
-        : tx.note
-      : formatMaterialSummary(tx) || fallbackDesc;
-
-    allMemoRows.push({
-      description: formatNumberText(rawDesc, fmt),
-      dateLabel: formatNumberText(tx.dateStr, fmt),
-      quantity: tx.quantity
-        ? formatNumberText(tx.unit ? `${tx.quantity} ${tx.unit}` : tx.quantity, fmt)
-        : '—',
-      rate: tx.unitPrice ? formatAmount(tx.unitPrice, fmt) : '—',
-      amount: tx.amount,
-    });
-  });
+  const allMemoRows: MemoRow[] = dueTxs.map((tx) => ({
+    description: formatNumberText(getCashMemoItemDescription(tx), fmt),
+    quantity: tx.quantity
+      ? formatNumberText(tx.unit ? `${tx.quantity} ${tx.unit}` : tx.quantity, fmt)
+      : '—',
+    rate: tx.unitPrice ? formatAmount(tx.unitPrice, fmt) : '—',
+    amount: tx.amount,
+  }));
 
   const shopPhones = (shop.shopPhone || '')
     .split(/[,/]+/)
@@ -797,9 +774,9 @@ export async function generateCustomerReceiptPdf(options: {
     throw new Error('ক্যানভাস চালু করা যায়নি।');
   }
 
-  // Split rows into pages (13 rows max on final page so deposit footnote + totals stack fit cleanly)
-  const ROWS_PER_CONT_PAGE = 17;
-  const ROWS_ON_FINAL_PAGE = 13;
+  // Split rows into pages (15 rows max on final page so deposit footnote + 4-row totals stack fit cleanly)
+  const ROWS_PER_CONT_PAGE = 20;
+  const ROWS_ON_FINAL_PAGE = 15;
   const rowPages: MemoRow[][] = [];
   if (allMemoRows.length <= ROWS_ON_FINAL_PAGE) {
     rowPages.push(allMemoRows);
@@ -1095,114 +1072,147 @@ export async function generateCustomerReceiptPdf(options: {
     ctx.fillText(fitText(ctx, shop.shopName, COL_W[0] - 80), wmCenterX, wmCenterY + 26);
     ctx.restore();
 
-    // Render Memo Rows inside the 4 pure-white columns
-    const ROW_H = 78;
-    if (pageRows.length === 0) {
-      ctx.fillStyle = '#64748b';
-      ctx.font = `600 26px ${BN_FONT}`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('কোনো মালামাল বা বাকি এন্ট্রি নেই', COL_X[0] + COL_W[0] / 2, BODY_Y + 120);
-    } else {
-      pageRows.forEach((row, rIdx) => {
-        const ry = BODY_Y + 14 + rIdx * ROW_H;
+    // Precompute bottom summary & footnote heights on last page
+    const summaryRows = [
+      {
+        label: 'সাবেক',
+        pillBg: SKY,
+        valBg: '#f0f9ff',
+        valBorder: SKY,
+        value: formatAmount(openingDue, fmt),
+        color: SKY,
+      },
+      {
+        label: 'মোট',
+        pillBg: INDIGO,
+        valBg: '#eef2ff',
+        valBorder: INDIGO,
+        value: formatAmount(customer.totalDue, fmt),
+        color: '#1e1b4b',
+      },
+      {
+        label: 'অগ্রীম',
+        pillBg: EMERALD,
+        valBg: '#ecfdf5',
+        valBorder: EMERALD,
+        value: formatAmount(totalPaid, fmt),
+        color: '#065f46',
+      },
+      {
+        label: 'বাকি',
+        pillBg: remaining > 0 ? CRIMSON : EMERALD,
+        valBg: remaining > 0 ? '#fff1f2' : '#ecfdf5',
+        valBorder: remaining > 0 ? CRIMSON : EMERALD,
+        value: formatAmount(remaining, fmt),
+        color: remaining > 0 ? '#b91c1c' : '#065f46',
+      },
+    ];
 
-        if (rIdx > 0) {
-          ctx.strokeStyle = '#e2e8f0';
-          ctx.lineWidth = 1.4;
-          COL_X.forEach((cx, cIdx) => {
-            ctx.beginPath();
-            ctx.moveTo(cx + 12, ry);
-            ctx.lineTo(cx + COL_W[cIdx] - 12, ry);
-            ctx.stroke();
-          });
-        }
+    const SUMMARY_PILL_H = 56;
+    const SUMMARY_GAP = 8;
+    const SUMMARY_START_Y =
+      BODY_Y +
+      BODY_H -
+      (SUMMARY_PILL_H * summaryRows.length + SUMMARY_GAP * (summaryRows.length - 1)) -
+      10;
 
-        // Col 0: বিবরণ (description + date subline)
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'top';
-        ctx.fillStyle = INK_DEEP;
-        ctx.font = `700 24px ${BN_FONT}`;
-        ctx.fillText(fitText(ctx, row.description, COL_W[0] - 44), COL_X[0] + 22, ry + 13);
-
-        ctx.fillStyle = '#64748b';
-        ctx.font = `600 19px ${BN_FONT}`;
-        ctx.fillText(`তারিখ: ${row.dateLabel}`, COL_X[0] + 22, ry + 45);
-
-        // Col 1: পরিমাণ
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillStyle = '#065f46';
-        drawCellText(
-          ctx,
-          row.quantity,
-          COL_X[1] + COL_W[1] / 2,
-          ry + ROW_H / 2,
-          COL_W[1] - 20,
-          '700',
-          22,
-          true
+    const footLines: string[] = [];
+    if (isLastPage && (totalPaid > 0 || paymentTxs.length > 0 || customer.notes)) {
+      if (totalPaid > 0) {
+        const parts = [
+          customer.cashPaid > 0 ? `নগদ ৳${formatAmount(customer.cashPaid, fmt)}` : '',
+          customer.bankPaid > 0 ? `ব্যাংক/বিকাশ ৳${formatAmount(customer.bankPaid, fmt)}` : '',
+        ].filter(Boolean);
+        footLines.push(`জমা হিসাব: ${parts.join('  ·  ')}`);
+      }
+      paymentTxs.slice(-3).forEach((p) => {
+        const kind = p.type === 'cash' ? 'নগদ' : 'ব্যাংক';
+        const notePart = p.note ? ` — ${p.note}` : '';
+        footLines.push(
+          `• ${formatNumberText(p.dateStr, fmt)} (${kind}): ৳${formatAmount(p.amount, fmt)}${notePart}`
         );
+      });
+      if (customer.notes) {
+        footLines.push(`মন্তব্য: ${customer.notes}`);
+      }
+    }
+    const footH = footLines.length > 0 ? Math.max(82, footLines.length * 32 + 24) : 0;
+    const footY = footH > 0 ? BODY_Y + BODY_H - footH - 12 : BODY_Y + BODY_H - 16;
 
-        // Col 2: দর
-        ctx.textAlign = 'center';
-        ctx.fillStyle = SKY;
-        drawCellText(
-          ctx,
-          row.rate,
-          COL_X[2] + COL_W[2] / 2,
-          ry + ROW_H / 2,
-          COL_W[2] - 20,
-          '700',
-          22,
-          false
-        );
+    // Render crisp horizontal divider lines cleanly under each material row across all 4 columns
+    const ROW_H = 62;
+    const ROW_START_Y = BODY_Y + 12;
 
-        // Col 3: টাকা
-        ctx.textAlign = 'right';
-        ctx.fillStyle = '#1e1b4b';
-        drawCellText(
-          ctx,
-          formatAmount(row.amount, fmt),
-          COL_X[3] + COL_W[3] - 22,
-          ry + ROW_H / 2,
-          COL_W[3] - 36,
-          '700',
-          25,
-          false
-        );
+    for (let sIdx = 0; sIdx < pageRows.length; sIdx++) {
+      const lineY = ROW_START_Y + (sIdx + 1) * ROW_H;
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1.8;
+      COL_X.forEach((cx, cIdx) => {
+        ctx.beginPath();
+        ctx.moveTo(cx + 2, lineY);
+        ctx.lineTo(cx + COL_W[cIdx] - 2, lineY);
+        ctx.stroke();
       });
     }
 
-    // Bottom of Final Page: Deposit summary inside বিবরণ + মোট/অগ্রীম/বাকি pill stack
+    // Render Memo Item Rows cleanly inside the ruled lines
+    pageRows.forEach((row, rIdx) => {
+      const ry = ROW_START_Y + rIdx * ROW_H;
+
+      // Col 0: বিবরণ (clean material name only)
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = INK_DEEP;
+      ctx.font = `700 25px ${BN_FONT}`;
+      ctx.fillText(fitText(ctx, row.description, COL_W[0] - 44), COL_X[0] + 22, ry + ROW_H / 2 + 1);
+
+      // Col 1: পরিমাণ
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#065f46';
+      drawCellText(
+        ctx,
+        row.quantity,
+        COL_X[1] + COL_W[1] / 2,
+        ry + ROW_H / 2,
+        COL_W[1] - 20,
+        '700',
+        22,
+        true
+      );
+
+      // Col 2: দর
+      ctx.textAlign = 'center';
+      ctx.fillStyle = SKY;
+      drawCellText(
+        ctx,
+        row.rate,
+        COL_X[2] + COL_W[2] / 2,
+        ry + ROW_H / 2,
+        COL_W[2] - 20,
+        '700',
+        22,
+        false
+      );
+
+      // Col 3: টাকা
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#1e1b4b';
+      drawCellText(
+        ctx,
+        formatAmount(row.amount, fmt),
+        COL_X[3] + COL_W[3] - 22,
+        ry + ROW_H / 2,
+        COL_W[3] - 36,
+        '700',
+        25,
+        false
+      );
+    });
+
+    // Bottom of Final Page: Deposit summary inside বিবরণ + সাবেক/মোট/অগ্রীম/বাকি pill stack
     if (isLastPage) {
-      const SUMMARY_PILL_H = 58;
-      const SUMMARY_GAP = 8;
-      const SUMMARY_START_Y = BODY_Y + BODY_H - (SUMMARY_PILL_H * 3 + SUMMARY_GAP * 2) - 10;
-
-      if (totalPaid > 0 || paymentTxs.length > 0 || customer.notes) {
-        const footLines: string[] = [];
-        if (totalPaid > 0) {
-          const parts = [
-            customer.cashPaid > 0 ? `নগদ ৳${formatAmount(customer.cashPaid, fmt)}` : '',
-            customer.bankPaid > 0 ? `ব্যাংক/বিকাশ ৳${formatAmount(customer.bankPaid, fmt)}` : '',
-          ].filter(Boolean);
-          footLines.push(`জমা হিসাব: ${parts.join('  ·  ')}`);
-        }
-        paymentTxs.slice(-3).forEach((p) => {
-          const kind = p.type === 'cash' ? 'নগদ' : 'ব্যাংক';
-          const notePart = p.note ? ` — ${p.note}` : '';
-          footLines.push(
-            `• ${formatNumberText(p.dateStr, fmt)} (${kind}): ৳${formatAmount(p.amount, fmt)}${notePart}`
-          );
-        });
-        if (customer.notes) {
-          footLines.push(`মন্তব্য: ${customer.notes}`);
-        }
-
-        const footH = Math.max(82, footLines.length * 32 + 24);
-        const footY = BODY_Y + BODY_H - footH - 12;
-
+      if (footLines.length > 0) {
         ctx.save();
         ctx.setLineDash([6, 6]);
         ctx.strokeStyle = '#cbd5e1';
@@ -1225,34 +1235,6 @@ export async function generateCustomerReceiptPdf(options: {
           );
         });
       }
-
-      // Signature 3-row stacked pill summary inside দর & টাকা columns (Indigo / Emerald / Crimson)
-      const summaryRows = [
-        {
-          label: 'মোট',
-          pillBg: INDIGO,
-          valBg: '#eef2ff',
-          valBorder: INDIGO,
-          value: formatAmount(customer.totalDue, fmt),
-          color: '#1e1b4b',
-        },
-        {
-          label: 'অগ্রীম',
-          pillBg: EMERALD,
-          valBg: '#ecfdf5',
-          valBorder: EMERALD,
-          value: formatAmount(totalPaid, fmt),
-          color: '#065f46',
-        },
-        {
-          label: 'বাকি',
-          pillBg: remaining > 0 ? CRIMSON : EMERALD,
-          valBg: remaining > 0 ? '#fff1f2' : '#ecfdf5',
-          valBorder: remaining > 0 ? CRIMSON : EMERALD,
-          value: formatAmount(remaining, fmt),
-          color: remaining > 0 ? '#b91c1c' : '#065f46',
-        },
-      ];
 
       summaryRows.forEach((item, sIdx) => {
         const sy = SUMMARY_START_Y + sIdx * (SUMMARY_PILL_H + SUMMARY_GAP);

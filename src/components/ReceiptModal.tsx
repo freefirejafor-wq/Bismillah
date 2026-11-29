@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Download, ExternalLink, MessageCircle, Phone, Printer, Share2, X } from 'lucide-react';
-import { CONSTRUCTION_MATERIALS, formatMaterialSummary } from '../constants/materials.ts';
+import { CONSTRUCTION_MATERIALS, getCashMemoItemDescription } from '../constants/materials.ts';
 import type { Customer, HalkhataSession, ShopProfile, Transaction } from '../types.ts';
 import {
   amountToBengaliWords,
@@ -179,44 +179,20 @@ export function ReceiptModal({
   interface MemoLineItem {
     key: string;
     description: string;
-    dateLabel: string;
     quantity: string;
     rate: string;
     amount: number;
   }
 
-  const memoRows: MemoLineItem[] = [];
-  if (openingDue > 0) {
-    memoRows.push({
-      key: 'opening-balance',
-      description: 'পূর্বের খাতার জের / প্রাথমিক পাওনা',
-      dateLabel: formatNumberText(halkhata.dateLabel, fmt),
-      quantity: '—',
-      rate: '—',
-      amount: openingDue,
-    });
-  }
-  dueTransactions.forEach((tx) => {
-    const fallbackDesc = tx.material ? `মালামাল: ${tx.material}` : 'বাকি যোগ';
-    const rawDesc = tx.note
-      ? tx.note.includes(tx.material || '___')
-        ? tx.note
-        : tx.material
-        ? `${tx.material} — ${tx.note}`
-        : tx.note
-      : formatMaterialSummary(tx) || fallbackDesc;
-
-    memoRows.push({
-      key: tx.id,
-      description: formatNumberText(rawDesc, fmt),
-      dateLabel: formatNumberText(tx.dateStr, fmt),
-      quantity: tx.quantity
-        ? formatNumberText(tx.unit ? `${tx.quantity} ${tx.unit}` : tx.quantity, fmt)
-        : '—',
-      rate: tx.unitPrice ? formatAmount(tx.unitPrice, fmt) : '—',
-      amount: tx.amount,
-    });
-  });
+  const memoRows: MemoLineItem[] = dueTransactions.map((tx) => ({
+    key: tx.id,
+    description: formatNumberText(getCashMemoItemDescription(tx), fmt),
+    quantity: tx.quantity
+      ? formatNumberText(tx.unit ? `${tx.quantity} ${tx.unit}` : tx.quantity, fmt)
+      : '—',
+    rate: tx.unitPrice ? formatAmount(tx.unitPrice, fmt) : '—',
+    amount: tx.amount,
+  }));
 
   const amountWordsText =
     remaining > 0
@@ -321,6 +297,9 @@ export function ReceiptModal({
       lines.push(`----------------`);
     }
 
+    if (openingDue > 0) {
+      lines.push(`সাবেক: ${formatAmount(openingDue, 'bn')} ৳`);
+    }
     lines.push(`মোট: ${formatAmount(customer.totalDue, 'bn')} ৳`);
     lines.push(`অগ্রীম / জমা: ${formatAmount(totalPaid, 'bn')} ৳`);
     lines.push(`*বাকি: ${formatAmount(remaining, 'bn')} ৳*`);
@@ -569,24 +548,17 @@ export function ReceiptModal({
                       </span>
                     </div>
 
-                    <div className="relative z-10 divide-y divide-slate-200/80">
-                      {memoRows.length === 0 ? (
-                        <div className="px-3 py-8 text-center text-xs text-slate-400">
-                          কোনো মালামাল বা বাকি এন্ট্রি নেই
+                    <div className="relative z-10">
+                      {memoRows.map((row) => (
+                        <div
+                          key={row.key}
+                          className="px-2.5 text-[11px] sm:text-xs leading-snug h-[34px] flex items-center border-b border-slate-300"
+                        >
+                          <span className="font-semibold text-slate-900 truncate">
+                            {row.description}
+                          </span>
                         </div>
-                      ) : (
-                        memoRows.map((row) => (
-                          <div
-                            key={row.key}
-                            className="px-2.5 py-2 text-[11px] sm:text-xs leading-snug min-h-[38px] flex flex-col justify-center"
-                          >
-                            <span className="font-semibold text-slate-900">{row.description}</span>
-                            <span className="text-[10px] text-slate-500 font-mono-num">
-                              তারিখ: {row.dateLabel}
-                            </span>
-                          </div>
-                        ))
-                      )}
+                      ))}
                     </div>
 
                     {/* Deposit & Note Footnote inside bottom of বিবরণ box */}
@@ -630,41 +602,44 @@ export function ReceiptModal({
                   </div>
 
                   {/* Column 2 Box: পরিমাণ */}
-                  <div className="col-span-2 border-[1.5px] border-[#047857] rounded-xl bg-white divide-y divide-slate-200/80 overflow-hidden">
+                  <div className="col-span-2 border-[1.5px] border-[#047857] rounded-xl bg-white overflow-hidden">
                     {memoRows.map((row) => (
                       <div
                         key={row.key}
-                        className="px-1.5 py-2 text-[11px] sm:text-xs font-mono-num font-bold text-[#065F46] text-center min-h-[38px] flex items-center justify-center"
+                        className="px-1.5 text-[11px] sm:text-xs font-mono-num font-bold text-[#065F46] text-center h-[34px] flex items-center justify-center border-b border-slate-300"
                       >
                         {row.quantity}
                       </div>
                     ))}
                   </div>
 
-                  {/* Column 3 Box: দর + Colored Pill Labels (মোট / অগ্রীম / বাকি) */}
+                  {/* Column 3 Box: দর + Colored Pill Labels (সাবেক / মোট / অগ্রীম / বাকি) */}
                   <div className="col-span-2 border-[1.5px] border-[#075985] rounded-xl bg-white flex flex-col justify-between overflow-hidden">
-                    <div className="divide-y divide-slate-200/80">
+                    <div>
                       {memoRows.map((row) => (
                         <div
                           key={row.key}
-                          className="px-1.5 py-2 text-[11px] sm:text-xs font-mono-num font-bold text-[#075985] text-center min-h-[38px] flex items-center justify-center"
+                          className="px-1.5 text-[11px] sm:text-xs font-mono-num font-bold text-[#075985] text-center h-[34px] flex items-center justify-center border-b border-slate-300"
                         >
                           {row.rate}
                         </div>
                       ))}
                     </div>
 
-                    <div className="p-0.5 space-y-0.5 mt-2">
-                      <div className="bg-[#312E81] text-white text-[11px] sm:text-xs font-bold text-center py-1 rounded-full">
+                    <div className="p-0.5 space-y-0.5 mt-auto pt-2 bg-white">
+                      <div className="bg-[#075985] text-white text-[10px] sm:text-xs font-bold text-center py-1 rounded-full">
+                        সাবেক
+                      </div>
+                      <div className="bg-[#312E81] text-white text-[10px] sm:text-xs font-bold text-center py-1 rounded-full">
                         মোট
                       </div>
-                      <div className="bg-[#047857] text-white text-[11px] sm:text-xs font-bold text-center py-1 rounded-full">
+                      <div className="bg-[#047857] text-white text-[10px] sm:text-xs font-bold text-center py-1 rounded-full">
                         অগ্রীম
                       </div>
                       <div
                         className={`${
                           remaining > 0 ? 'bg-[#991B1B]' : 'bg-[#047857]'
-                        } text-white text-[11px] sm:text-xs font-bold text-center py-1 rounded-full`}
+                        } text-white text-[10px] sm:text-xs font-bold text-center py-1 rounded-full`}
                       >
                         বাকি
                       </div>
@@ -673,26 +648,29 @@ export function ReceiptModal({
 
                   {/* Column 4 Box: টাকা + Rounded Total Value Boxes */}
                   <div className="col-span-2 border-[1.5px] border-[#312E81] rounded-xl bg-white flex flex-col justify-between overflow-hidden">
-                    <div className="divide-y divide-slate-200/80">
+                    <div>
                       {memoRows.map((row) => (
                         <div
                           key={row.key}
-                          className="px-2 py-2 text-[11px] sm:text-xs font-mono-num font-bold text-[#1E1B4B] text-right min-h-[38px] flex items-center justify-end"
+                          className="px-1.5 sm:px-2 text-[11px] sm:text-xs font-mono-num font-bold text-[#1E1B4B] text-right h-[34px] flex items-center justify-end border-b border-slate-300"
                         >
                           {formatAmount(row.amount, fmt)}
                         </div>
                       ))}
                     </div>
 
-                    <div className="p-0.5 space-y-0.5 mt-2">
-                      <div className="bg-indigo-50 border border-[#312E81] text-[#1E1B4B] text-[11px] sm:text-xs font-bold font-mono-num text-right px-2 py-1 rounded-full">
+                    <div className="p-0.5 space-y-0.5 mt-auto pt-2 bg-white">
+                      <div className="bg-sky-50 border border-[#075985] text-[#075985] text-[10px] sm:text-xs font-bold font-mono-num text-right px-1.5 sm:px-2 py-1 rounded-full whitespace-nowrap">
+                        {formatAmount(openingDue, fmt)}
+                      </div>
+                      <div className="bg-indigo-50 border border-[#312E81] text-[#1E1B4B] text-[10px] sm:text-xs font-bold font-mono-num text-right px-1.5 sm:px-2 py-1 rounded-full whitespace-nowrap">
                         {formatAmount(customer.totalDue, fmt)}
                       </div>
-                      <div className="bg-emerald-50 border border-[#047857] text-[#065F46] text-[11px] sm:text-xs font-bold font-mono-num text-right px-2 py-1 rounded-full">
+                      <div className="bg-emerald-50 border border-[#047857] text-[#065F46] text-[10px] sm:text-xs font-bold font-mono-num text-right px-1.5 sm:px-2 py-1 rounded-full whitespace-nowrap">
                         {formatAmount(totalPaid, fmt)}
                       </div>
                       <div
-                        className={`border text-[11px] sm:text-xs font-bold font-mono-num text-right px-2 py-1 rounded-full ${
+                        className={`border text-[10px] sm:text-xs font-bold font-mono-num text-right px-1.5 sm:px-2 py-1 rounded-full whitespace-nowrap ${
                           remaining > 0
                             ? 'bg-rose-50 border-[#991B1B] text-[#B91C1C]'
                             : 'bg-emerald-50 border-[#047857] text-[#065F46]'

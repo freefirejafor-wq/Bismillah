@@ -31,3 +31,49 @@ export function formatMaterialSummary(tx: {
   }
   return parts.join(' · ');
 }
+
+/**
+ * Returns a clean single-line Cash Memo item title for the "বিবরণ" column
+ * without repeating quantity or unit rate (which already have dedicated columns).
+ */
+export function getCashMemoItemDescription(tx: {
+  material?: string;
+  quantity?: string;
+  unit?: string;
+  unitPrice?: number;
+  note?: string;
+}): string {
+  const mat = (tx.material || '').trim();
+  const rawNote = (tx.note || '').trim();
+
+  if (mat) {
+    if (!rawNote) return mat;
+
+    const autoDetail = formatMaterialSummary(tx).trim();
+    // If note is just the auto-generated summary (e.g. "সিমেন্ট · 20 বস্তা · দর 570৳"), show only the material name
+    if (autoDetail && rawNote === autoDetail) {
+      return mat;
+    }
+
+    // If note has a user-entered suffix appended after "autoDetail — ", keep only the extra remark
+    if (autoDetail && rawNote.startsWith(`${autoDetail} — `)) {
+      const extraRemark = rawNote.slice(`${autoDetail} — `.length).trim();
+      return extraRemark ? `${mat} (${extraRemark})` : mat;
+    }
+
+    // Also strip any legacy auto-formatted "material · qty · দর ..." pattern
+    if (rawNote.startsWith(`${mat} · `)) {
+      const dashIdx = rawNote.indexOf(' — ');
+      if (dashIdx !== -1) {
+        const extraRemark = rawNote.slice(dashIdx + 3).trim();
+        return extraRemark ? `${mat} (${extraRemark})` : mat;
+      }
+      return mat;
+    }
+
+    if (rawNote === mat) return mat;
+    return `${mat} (${rawNote})`;
+  }
+
+  return rawNote || 'বাকি';
+}
