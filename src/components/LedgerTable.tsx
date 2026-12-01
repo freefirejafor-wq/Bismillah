@@ -16,8 +16,8 @@ import type { Customer, HalkhataSession, NumeralFormat, ShopProfile } from '../t
 import {
   buildSmsReminderUrl,
   buildWhatsAppReminderUrl,
-  formatAmount,
   formatIsoDateDisplay,
+  formatMaskedAmount,
   formatNumberText,
   formatSerial,
   getAvatarTone,
@@ -35,6 +35,7 @@ interface LedgerTableProps {
   halkhata: HalkhataSession;
   viewMode: 'tally' | 'table';
   isClosed: boolean;
+  hideBalances?: boolean;
   seeding?: boolean;
   onAddFirst: () => void;
   onSeedInitial?: () => Promise<void>;
@@ -52,6 +53,7 @@ export function LedgerTable({
   halkhata,
   viewMode,
   isClosed,
+  hideBalances = false,
   seeding,
   onAddFirst,
   onSeedInitial,
@@ -385,7 +387,7 @@ export function LedgerTable({
                         status === 'paid' ? 'text-emerald-700' : 'text-[#B91C1C]'
                       }`}
                     >
-                      {formatAmount(remaining, fmt)}
+                      {formatMaskedAmount(remaining, fmt, hideBalances)}
                     </div>
                     <div
                       className={`text-[10px] font-bold ${
@@ -409,13 +411,13 @@ export function LedgerTable({
         {/* Clean Frosted Totals Footer */}
         <div className="px-4 sm:px-5 py-3.5 bg-slate-50/90 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-xs font-mono-num">
           <span className="font-semibold text-slate-600">
-            মোট পাওনা: <strong className="text-slate-900">{formatAmount(totals.totalDue, fmt)} ৳</strong> · আদায়:{' '}
+            মোট পাওনা: <strong className="text-slate-900">{formatMaskedAmount(totals.totalDue, fmt, hideBalances)} ৳</strong> · আদায়:{' '}
             <strong className="text-emerald-700">
-              {formatAmount(totals.cashPaid + totals.bankPaid, fmt)} ৳
+              {formatMaskedAmount(totals.cashPaid + totals.bankPaid, fmt, hideBalances)} ৳
             </strong>
           </span>
           <span className="font-bold text-[#B91C1C] text-sm">
-            মোট পাবো: ৳ {formatAmount(totals.remaining, fmt)}
+            মোট পাবো: ৳ {formatMaskedAmount(totals.remaining, fmt, hideBalances)}
           </span>
         </div>
       </div>
@@ -529,13 +531,13 @@ export function LedgerTable({
                     )}
                   </td>
                   <td className="py-2.5 px-3 text-right font-bold text-indigo-950 bg-indigo-50/50 font-mono-num border-r border-slate-200/80 whitespace-nowrap">
-                    {formatAmount(c.totalDue, fmt)}
+                    {formatMaskedAmount(c.totalDue, fmt, hideBalances)}
                   </td>
                   <td className="py-2.5 px-3 text-right font-bold text-emerald-700 bg-emerald-50/50 font-mono-num border-r border-slate-200/80 whitespace-nowrap">
-                    {c.cashPaid > 0 ? formatAmount(c.cashPaid, fmt) : '—'}
+                    {c.cashPaid > 0 ? formatMaskedAmount(c.cashPaid, fmt, hideBalances) : '—'}
                   </td>
                   <td className="py-2.5 px-3 text-right font-bold text-sky-700 bg-sky-50/50 font-mono-num border-r border-slate-200/80 whitespace-nowrap">
-                    {c.bankPaid > 0 ? formatAmount(c.bankPaid, fmt) : '—'}
+                    {c.bankPaid > 0 ? formatMaskedAmount(c.bankPaid, fmt, hideBalances) : '—'}
                   </td>
                   <td className="py-2.5 px-3 text-right bg-rose-50/50 border-r border-slate-200/80 whitespace-nowrap">
                     <div
@@ -547,7 +549,7 @@ export function LedgerTable({
                           : 'text-[#B91C1C]'
                       }`}
                     >
-                      {formatAmount(remaining, fmt)}
+                      {formatMaskedAmount(remaining, fmt, hideBalances)}
                     </div>
                     <div
                       className={`text-[11px] font-bold ${
@@ -647,16 +649,16 @@ export function LedgerTable({
                 মোট ({formatNumberText(customers.length, fmt)} জন কাস্টমার):
               </td>
               <td className="py-3 px-3 text-right font-mono-num text-indigo-200 border-r border-white/10 whitespace-nowrap">
-                {formatAmount(totals.totalDue, fmt)}
+                {formatMaskedAmount(totals.totalDue, fmt, hideBalances)}
               </td>
               <td className="py-3 px-3 text-right font-mono-num text-emerald-300 border-r border-white/10 whitespace-nowrap">
-                {formatAmount(totals.cashPaid, fmt)}
+                {formatMaskedAmount(totals.cashPaid, fmt, hideBalances)}
               </td>
               <td className="py-3 px-3 text-right font-mono-num text-sky-300 border-r border-white/10 whitespace-nowrap">
-                {formatAmount(totals.bankPaid, fmt)}
+                {formatMaskedAmount(totals.bankPaid, fmt, hideBalances)}
               </td>
               <td className="py-3 px-3 text-right font-mono-num text-amber-300 border-r border-white/10 whitespace-nowrap">
-                {formatAmount(totals.remaining, fmt)}
+                {formatMaskedAmount(totals.remaining, fmt, hideBalances)}
               </td>
               <td className="py-3 px-3" />
             </tr>

@@ -44,6 +44,30 @@ export function formatAmount(amount: number, format: NumeralFormat = 'bn'): stri
   return format === 'bn' ? toBnDigits(formatted) : formatted;
 }
 
+export function formatMaskedAmount(
+  amount: number,
+  format: NumeralFormat = 'bn',
+  hideBalances = false
+): string {
+  if (hideBalances) return '•••••';
+  return formatAmount(amount, format);
+}
+
+/**
+ * Parses a Bengali/English DD.MM.YY or DD/MM/YYYY or YYYY-MM-DD date string into ISO YYYY-MM-DD.
+ */
+export function parseDateStrToIso(dateStr: string): string | null {
+  if (!dateStr) return null;
+  const en = toEnDigits(dateStr).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(en)) return en;
+  const m = en.match(/^(\d{1,2})[./\-](\d{1,2})[./\-](\d{2,4})$/);
+  if (!m) return null;
+  const dd = m[1].padStart(2, '0');
+  const mm = m[2].padStart(2, '0');
+  const yy = m[3].length === 2 ? `20${m[3]}` : m[3].padStart(4, '0');
+  return `${yy}-${mm}-${dd}`;
+}
+
 export function formatNumberText(value: string | number, format: NumeralFormat = 'bn'): string {
   const str = String(value);
   return format === 'bn' ? toBnDigits(str) : toEnDigits(str);

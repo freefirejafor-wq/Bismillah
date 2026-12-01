@@ -6,21 +6,32 @@ import {
   ChevronRight,
   Crown,
   Download,
+  Eye,
+  EyeOff,
   FileSpreadsheet,
   FileText,
   Inbox,
   Languages,
+  LayoutDashboard,
   Lock,
   LogOut,
+  Moon,
   Receipt,
   ReceiptText,
   Settings,
+  Sun,
   Tag,
   Trash2,
   TrendingDown,
   X,
 } from 'lucide-react';
-import type { ActiveTab, HalkhataSession, ShopProfile } from '../types.ts';
+import type {
+  ActiveTab,
+  ColorMode,
+  HalkhataSession,
+  ShopProfile,
+  ThemeAccent,
+} from '../types.ts';
 import { formatNumberText } from '../utils/bengali.ts';
 import { PWAInstallButton } from './PWAInstallButton.tsx';
 
@@ -31,6 +42,9 @@ interface MenuDrawerProps {
   trashCount?: number;
   lowStockCount?: number;
   pinEnabled?: boolean;
+  themeAccent?: ThemeAccent;
+  colorMode?: ColorMode;
+  hideBalances?: boolean;
   onClose: () => void;
   onNavigate: (tab: ActiveTab) => void;
   onOpenMarketRates: () => void;
@@ -41,6 +55,9 @@ interface MenuDrawerProps {
   onExportCsv: () => void;
   onExportJsonBackup?: () => void;
   onToggleNumeral: () => void;
+  onChangeAccent?: (accent: ThemeAccent) => void;
+  onToggleColorMode?: () => void;
+  onToggleHideBalances?: () => void;
   onSignOut: () => void;
 }
 
@@ -51,6 +68,9 @@ export function MenuDrawer({
   trashCount = 0,
   lowStockCount = 0,
   pinEnabled = false,
+  themeAccent = 'crimson',
+  colorMode = 'light',
+  hideBalances = false,
   onClose,
   onNavigate,
   onOpenMarketRates,
@@ -61,6 +81,9 @@ export function MenuDrawer({
   onExportCsv,
   onExportJsonBackup,
   onToggleNumeral,
+  onChangeAccent,
+  onToggleColorMode,
+  onToggleHideBalances,
   onSignOut,
 }: MenuDrawerProps) {
   if (!open) return null;
@@ -80,8 +103,8 @@ export function MenuDrawer({
       }}
     >
       <div className="glass-modal w-[86%] max-w-sm h-full flex flex-col overflow-hidden border-l border-slate-200/90">
-        {/* Royal Crimson Digital Visiting Card Header */}
-        <div className="px-5 py-5 bg-gradient-to-br from-[#B91C1C] via-[#991B1B] to-[#7F1D1D] border-b border-white/15 text-white flex items-start justify-between gap-3">
+        {/* Royal Brand Digital Visiting Card Header */}
+        <div className="px-5 py-5 pro-brand-gradient border-b border-white/15 text-white flex items-start justify-between gap-3">
           <div className="flex items-start gap-3.5 min-w-0">
             <img
               src="./halkhata-icon-192.png"
@@ -144,7 +167,16 @@ export function MenuDrawer({
         {/* Scrollable Frosted White Menu List */}
         <div className="flex-1 overflow-y-auto px-5 py-5 space-y-6">
           <div className="space-y-1">
-            <p className="text-xs font-bold text-[#991B1B] px-2 pb-1.5">হালখাতা ও ব্যবসা পরিচালনা</p>
+            <p className="text-xs font-bold accent-text px-2 pb-1.5">হালখাতা ও ব্যবসা পরিচালনা</p>
+
+            <button
+              type="button"
+              onClick={() => handleGo('overview')}
+              className="w-full px-3 py-2.5 rounded-2xl hover:bg-slate-100/90 flex items-center gap-3.5 text-sm font-semibold text-slate-800 cursor-pointer text-left transition-colors"
+            >
+              <LayoutDashboard className="w-4 h-4 accent-text" />
+              <span>বিজনেস ড্যাশবোর্ড ও গল্লা</span>
+            </button>
 
             <button
               type="button"
@@ -226,8 +258,67 @@ export function MenuDrawer({
             </button>
           </div>
 
+          <div className="space-y-2.5">
+            <p className="text-xs font-bold accent-text px-2">ডিজাইন ও প্রদর্শন সেটিংস</p>
+            {onChangeAccent && (
+              <div className="px-3 py-2.5 rounded-2xl bg-slate-50/90 border border-slate-200/80 flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-700">অ্যাপ থিম</span>
+                <div className="flex items-center gap-2">
+                  {(
+                    [
+                      ['crimson', 'bg-[#b91c1c]', 'লাল'],
+                      ['emerald', 'bg-[#047857]', 'সবুজ'],
+                      ['indigo', 'bg-[#4338ca]', 'নেভি'],
+                    ] as Array<[ThemeAccent, string, string]>
+                  ).map(([key, cls, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => onChangeAccent(key)}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-bold text-white ${cls} cursor-pointer transition-transform ${
+                        themeAccent === key ? 'ring-2 ring-offset-1 ring-slate-400 scale-105' : 'opacity-70'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div className="grid grid-cols-2 gap-2">
+              {onToggleColorMode && (
+                <button
+                  type="button"
+                  onClick={onToggleColorMode}
+                  className="px-3 py-2 rounded-2xl glass-btn-frosted text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  {colorMode === 'dark' ? (
+                    <Sun className="w-3.5 h-3.5 text-amber-400" />
+                  ) : (
+                    <Moon className="w-3.5 h-3.5" />
+                  )}
+                  <span>{colorMode === 'dark' ? 'লাইট মোড' : 'ডার্ক মোড'}</span>
+                </button>
+              )}
+              {onToggleHideBalances && (
+                <button
+                  type="button"
+                  onClick={onToggleHideBalances}
+                  className="px-3 py-2 rounded-2xl glass-btn-frosted text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  {hideBalances ? (
+                    <EyeOff className="w-3.5 h-3.5 text-rose-600" />
+                  ) : (
+                    <Eye className="w-3.5 h-3.5" />
+                  )}
+                  <span>{hideBalances ? 'অঙ্ক দেখান' : 'অঙ্ক লুকান'}</span>
+                </button>
+              )}
+            </div>
+          </div>
+
           <div className="space-y-1">
-            <p className="text-xs font-bold text-[#991B1B] px-2 pb-1.5">স্মার্ট টুলস ও নিরাপত্তা</p>
+            <p className="text-xs font-bold accent-text px-2 pb-1.5">স্মার্ট টুলস ও নিরাপত্তা</p>
 
             {onOpenScanner && (
               <button

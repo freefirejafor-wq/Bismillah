@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   Download,
   FileText,
+  MessageCircle,
   Receipt,
   Share2,
   Trash2,
@@ -54,7 +55,11 @@ interface CashMemoChallanViewProps {
   cashMemos: CashMemo[];
   customers: Customer[];
   shop: ShopProfile;
-  onCreateCashMemo: (payload: Omit<CashMemo, 'id' | 'ownerId' | 'createdAt'>) => Promise<CashMemo>;
+  isClosed?: boolean;
+  onCreateCashMemo: (
+    payload: Omit<CashMemo, 'id' | 'ownerId' | 'createdAt'>,
+    options?: { customerId?: string; syncDueToLedger?: boolean }
+  ) => Promise<CashMemo>;
   onDeleteCashMemo: (memo: CashMemo) => Promise<void>;
 }
 
@@ -62,12 +67,15 @@ export function CashMemoChallanView({
   cashMemos,
   customers,
   shop,
+  isClosed = false,
   onCreateCashMemo,
   onDeleteCashMemo,
 }: CashMemoChallanViewProps) {
   const fmt = shop.numeralFormat;
 
   const [docType, setDocType] = useState<CashMemoDocType>('cash_memo');
+  const [selectedCustomerId, setSelectedCustomerId] = useState('');
+  const [syncDueToLedger, setSyncDueToLedger] = useState(true);
   const [customerName, setCustomerName] = useState('');
   const [customerMobile, setCustomerMobile] = useState('');
   const [customerAddress, setCustomerAddress] = useState('');
@@ -146,7 +154,10 @@ export function CashMemoChallanView({
       ? parseFlexibleNumber(paidText)
       : totalAmount;
 
+  const remainingDue = Math.max(0, totalAmount - effectivePaid);
+
   const handleQuickSelectCustomer = (custId: string) => {
+    setSelectedCustomerId(custId);
     const found = customers.find((c) => c.id === custId);
     if (!found) return;
     setCustomerName(found.name);
@@ -190,27 +201,38 @@ export function CashMemoChallanView({
     setError(null);
     setSuccessMsg(null);
     try {
-      const created = await onCreateCashMemo({
-        memoNo: nextMemoNo,
-        docType,
-        customerName: customerName.trim().slice(0, 120),
-        customerMobile: customerMobile.trim().slice(0, 30),
-        customerAddress: customerAddress.trim().slice(0, 160),
-        dateStr: getTodayDateLabel(fmt),
-        isoDate: getTodayIsoDate(),
-        vehicleNo: vehicleNo.trim().slice(0, 60),
-        driverName: driverName.trim().slice(0, 80),
-        driverMobile: driverMobile.trim().slice(0, 30),
-        paymentMethod,
-        items: filledItems,
-        totalAmount,
-        paidAmount: effectivePaid,
-        note: note.trim().slice(0, 250),
-      });
+      const created = await onCreateCashMemo(
+        {
+          memoNo: nextMemoNo,
+          docType,
+          customerName: customerName.trim().slice(0, 120),
+          customerMobile: customerMobile.trim().slice(0, 30),
+          customerAddress: customerAddress.trim().slice(0, 160),
+          dateStr: getTodayDateLabel(fmt),
+          isoDate: getTodayIsoDate(),
+          vehicleNo: vehicleNo.trim().slice(0, 60),
+          driverName: driverName.trim().slice(0, 80),
+          driverMobile: driverMobile.trim().slice(0, 30),
+          paymentMethod,
+          items: filledItems,
+          totalAmount,
+          paidAmount: effectivePaid,
+          note: note.trim().slice(0, 250),
+        },
+        {
+          customerId: selectedCustomerId || undefined,
+          syncDueToLedger: Boolean(selectedCustomerId && !isClosed && syncDueToLedger && remainingDue > 0),
+        }
+      );
 
       setSuccessMsg(
-        `${docType === 'challan' ? 'ডেলিভারি চালান' : 'ক্যাশ মেমো'} (${created.memoNo}) তৈরি হয়েছে এবং PDF ডাউনলোড হচ্ছে!`
+        `${docType === 'challan' ? 'ডেলিভারি চালান' : 'ক্যাশ মেমো'} (${created.memoNo}) তৈরি হয়েছে${
+          selectedCustomerId && !isClosed && syncDueToLedger && remainingDue > 0
+            ? ' ও বাকি টাকা কাস্টমারের খাতায় যুক্ত হয়েছে'
+            : ''
+        }!`
       );
+      setSelectedCustomerId('');
       setCustomerName('');
       setCustomerMobile('');
       setCustomerAddress('');
@@ -314,7 +336,7 @@ export function CashMemoChallanView({
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-bold text-slate-600">খাতার কাস্টমার থেকে বসান:</span>
             <select
-              defaultValue=""
+              value={selectedCustomerId}
               onChange={(e) => handleQuickSelectCustomer(e.target.value)}
               className="px-3 py-1.5 text-xs font-semibold glass-input rounded-xl max-w-xs"
             >
@@ -515,6 +537,20 @@ export function CashMemoChallanView({
           </div>
         </div>
 
+        {selectedCustomerId && !isClosed && remainingDue > 0 && (
+          <label className="flex items-center gap-2.5 p-3 rounded-2xl bg-amber-50/90 border border-amber-200 cursor-pointer text-xs font-bold text-amber-950">
+            <input
+              type="checkbox"
+              checked={syncDueToLedger}
+              onChange={(e) => setSyncDueToLedger(e.target.checked)}
+              className="w-4 h-4 accent-[#991B1B] rounded"
+            />
+            <span>
+              অপরিশোধিত বাকি ৳ {formatAmount(remainingDue, fmt)} স্বয়ংক্রিয়ভাবে কাস্টমারের হালখাতায় যোগ করুন
+            </span>
+          </label>
+        )}
+
         <button
           type="submit"
           disabled={saving || filledItems.length === 0}
@@ -581,6 +617,22 @@ export function CashMemoChallanView({
                     <Download className="w-3.5 h-3.5" />
                     <span>PDF</span>
                   </button>
+                  {memo.customerMobile && toEnDigits(memo.customerMobile).replace(/\D/g, '').length >= 10 && (
+                    <a
+                      href={`https://wa.me/${(() => {
+                        const d = toEnDigits(memo.customerMobile).replace(/\D/g, '');
+                        return d.startsWith('01') && d.length === 11 ? `88${d}` : d;
+                      })()}?text=${encodeURIComponent(
+                        `আসসালামু আলাইকুম ${memo.customerName},\n${shop.shopName} (${memo.memoNo})\nতারিখ: ${memo.dateStr}\nমালামাল: ${memo.items.map((i) => `${i.material} (${i.quantity} ${i.unit})`).join(', ')}\nমোট বিল: ${formatAmount(memo.totalAmount, 'bn')} টাকা\nজমা: ${formatAmount(memo.paidAmount, 'bn')} টাকা\nধন্যবাদ।`
+                      )}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="WhatsApp-এ মেমো পাঠান"
+                      className="p-2 text-green-700 bg-green-50 border border-green-200 rounded-full"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                    </a>
+                  )}
                   {typeof navigator !== 'undefined' && typeof navigator.share === 'function' && (
                     <button
                       type="button"

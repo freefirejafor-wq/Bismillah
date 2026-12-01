@@ -18,6 +18,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { CONSTRUCTION_MATERIALS } from '../constants/materials.ts';
+import { CashFlowBarChart, CollectionDonutChart } from './ProCharts.tsx';
 import type {
   ActiveTab,
   CashMemo,
@@ -60,6 +61,7 @@ interface InsightsViewProps {
   onGoToPdf: () => void;
   onGoToTransactions: () => void;
   onNavigate?: (tab: ActiveTab) => void;
+  hideBalances?: boolean;
 }
 
 export function InsightsView({
@@ -78,6 +80,7 @@ export function InsightsView({
   onGoToPdf,
   onGoToTransactions,
   onNavigate,
+  hideBalances = false,
 }: InsightsViewProps) {
   const fmt = shop.numeralFormat;
   const todayLabel = getTodayDateLabel(fmt);
@@ -288,6 +291,29 @@ export function InsightsView({
               />
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* Pro Visual Analytics Charts */}
+      <section className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="lg:col-span-2">
+          <CashFlowBarChart
+            transactions={transactions}
+            cashMemos={cashMemos}
+            expenses={expenses}
+            numeralFormat={fmt}
+            hideBalances={hideBalances}
+          />
+        </div>
+        <div>
+          <CollectionDonutChart
+            totalDue={collectionStats.totalDue}
+            cashPaid={collectionStats.cashPaid}
+            bankPaid={collectionStats.bankPaid}
+            remaining={collectionStats.totalRemaining}
+            numeralFormat={fmt}
+            hideBalances={hideBalances}
+          />
         </div>
       </section>
 

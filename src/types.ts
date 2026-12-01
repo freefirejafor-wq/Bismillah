@@ -4,9 +4,10 @@ export type HalkhataStatus = 'active' | 'closed';
 
 export type TransactionType = 'cash' | 'bank' | 'due_added';
 
-export type FilterStatus = 'all' | 'unpaid' | 'partial' | 'paid';
+export type FilterStatus = 'all' | 'unpaid' | 'partial' | 'paid' | 'overdue';
 
 export type ActiveTab =
+  | 'overview'
   | 'ledger'
   | 'insights'
   | 'expenses'
@@ -15,6 +16,15 @@ export type ActiveTab =
   | 'stock'
   | 'pdf'
   | 'transactions';
+
+export type ThemeAccent = 'crimson' | 'emerald' | 'indigo';
+export type ColorMode = 'light' | 'dark';
+
+export interface UiPreferences {
+  themeAccent: ThemeAccent;
+  colorMode: ColorMode;
+  hideBalances: boolean;
+}
 
 export interface ShopProfile {
   ownerId: string;
