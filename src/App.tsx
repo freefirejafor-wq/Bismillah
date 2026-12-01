@@ -2477,6 +2477,12 @@ export default function App() {
     saveLocalList(user.uid, 'staffMembers', next);
   };
 
+  const handleUpdateStaff = (updated: StaffMember) => {
+    const next = staffMembers.map((m) => (m.id === updated.id ? updated : m));
+    setStaffMembers(next);
+    saveLocalList(user.uid, 'staffMembers', next);
+  };
+
   const handleDeleteStaff = (staffId: string) => {
     const next = staffMembers.filter((m) => m.id !== staffId);
     setStaffMembers(next);
@@ -2484,10 +2490,24 @@ export default function App() {
   };
 
   const handleSaveStaffLog = (log: Omit<StaffAttendanceLog, 'id'>) => {
-    const filtered = staffLogs.filter(
-      (l) => !(l.staffId === log.staffId && l.isoDate === log.isoDate)
-    );
-    const next = [{ id: createClientId('stflog'), ...log }, ...filtered];
+    const isPayment = log.entryType === 'payment';
+    const base = isPayment
+      ? staffLogs
+      : staffLogs.filter(
+          (l) =>
+            !(
+              l.staffId === log.staffId &&
+              l.isoDate === log.isoDate &&
+              l.entryType !== 'payment'
+            )
+        );
+    const next = [{ id: createClientId('stflog'), ...log }, ...base];
+    setStaffLogs(next);
+    saveLocalList(user.uid, 'staffLogs', next);
+  };
+
+  const handleDeleteStaffLog = (logId: string) => {
+    const next = staffLogs.filter((l) => l.id !== logId);
     setStaffLogs(next);
     saveLocalList(user.uid, 'staffLogs', next);
   };
@@ -3238,8 +3258,10 @@ export default function App() {
                 onAddExpense={handleAddExpense}
                 onDeleteExpense={handleDeleteExpense}
                 onAddStaff={handleAddStaff}
+                onUpdateStaff={handleUpdateStaff}
                 onDeleteStaff={handleDeleteStaff}
                 onSaveStaffLog={handleSaveStaffLog}
+                onDeleteStaffLog={handleDeleteStaffLog}
               />
             )}
 

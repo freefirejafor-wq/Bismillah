@@ -248,12 +248,16 @@ export interface Quotation {
   note: string;
 }
 
+export type StaffSalaryType = 'monthly' | 'daily';
+
 export interface StaffMember {
   id: string;
   name: string;
   role: string;
   mobile: string;
   dailyWage: number;
+  salaryType?: StaffSalaryType;
+  monthlySalary?: number;
 }
 
 export type StaffAttendanceStatus = 'present' | 'half' | 'absent';
@@ -268,6 +272,7 @@ export interface StaffAttendanceLog {
   advancePaid: number;
   note: string;
   syncedToExpense?: boolean;
+  entryType?: 'attendance' | 'payment';
 }
 
 export interface ShopPaymentAccounts {

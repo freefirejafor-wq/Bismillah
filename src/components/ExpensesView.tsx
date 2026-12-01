@@ -2,6 +2,9 @@ import React, { useMemo, useState } from 'react';
 import {
   Calendar,
   Download,
+  History,
+  MessageCircle,
+  Pencil,
   Plus,
   Printer,
   Receipt,
@@ -10,6 +13,7 @@ import {
   UserPlus,
   Users,
   Wallet,
+  X,
 } from 'lucide-react';
 import type {
   CashMemo,
@@ -18,6 +22,7 @@ import type {
   StaffAttendanceLog,
   StaffAttendanceStatus,
   StaffMember,
+  StaffSalaryType,
   Transaction,
 } from '../types.ts';
 import {
@@ -28,6 +33,7 @@ import {
   getTodayIsoDate,
   isTodayDateStr,
   parseFlexibleNumber,
+  toEnDigits,
 } from '../utils/bengali.ts';
 
 const EXPENSE_CATEGORIES = [
@@ -55,8 +61,10 @@ interface ExpensesViewProps {
   }) => Promise<void>;
   onDeleteExpense: (expense: Expense) => Promise<void>;
   onAddStaff?: (member: Omit<StaffMember, 'id'>) => void;
+  onUpdateStaff?: (member: StaffMember) => void;
   onDeleteStaff?: (staffId: string) => void;
   onSaveStaffLog?: (log: Omit<StaffAttendanceLog, 'id'>) => void;
+  onDeleteStaffLog?: (logId: string) => void;
 }
 
 export function ExpensesView({
@@ -69,8 +77,10 @@ export function ExpensesView({
   onAddExpense,
   onDeleteExpense,
   onAddStaff,
+  onUpdateStaff,
   onDeleteStaff,
   onSaveStaffLog,
+  onDeleteStaffLog,
 }: ExpensesViewProps) {
   const fmt = shop.numeralFormat;
   const todayIso = getTodayIsoDate();
@@ -92,12 +102,23 @@ export function ExpensesView({
 
   // Staff State
   const [staffName, setStaffName] = useState('');
-  const [staffRole, setStaffRole] = useState('লেবার / হেল্পার');
+  const [staffRole, setStaffRole] = useState('ড্রাইভার');
   const [staffMobile, setStaffMobile] = useState('');
-  const [staffWage, setStaffWage] = useState('500');
+  const [staffSalaryType, setStaffSalaryType] = useState<StaffSalaryType>('monthly');
+  const [staffWage, setStaffWage] = useState('');
   const [staffDate, setStaffDate] = useState(todayIso);
+  const [staffMonth, setStaffMonth] = useState(todayIso.slice(0, 7));
   const [khorakiMap, setKhorakiMap] = useState<Record<string, string>>({});
+  const [payNoteMap, setPayNoteMap] = useState<Record<string, string>>({});
   const [syncingStaffId, setSyncingStaffId] = useState<string | null>(null);
+  const [editingStaff, setEditingStaff] = useState<StaffMember | null>(null);
+  const [editSalType, setEditSalType] = useState<StaffSalaryType>('monthly');
+  const [editSalAmt, setEditSalAmt] = useState('');
+  const [detailStaffId, setDetailStaffId] = useState<string | null>(null);
+  const [modalPayAmount, setModalPayAmount] = useState('');
+  const [modalPayDate, setModalPayDate] = useState(todayIso);
+  const [modalPayNote, setModalPayNote] = useState('খোরাকি / অগ্রিম');
+  const [modalSyncExpense, setModalSyncExpense] = useState(true);
 
   const todayStats = useMemo(() => {
     const ledgerCashToday = transactions.reduce(
@@ -193,14 +214,123 @@ export function ExpensesView({
   const handleAddStaffMember = (e: React.FormEvent) => {
     e.preventDefault();
     if (!staffName.trim() || !onAddStaff) return;
+    const amt = parseFlexibleNumber(staffWage);
     onAddStaff({
       name: staffName.trim().slice(0, 80),
       role: staffRole.trim().slice(0, 50) || 'স্টাফ',
       mobile: staffMobile.trim().slice(0, 25),
-      dailyWage: parseFlexibleNumber(staffWage),
+      salaryType: staffSalaryType,
+      monthlySalary: staffSalaryType === 'monthly' ? amt : 0,
+      dailyWage: staffSalaryType === 'daily' ? amt : 0,
     });
     setStaffName('');
     setStaffMobile('');
+    setStaffWage('');
+  };
+
+  const getStaffEffectiveType = (m: StaffMember): StaffSalaryType => {
+    if (m.salaryType) return m.salaryType;
+    if ((m.monthlySalary ?? 0) > 0) return 'monthly';
+    return m.dailyWage > 0 ? 'daily' : 'monthly';
+  };
+
+  const getStaffBasePay = (m: StaffMember): number => {
+    const sType = getStaffEffectiveType(m);
+    return sType === 'monthly' ? m.monthlySalary ?? 0 : m.dailyWage;
+  };
+
+  const staffMonthlySummary = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        earned: number;
+        taken: number;
+        remaining: number;
+        presentDays: number;
+        halfDays: number;
+        paymentLogs: StaffAttendanceLog[];
+      }
+    >();
+
+    staffMembers.forEach((m) => {
+      const sType = getStaffEffectiveType(m);
+      const monthLogs = staffLogs.filter(
+        (l) => l.staffId === m.id && l.isoDate.startsWith(staffMonth)
+      );
+      let presentDays = 0;
+      let halfDays = 0;
+      let dailyEarned = 0;
+      let taken = 0;
+      const paymentLogs: StaffAttendanceLog[] = [];
+
+      monthLogs.forEach((l) => {
+        if (l.entryType !== 'payment') {
+          if (l.status === 'present') presentDays += 1;
+          else if (l.status === 'half') halfDays += 1;
+          dailyEarned += l.wageAmount || 0;
+        }
+        if ((l.advancePaid || 0) > 0) {
+          taken += l.advancePaid;
+          paymentLogs.push(l);
+        }
+      });
+
+      paymentLogs.sort((a, b) => b.isoDate.localeCompare(a.isoDate));
+      const earned = sType === 'monthly' ? m.monthlySalary ?? 0 : dailyEarned;
+      map.set(m.id, {
+        earned,
+        taken,
+        remaining: earned - taken,
+        presentDays,
+        halfDays,
+        paymentLogs,
+      });
+    });
+
+    let totalPayroll = 0;
+    let totalTaken = 0;
+    map.forEach((v) => {
+      totalPayroll += v.earned;
+      totalTaken += v.taken;
+    });
+
+    return { map, totalPayroll, totalTaken, totalRemaining: totalPayroll - totalTaken };
+  }, [staffMembers, staffLogs, staffMonth]);
+
+  const handleGiveStaffPayment = async (
+    member: StaffMember,
+    amount: number,
+    dateIso: string,
+    payNote: string,
+    syncExpense: boolean
+  ) => {
+    if (!onSaveStaffLog || amount <= 0) return;
+    setSyncingStaffId(member.id);
+    try {
+      onSaveStaffLog({
+        staffId: member.id,
+        staffName: member.name,
+        isoDate: dateIso,
+        status: 'present',
+        wageAmount: 0,
+        advancePaid: amount,
+        note: payNote.trim() || 'খোরাকি / অগ্রিম',
+        syncedToExpense: syncExpense,
+        entryType: 'payment',
+      });
+
+      if (syncExpense) {
+        await onAddExpense({
+          category: 'লেবার মজুরি',
+          amount,
+          dateStr: formatIsoDateDisplay(dateIso, fmt) || todayLabel,
+          isoDate: dateIso,
+          note: `${member.name} (${member.role}) - ${payNote.trim() || 'খোরাকি/অগ্রিম'}`,
+        });
+      }
+    } finally {
+      setSyncingStaffId(null);
+    }
   };
 
   const handleMarkAttendance = async (
@@ -209,14 +339,16 @@ export function ExpensesView({
     syncExpense = false
   ) => {
     if (!onSaveStaffLog) return;
+    const sType = getStaffEffectiveType(member);
     const wageAmount =
-      status === 'present'
-        ? member.dailyWage
-        : status === 'half'
-        ? Math.round(member.dailyWage / 2)
+      sType === 'daily'
+        ? status === 'present'
+          ? member.dailyWage
+          : status === 'half'
+          ? Math.round(member.dailyWage / 2)
+          : 0
         : 0;
     const advancePaid = parseFlexibleNumber(khorakiMap[member.id] ?? '');
-    const payout = advancePaid > 0 ? advancePaid : wageAmount;
 
     onSaveStaffLog({
       staffId: member.id,
@@ -224,36 +356,37 @@ export function ExpensesView({
       isoDate: staffDate,
       status,
       wageAmount,
-      advancePaid,
-      note: status === 'present' ? 'পূর্ণ হাজিরা' : status === 'half' ? 'অর্ধেক দিন' : 'অনুপস্থিত',
-      syncedToExpense: syncExpense,
+      advancePaid: 0,
+      note: status === 'present' ? 'হাজির' : status === 'half' ? 'অর্ধেক দিন' : 'অনুপস্থিত',
+      syncedToExpense: false,
+      entryType: 'attendance',
     });
 
-    if (syncExpense && payout > 0) {
-      setSyncingStaffId(member.id);
-      try {
-        await onAddExpense({
-          category: 'লেবার মজুরি',
-          amount: payout,
-          dateStr: formatIsoDateDisplay(staffDate, fmt) || todayLabel,
-          isoDate: staffDate,
-          note: `${member.name} (${member.role}) - ${
-            advancePaid > 0 ? 'খোরাকি/অগ্রিম' : 'দৈনিক হাজিরা'
-          }`,
-        });
-      } finally {
-        setSyncingStaffId(null);
-      }
+    if (advancePaid > 0) {
+      await handleGiveStaffPayment(
+        member,
+        advancePaid,
+        staffDate,
+        payNoteMap[member.id] || 'খোরাকি / অগ্রিম',
+        syncExpense
+      );
+      setKhorakiMap((prev) => ({ ...prev, [member.id]: '' }));
+      setPayNoteMap((prev) => ({ ...prev, [member.id]: '' }));
     }
   };
 
   const staffLogsForDate = useMemo(() => {
     const map = new Map<string, StaffAttendanceLog>();
     staffLogs.forEach((l) => {
-      if (l.isoDate === staffDate) map.set(l.staffId, l);
+      if (l.isoDate === staffDate && l.entryType !== 'payment') map.set(l.staffId, l);
     });
     return map;
   }, [staffLogs, staffDate]);
+
+  const detailStaff = useMemo(
+    () => staffMembers.find((m) => m.id === detailStaffId) ?? null,
+    [staffMembers, detailStaffId]
+  );
 
   return (
     <div className="space-y-4">
@@ -356,12 +489,77 @@ export function ExpensesView({
 
       {viewTab === 'staff' ? (
         <div className="no-print space-y-4">
+          {/* Monthly Payroll Summary Banner */}
+          <section className="glass-card rounded-[28px] overflow-hidden">
+            <div className="px-5 py-3.5 bg-slate-50/90 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-display-bn text-base font-bold text-slate-900">
+                  মাসিক বেতন ও খোরাকি সারাংশ
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  মাস ও তারিখ অনুযায়ী কে কবে কত টাকা নিল এবং শেষে কত পাবে
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="month"
+                  value={staffMonth}
+                  onChange={(e) => setStaffMonth(e.target.value)}
+                  className="px-3 py-1.5 text-xs font-bold glass-input rounded-xl font-mono-num"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 divide-x divide-slate-200/80 py-3.5 px-3 text-center">
+              <div>
+                <p className="text-[11px] font-semibold text-slate-500">মোট নির্ধারিত বেতন</p>
+                <p className="mt-0.5 text-base sm:text-lg font-extrabold text-slate-900 font-mono-num">
+                  ৳ {formatAmount(staffMonthlySummary.totalPayroll, fmt)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold text-slate-500">এই মাসে নিয়েছে</p>
+                <p className="mt-0.5 text-base sm:text-lg font-extrabold text-amber-700 font-mono-num">
+                  ৳ {formatAmount(staffMonthlySummary.totalTaken, fmt)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold text-slate-500">বাকি বেতন পাবে</p>
+                <p className="mt-0.5 text-base sm:text-lg font-extrabold text-[#B91C1C] font-mono-num">
+                  ৳ {formatAmount(staffMonthlySummary.totalRemaining, fmt)}
+                </p>
+              </div>
+            </div>
+          </section>
+
           {/* Add Staff Form */}
           <form onSubmit={handleAddStaffMember} className="glass-card rounded-[28px] p-5 space-y-3">
-            <h3 className="font-display-bn text-base font-bold text-slate-900 inline-flex items-center gap-2">
-              <UserPlus className="w-4 h-4 accent-text" />
-              <span>নতুন স্টাফ / লেবার / ড্রাইভার যোগ করুন</span>
-            </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-display-bn text-base font-bold text-slate-900 inline-flex items-center gap-2">
+                <UserPlus className="w-4 h-4 accent-text" />
+                <span>নতুন স্টাফ / ড্রাইভার / লেবার যোগ করুন</span>
+              </h3>
+              <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-full text-xs font-bold">
+                <button
+                  type="button"
+                  onClick={() => setStaffSalaryType('monthly')}
+                  className={`px-3 py-1 rounded-full cursor-pointer ${
+                    staffSalaryType === 'monthly' ? 'glass-btn-crimson text-white' : 'text-slate-600'
+                  }`}
+                >
+                  মাসিক বেতন
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStaffSalaryType('daily')}
+                  className={`px-3 py-1 rounded-full cursor-pointer ${
+                    staffSalaryType === 'daily' ? 'glass-btn-crimson text-white' : 'text-slate-600'
+                  }`}
+                >
+                  দৈনিক হাজিরা
+                </button>
+              </div>
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
               <input
                 type="text"
@@ -375,7 +573,7 @@ export function ExpensesView({
                 type="text"
                 value={staffRole}
                 onChange={(e) => setStaffRole(e.target.value)}
-                placeholder="পদবি (লেবার/ড্রাইভার/ম্যানেজার)"
+                placeholder="পদবি (ড্রাইভার/লেবার/ম্যানেজার)"
                 className="px-3 py-2 text-sm glass-input rounded-xl"
               />
               <input
@@ -390,7 +588,7 @@ export function ExpensesView({
                 inputMode="numeric"
                 value={staffWage}
                 onChange={(e) => setStaffWage(e.target.value)}
-                placeholder="দৈনিক মজুরি (৳)"
+                placeholder={staffSalaryType === 'monthly' ? 'মাসিক বেতন (৳)' : 'দৈনিক মজুরি (৳)'}
                 className="px-3 py-2 text-sm glass-input rounded-xl font-mono-num"
               />
             </div>
@@ -402,16 +600,24 @@ export function ExpensesView({
             </button>
           </form>
 
-          {/* Daily Attendance Register */}
+          {/* Daily Cash Payout & Attendance Register */}
           <section className="glass-card rounded-[28px] overflow-hidden">
             <div className="px-5 py-3.5 bg-slate-50/90 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-display-bn text-base font-bold text-slate-900">
-                দৈনিক হাজিরা ও খোরাকি খাতা
-              </h3>
+              <div>
+                <h3 className="font-display-bn text-base font-bold text-slate-900">
+                  স্টাফ তালিকা, দৈনিক টাকা প্রদান ও হাজিরা
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  নামের ওপর ট্যাপ করলে কে কোন দিন কত টাকা নিল তার সম্পূর্ণ তালিকা খুলবে
+                </p>
+              </div>
               <input
                 type="date"
                 value={staffDate}
-                onChange={(e) => setStaffDate(e.target.value)}
+                onChange={(e) => {
+                  setStaffDate(e.target.value);
+                  if (e.target.value) setStaffMonth(e.target.value.slice(0, 7));
+                }}
                 className="px-3 py-1.5 text-xs font-bold glass-input rounded-xl font-mono-num"
               />
             </div>
@@ -423,25 +629,148 @@ export function ExpensesView({
             ) : (
               <div className="divide-y divide-slate-200/75">
                 {staffMembers.map((m) => {
-                  const log = staffLogsForDate.get(m.id);
+                  const attLog = staffLogsForDate.get(m.id);
+                  const sType = getStaffEffectiveType(m);
+                  const basePay = getStaffBasePay(m);
+                  const mStats = staffMonthlySummary.map.get(m.id) ?? {
+                    earned: 0,
+                    taken: 0,
+                    remaining: 0,
+                    presentDays: 0,
+                    halfDays: 0,
+                    paymentLogs: [],
+                  };
+
                   return (
-                    <div key={m.id} className="p-4 flex flex-wrap items-center justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="font-bold text-sm text-slate-900">
-                          {m.name}{' '}
-                          <span className="text-xs font-normal text-slate-500">({m.role})</span>
-                        </p>
-                        <p className="text-xs text-slate-500 font-mono-num">
-                          দৈনিক মজুরি: ৳ {formatAmount(m.dailyWage, fmt)}
-                          {log && (
-                            <span className="ml-2 font-bold text-emerald-700">
-                              · {log.note} (৳ {formatAmount(log.wageAmount, fmt)})
-                              {log.syncedToExpense ? ' ✓ খরচে যুক্ত' : ''}
-                            </span>
+                    <div key={m.id} className="p-4 space-y-3">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDetailStaffId(m.id);
+                                setModalPayDate(staffDate);
+                                setModalPayAmount('');
+                              }}
+                              className="font-display-bn font-bold text-base text-slate-900 hover:text-[#991B1B] cursor-pointer text-left"
+                            >
+                              {m.name}
+                            </button>
+                            <span className="text-xs font-semibold text-slate-500">({m.role})</span>
+                            {attLog && (
+                              <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                আজ: {attLog.note}
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Salary Edit or Display */}
+                          {editingStaff?.id === m.id ? (
+                            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                              <select
+                                value={editSalType}
+                                onChange={(e) => setEditSalType(e.target.value as StaffSalaryType)}
+                                className="px-2 py-1 text-xs font-bold glass-input rounded-lg"
+                              >
+                                <option value="monthly">মাসিক বেতন</option>
+                                <option value="daily">দৈনিক মজুরি</option>
+                              </select>
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                value={editSalAmt}
+                                onChange={(e) => setEditSalAmt(e.target.value)}
+                                placeholder="টাকার পরিমাণ"
+                                className="w-28 px-2.5 py-1 text-xs font-bold glass-input rounded-lg font-mono-num"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const val = parseFlexibleNumber(editSalAmt);
+                                  onUpdateStaff?.({
+                                    ...m,
+                                    salaryType: editSalType,
+                                    monthlySalary: editSalType === 'monthly' ? val : 0,
+                                    dailyWage: editSalType === 'daily' ? val : 0,
+                                  });
+                                  setEditingStaff(null);
+                                }}
+                                className="px-3 py-1 text-xs font-bold bg-emerald-600 text-white rounded-lg cursor-pointer"
+                              >
+                                সেভ
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingStaff(null)}
+                                className="px-2 py-1 text-xs font-bold text-slate-600 bg-slate-100 rounded-lg cursor-pointer"
+                              >
+                                বাতিল
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs font-mono-num">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingStaff(m);
+                                  setEditSalType(sType);
+                                  setEditSalAmt(basePay > 0 ? String(basePay) : '');
+                                }}
+                                className="inline-flex items-center gap-1 font-bold text-indigo-700 hover:underline cursor-pointer"
+                              >
+                                <Pencil className="w-3 h-3" />
+                                <span>
+                                  {basePay > 0
+                                    ? `${sType === 'monthly' ? 'মাসিক বেতন' : 'দৈনিক মজুরি'}: ৳ ${formatAmount(basePay, fmt)}`
+                                    : '+ বেতন সেট করুন'}
+                                </span>
+                              </button>
+                              <span className="text-slate-300">·</span>
+                              <span className="font-bold text-amber-700">
+                                নিয়েছে: ৳ {formatAmount(mStats.taken, fmt)}
+                              </span>
+                              <span className="text-slate-300">·</span>
+                              <span
+                                className={`font-extrabold ${
+                                  mStats.remaining >= 0 ? 'text-[#B91C1C]' : 'text-emerald-700'
+                                }`}
+                              >
+                                {mStats.remaining >= 0
+                                  ? `পাবে: ৳ ${formatAmount(mStats.remaining, fmt)}`
+                                  : `অগ্রিম বেশি: ৳ ${formatAmount(Math.abs(mStats.remaining), fmt)}`}
+                              </span>
+                            </div>
                           )}
-                        </p>
+                        </div>
+
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDetailStaffId(m.id);
+                              setModalPayDate(staffDate);
+                              setModalPayAmount('');
+                            }}
+                            className="px-3 py-1.5 rounded-full glass-btn-frosted text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <History className="w-3.5 h-3.5 accent-text" />
+                            <span>হিসাব ({formatNumberText(mStats.paymentLogs.length, fmt)})</span>
+                          </button>
+                          {onDeleteStaff && (
+                            <button
+                              type="button"
+                              onClick={() => onDeleteStaff(m.id)}
+                              className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                              title="মুছে ফেলুন"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </div>
 
+                      {/* Quick Cash Advance / Attendance Controls */}
                       <div className="flex flex-wrap items-center gap-1.5">
                         <input
                           type="text"
@@ -450,14 +779,43 @@ export function ExpensesView({
                           onChange={(e) =>
                             setKhorakiMap((prev) => ({ ...prev, [m.id]: e.target.value }))
                           }
-                          placeholder="খোরাকি ৳"
-                          className="w-24 px-2.5 py-1.5 text-xs glass-input rounded-xl font-mono-num"
+                          placeholder="টাকা (খোরাকি/অগ্রিম)"
+                          className="w-32 px-2.5 py-1.5 text-xs glass-input rounded-xl font-mono-num"
+                        />
+                        <input
+                          type="text"
+                          value={payNoteMap[m.id] ?? ''}
+                          onChange={(e) =>
+                            setPayNoteMap((prev) => ({ ...prev, [m.id]: e.target.value }))
+                          }
+                          placeholder="কারণ (ঐচ্ছিক)"
+                          className="w-28 px-2.5 py-1.5 text-xs glass-input rounded-xl"
                         />
                         <button
                           type="button"
-                          onClick={() => void handleMarkAttendance(m, 'present', false)}
+                          disabled={syncingStaffId === m.id || parseFlexibleNumber(khorakiMap[m.id] ?? '') <= 0}
+                          onClick={async () => {
+                            const amt = parseFlexibleNumber(khorakiMap[m.id] ?? '');
+                            if (amt <= 0) return;
+                            await handleGiveStaffPayment(
+                              m,
+                              amt,
+                              staffDate,
+                              payNoteMap[m.id] || 'খোরাকি / অগ্রিম',
+                              true
+                            );
+                            setKhorakiMap((prev) => ({ ...prev, [m.id]: '' }));
+                            setPayNoteMap((prev) => ({ ...prev, [m.id]: '' }));
+                          }}
+                          className="px-3 py-1.5 rounded-full glass-btn-crimson text-white text-[11px] font-bold cursor-pointer disabled:opacity-40"
+                        >
+                          {syncingStaffId === m.id ? '...' : 'খরচে ও হিসাবে দিন'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleMarkAttendance(m, 'present', true)}
                           className={`px-2.5 py-1.5 rounded-full text-[11px] font-bold cursor-pointer ${
-                            log?.status === 'present'
+                            attLog?.status === 'present'
                               ? 'bg-emerald-600 text-white'
                               : 'glass-btn-frosted text-emerald-700'
                           }`}
@@ -466,33 +824,15 @@ export function ExpensesView({
                         </button>
                         <button
                           type="button"
-                          onClick={() => void handleMarkAttendance(m, 'half', false)}
+                          onClick={() => void handleMarkAttendance(m, 'half', true)}
                           className={`px-2.5 py-1.5 rounded-full text-[11px] font-bold cursor-pointer ${
-                            log?.status === 'half'
+                            attLog?.status === 'half'
                               ? 'bg-amber-600 text-white'
                               : 'glass-btn-frosted text-amber-700'
                           }`}
                         >
                           অর্ধেক
                         </button>
-                        <button
-                          type="button"
-                          disabled={syncingStaffId === m.id}
-                          onClick={() => void handleMarkAttendance(m, 'present', true)}
-                          className="px-3 py-1.5 rounded-full glass-btn-crimson text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
-                        >
-                          {syncingStaffId === m.id ? '...' : 'খরচে দিন'}
-                        </button>
-                        {onDeleteStaff && (
-                          <button
-                            type="button"
-                            onClick={() => onDeleteStaff(m.id)}
-                            className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
-                            title="মুছে ফেলুন"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
                       </div>
                     </div>
                   );
@@ -500,6 +840,213 @@ export function ExpensesView({
               </div>
             )}
           </section>
+
+          {/* Individual Staff Monthly Statement Modal ("কে কোন দিন কত নিল") */}
+          {detailStaff && (() => {
+            const sType = getStaffEffectiveType(detailStaff);
+            const mStats = staffMonthlySummary.map.get(detailStaff.id) ?? {
+              earned: 0,
+              taken: 0,
+              remaining: 0,
+              presentDays: 0,
+              halfDays: 0,
+              paymentLogs: [],
+            };
+            const digits = toEnDigits(detailStaff.mobile).replace(/\D/g, '');
+            const phone = digits.startsWith('01') && digits.length === 11 ? `88${digits}` : digits;
+            const waText =
+              `আসসালামু আলাইকুম ${detailStaff.name},\n` +
+              `${shop.shopName} — মাসিক বেতন হিসাব (${formatNumberText(staffMonth, 'bn')}):\n` +
+              `• নির্ধারিত বেতন: ${formatAmount(mStats.earned, 'bn')} টাকা\n` +
+              `• মোট নেওয়া (খোরাকি/অগ্রিম): ${formatAmount(mStats.taken, 'bn')} টাকা\n` +
+              `• অবশিষ্ট পাওনা: ${formatAmount(mStats.remaining, 'bn')} টাকা\n` +
+              (mStats.paymentLogs.length > 0
+                ? `\nলেনদেন:\n` +
+                  mStats.paymentLogs
+                    .map(
+                      (l) =>
+                        `- ${formatIsoDateDisplay(l.isoDate, 'bn')}: ${formatAmount(l.advancePaid, 'bn')}৳ (${l.note})`
+                    )
+                    .join('\n')
+                : '');
+
+            return (
+              <div
+                className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+                onClick={(e) => {
+                  if (e.target === e.currentTarget) setDetailStaffId(null);
+                }}
+              >
+                <div className="glass-modal w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl overflow-hidden max-h-[90vh] flex flex-col animate-modal-rise">
+                  <div className="pro-brand-gradient px-5 py-4 text-white flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <h3 className="font-display-bn text-base sm:text-lg font-bold truncate">
+                        {detailStaff.name} ({detailStaff.role})
+                      </h3>
+                      <p className="text-[11px] text-white/80 font-mono-num">
+                        মাসিক হিসাব: {formatNumberText(staffMonth, fmt)} ·{' '}
+                        {sType === 'monthly'
+                          ? `মাসিক বেতন ৳ ${formatAmount(mStats.earned, fmt)}`
+                          : `হাজির ${formatNumberText(mStats.presentDays, fmt)} দিন`}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setDetailStaffId(null)}
+                      className="p-2 rounded-full hover:bg-white/15 text-white cursor-pointer"
+                    >
+                      <X className="w-5 h-5" />
+                    </button>
+                  </div>
+
+                  {/* Monthly Summary Strip */}
+                  <div className="grid grid-cols-3 divide-x divide-slate-200/80 py-3 px-2 bg-slate-50/90 border-b border-slate-200/80 text-center font-mono-num">
+                    <div>
+                      <p className="text-[10px] font-bold text-slate-500">নির্ধারিত বেতন</p>
+                      <p className="text-sm sm:text-base font-extrabold text-slate-900">
+                        ৳ {formatAmount(mStats.earned, fmt)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-bold text-slate-500">মোট নিয়েছে</p>
+                      <p className="text-sm sm:text-base font-extrabold text-amber-700">
+                        ৳ {formatAmount(mStats.taken, fmt)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-bold text-slate-500">মাস শেষে পাবে</p>
+                      <p className="text-sm sm:text-base font-extrabold text-[#B91C1C]">
+                        ৳ {formatAmount(mStats.remaining, fmt)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="p-4 sm:p-5 overflow-y-auto space-y-4">
+                    {/* Add Payment on Any Date */}
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        const amt = parseFlexibleNumber(modalPayAmount);
+                        if (amt <= 0) return;
+                        await handleGiveStaffPayment(
+                          detailStaff,
+                          amt,
+                          modalPayDate,
+                          modalPayNote,
+                          modalSyncExpense
+                        );
+                        setModalPayAmount('');
+                      }}
+                      className="p-3.5 rounded-2xl bg-slate-50/90 border border-slate-200/80 space-y-2.5"
+                    >
+                      <p className="text-xs font-bold text-slate-800">নতুন টাকা / খোরাকি / বেতন দিন</p>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={modalPayAmount}
+                          onChange={(e) => setModalPayAmount(e.target.value)}
+                          placeholder="টাকা (৳) *"
+                          required
+                          className="px-3 py-2 text-xs font-bold glass-input rounded-xl font-mono-num"
+                        />
+                        <input
+                          type="date"
+                          value={modalPayDate}
+                          onChange={(e) => setModalPayDate(e.target.value)}
+                          className="px-2.5 py-2 text-xs glass-input rounded-xl font-mono-num"
+                        />
+                        <input
+                          type="text"
+                          value={modalPayNote}
+                          onChange={(e) => setModalPayNote(e.target.value)}
+                          placeholder="বিবরণ (খোরাকি/অগ্রিম)"
+                          className="col-span-2 sm:col-span-1 px-3 py-2 text-xs glass-input rounded-xl"
+                        />
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={modalSyncExpense}
+                            onChange={(e) => setModalSyncExpense(e.target.checked)}
+                            className="accent-[#991B1B]"
+                          />
+                          <span>দোকানের দৈনিক খরচেও যোগ করুন</span>
+                        </label>
+                        <button
+                          type="submit"
+                          disabled={syncingStaffId === detailStaff.id}
+                          className="px-4 py-1.5 rounded-full glass-btn-crimson text-white text-xs font-bold cursor-pointer"
+                        >
+                          সেভ করুন
+                        </button>
+                      </div>
+                    </form>
+
+                    {/* Date-by-date Payment History */}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <h4 className="text-xs font-bold text-slate-700">
+                          কোন দিন কত টাকা নিল ({formatNumberText(mStats.paymentLogs.length, fmt)}টি এন্ট্রি)
+                        </h4>
+                        {phone.length >= 10 && (
+                          <a
+                            href={`https://wa.me/${phone}?text=${encodeURIComponent(waText)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-3 py-1 rounded-full bg-green-50 text-green-700 border border-green-200 text-[11px] font-bold inline-flex items-center gap-1"
+                          >
+                            <MessageCircle className="w-3 h-3" />
+                            <span>WhatsApp হিসাব</span>
+                          </a>
+                        )}
+                      </div>
+
+                      {mStats.paymentLogs.length === 0 ? (
+                        <p className="p-4 text-center text-xs text-slate-500 rounded-2xl border border-slate-200/75">
+                          এই মাসে এখনো কোনো টাকা নেওয়ার রেকর্ড নেই।
+                        </p>
+                      ) : (
+                        <div className="rounded-2xl border border-slate-200/80 divide-y divide-slate-200/70">
+                          {mStats.paymentLogs.map((log) => (
+                            <div
+                              key={log.id}
+                              className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs"
+                            >
+                              <div className="min-w-0">
+                                <p className="font-bold text-slate-900 font-mono-num">
+                                  {formatIsoDateDisplay(log.isoDate, fmt)} · {log.note}
+                                </p>
+                                {log.syncedToExpense && (
+                                  <p className="text-[10px] text-emerald-700">✓ দোকানের খরচে যুক্ত</p>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <span className="font-extrabold text-[#B91C1C] font-mono-num">
+                                  ৳ {formatAmount(log.advancePaid, fmt)}
+                                </span>
+                                {onDeleteStaffLog && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onDeleteStaffLog(log.id)}
+                                    className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                    title="মুছে ফেলুন"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
         </div>
       ) : (
         <>
