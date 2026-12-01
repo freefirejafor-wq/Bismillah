@@ -9,6 +9,8 @@ export type FilterStatus = 'all' | 'unpaid' | 'partial' | 'paid' | 'overdue';
 export type ActiveTab =
   | 'overview'
   | 'ledger'
+  | 'orders'
+  | 'calculator'
   | 'insights'
   | 'expenses'
   | 'suppliers'
@@ -210,4 +212,67 @@ export interface TrashItem {
   amount: number;
   payload: Record<string, unknown>;
   deletedAt?: unknown;
+}
+
+export type MaterialOrderStatus = 'pending' | 'dispatched' | 'delivered' | 'cancelled';
+
+export interface MaterialOrder {
+  id: string;
+  orderNo: string;
+  customerId?: string;
+  customerName: string;
+  customerMobile: string;
+  customerAddress: string;
+  deliveryIsoDate: string;
+  items: CashMemoItem[];
+  totalAmount: number;
+  advancePaid: number;
+  status: MaterialOrderStatus;
+  vehicleInfo: string;
+  note: string;
+  createdIsoDate: string;
+  convertedMemoNo?: string;
+}
+
+export interface Quotation {
+  id: string;
+  quoteNo: string;
+  customerName: string;
+  customerMobile: string;
+  customerAddress: string;
+  dateStr: string;
+  isoDate: string;
+  validDays: number;
+  items: CashMemoItem[];
+  totalAmount: number;
+  note: string;
+}
+
+export interface StaffMember {
+  id: string;
+  name: string;
+  role: string;
+  mobile: string;
+  dailyWage: number;
+}
+
+export type StaffAttendanceStatus = 'present' | 'half' | 'absent';
+
+export interface StaffAttendanceLog {
+  id: string;
+  staffId: string;
+  staffName: string;
+  isoDate: string;
+  status: StaffAttendanceStatus;
+  wageAmount: number;
+  advancePaid: number;
+  note: string;
+  syncedToExpense?: boolean;
+}
+
+export interface ShopPaymentAccounts {
+  bkash: string;
+  nagad: string;
+  rocket: string;
+  bankDetails: string;
 }

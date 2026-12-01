@@ -1,7 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Download, ExternalLink, MessageCircle, Phone, Printer, Share2, X } from 'lucide-react';
 import { CONSTRUCTION_MATERIALS, getCashMemoItemDescription } from '../constants/materials.ts';
-import type { Customer, HalkhataSession, ShopProfile, Transaction } from '../types.ts';
+import type {
+  Customer,
+  HalkhataSession,
+  ShopPaymentAccounts,
+  ShopProfile,
+  Transaction,
+} from '../types.ts';
 import {
   amountToBengaliWords,
   formatAmount,
@@ -18,6 +24,7 @@ interface ReceiptModalProps {
   transactions: Transaction[];
   shop: ShopProfile;
   halkhata: HalkhataSession;
+  paymentAccounts?: ShopPaymentAccounts;
   onClose: () => void;
 }
 
@@ -94,11 +101,13 @@ export function ReceiptModal({
   transactions,
   shop,
   halkhata,
+  paymentAccounts,
   onClose,
 }: ReceiptModalProps) {
   const [downloading, setDownloading] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [lastPdf, setLastPdf] = useState<GeneratedPdfResult | null>(null);
+  const [receiptFormat, setReceiptFormat] = useState<'a4' | 'thermal'>('a4');
 
   useEffect(() => {
     setPdfError(null);
@@ -304,6 +313,14 @@ export function ReceiptModal({
     lines.push(`অগ্রীম / জমা: ${formatAmount(totalPaid, 'bn')} ৳`);
     lines.push(`*বাকি: ${formatAmount(remaining, 'bn')} ৳*`);
     lines.push(`কথায়: ${amountWordsText}`);
+    if (paymentAccounts && (paymentAccounts.bkash || paymentAccounts.nagad || paymentAccounts.rocket)) {
+      const payParts: string[] = [];
+      if (paymentAccounts.bkash) payParts.push(`বিকাশ: ${paymentAccounts.bkash}`);
+      if (paymentAccounts.nagad) payParts.push(`নগদ: ${paymentAccounts.nagad}`);
+      if (paymentAccounts.rocket) payParts.push(`রকেট: ${paymentAccounts.rocket}`);
+      lines.push(`----------------`);
+      lines.push(`পেমেন্ট নম্বর: ${payParts.join(' | ')}`);
+    }
 
     const text = encodeURIComponent(lines.join('\n'));
     return intl ? `https://wa.me/${intl}?text=${text}` : `https://wa.me/?text=${text}`;
@@ -333,6 +350,26 @@ export function ReceiptModal({
             </p>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
+            <div className="inline-flex items-center p-0.5 bg-slate-100 rounded-full text-[11px] font-bold">
+              <button
+                type="button"
+                onClick={() => setReceiptFormat('a4')}
+                className={`px-2.5 py-1 rounded-full cursor-pointer ${
+                  receiptFormat === 'a4' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500'
+                }`}
+              >
+                A4 মেমো
+              </button>
+              <button
+                type="button"
+                onClick={() => setReceiptFormat('thermal')}
+                className={`px-2.5 py-1 rounded-full cursor-pointer ${
+                  receiptFormat === 'thermal' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500'
+                }`}
+              >
+                POS স্লিপ
+              </button>
+            </div>
             <button
               type="button"
               onClick={handleDownloadPdf}
@@ -417,9 +454,52 @@ export function ReceiptModal({
             </div>
           )}
 
-          {/* Authentic Printed Cash Memo Pad Preview (Pure White + Brand Colors) */}
-          <div className="p-3 sm:p-5 flex justify-center">
-            <div className="print-sheet w-full bg-white border border-rose-200 rounded-2xl sm:rounded-xl shadow-2xl p-4 sm:p-6 text-slate-900 space-y-3">
+          {/* Authentic Printed Cash Memo Pad Preview or 58/80mm Thermal POS Slip */}
+          {receiptFormat === 'thermal' ? (
+            <div className="p-4 flex justify-center">
+              <div className="print-sheet receipt-paper w-[300px] bg-white border border-dashed border-slate-400 p-4 text-slate-900 font-mono-num text-xs space-y-2 shadow-lg">
+                <div className="text-center border-b border-dashed border-slate-400 pb-2">
+                  <h3 className="font-display-bn text-base font-extrabold">{shop.shopName}</h3>
+                  {shop.shopAddress && <p className="text-[10px]">{shop.shopAddress}</p>}
+                  {shop.shopPhone && <p className="text-[10px]">মোবাইল: {formatNumberText(shop.shopPhone, fmt)}</p>}
+                </div>
+                <div className="text-[11px] border-b border-dashed border-slate-400 pb-2 space-y-0.5">
+                  <p><strong>ক্রেতা:</strong> {customer.name}</p>
+                  {customer.mobile && <p>মোবাইল: {formatNumberText(customer.mobile, fmt)}</p>}
+                  <p>তারিখ: {getTodayDateLabel(fmt)} · নং: {formatSerial(customer.serialNo, fmt)}</p>
+                </div>
+                <div className="border-b border-dashed border-slate-400 pb-2 space-y-1 text-[11px]">
+                  {orderedTransactions.slice(-8).map((tx) => (
+                    <div key={tx.id} className="flex justify-between gap-1">
+                      <span className="truncate">
+                        {tx.type === 'due_added' ? tx.material || 'বাকি' : tx.type === 'cash' ? 'নগদ জমা' : 'ব্যাংক জমা'}
+                      </span>
+                      <span className="font-bold shrink-0">
+                        {tx.type === 'due_added' ? '+' : '−'}৳{formatAmount(tx.amount, fmt)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <div className="space-y-0.5 text-[11px] border-b border-dashed border-slate-400 pb-2">
+                  <div className="flex justify-between"><span>মোট পাওনা:</span><span>৳ {formatAmount(customer.totalDue, fmt)}</span></div>
+                  <div className="flex justify-between"><span>মোট জমা:</span><span>৳ {formatAmount(totalPaid, fmt)}</span></div>
+                  <div className="flex justify-between text-sm font-extrabold pt-1">
+                    <span>অবশিষ্ট বাকি:</span><span>৳ {formatAmount(remaining, fmt)}</span>
+                  </div>
+                </div>
+                {paymentAccounts && (paymentAccounts.bkash || paymentAccounts.nagad || paymentAccounts.rocket) && (
+                  <div className="text-[10px] text-center border-b border-dashed border-slate-400 pb-2">
+                    {paymentAccounts.bkash && <div>বিকাশ: {paymentAccounts.bkash}</div>}
+                    {paymentAccounts.nagad && <div>নগদ: {paymentAccounts.nagad}</div>}
+                    {paymentAccounts.rocket && <div>রকেট: {paymentAccounts.rocket}</div>}
+                  </div>
+                )}
+                <p className="text-center text-[10px] pt-1">ধন্যবাদ, আবার আসবেন।</p>
+              </div>
+            </div>
+          ) : (
+            <div className="p-3 sm:p-5 flex justify-center">
+              <div className="print-sheet receipt-paper w-full bg-white border border-rose-200 rounded-2xl sm:rounded-xl shadow-2xl p-4 sm:p-6 text-slate-900 space-y-3">
               {/* 1. Split 2-Column Masthead */}
               <div className="grid grid-cols-12 gap-2 items-stretch pb-1">
                 {/* Left: Royal Crimson Shop Name, Tagline, Sky Pill Address */}
@@ -689,6 +769,19 @@ export function ReceiptModal({
                 <span className="font-semibold text-slate-900">{amountWordsText}</span>
               </div>
 
+              {paymentAccounts &&
+                (paymentAccounts.bkash ||
+                  paymentAccounts.nagad ||
+                  paymentAccounts.rocket ||
+                  paymentAccounts.bankDetails) && (
+                  <div className="px-3 py-1.5 rounded-xl bg-emerald-50/70 border border-emerald-200 text-[10px] sm:text-[11px] font-mono-num text-emerald-950 flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5">
+                    {paymentAccounts.bkash && <span><strong>বিকাশ:</strong> {paymentAccounts.bkash}</span>}
+                    {paymentAccounts.nagad && <span><strong>নগদ:</strong> {paymentAccounts.nagad}</span>}
+                    {paymentAccounts.rocket && <span><strong>রকেট:</strong> {paymentAccounts.rocket}</span>}
+                    {paymentAccounts.bankDetails && <span><strong>ব্যাংক:</strong> {paymentAccounts.bankDetails}</span>}
+                  </div>
+                )}
+
               {/* 6. 3-Column Signature Footer Bar */}
               <div className="pt-8 pb-1 grid grid-cols-3 items-end text-center text-xs sm:text-[13px] font-bold text-slate-700">
                 <div className="flex flex-col items-center">
@@ -707,6 +800,7 @@ export function ReceiptModal({
               </div>
             </div>
           </div>
+          )}
         </div>
       </div>
     </div>

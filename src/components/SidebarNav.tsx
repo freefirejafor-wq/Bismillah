@@ -3,8 +3,10 @@ import {
   BookOpen,
   Boxes,
   Building2,
+  Calculator,
   Camera,
   ChevronDown,
+  ClipboardList,
   Eye,
   EyeOff,
   FileText,
@@ -36,6 +38,7 @@ interface SidebarNavProps {
   isClosed: boolean;
   dueRemindersCount: number;
   lowStockCount: number;
+  pendingOrdersCount?: number;
   trashCount: number;
   pinEnabled: boolean;
   themeAccent: ThemeAccent;
@@ -60,6 +63,7 @@ export function SidebarNav({
   isClosed,
   dueRemindersCount,
   lowStockCount,
+  pendingOrdersCount = 0,
   trashCount,
   pinEnabled,
   themeAccent,
@@ -86,9 +90,11 @@ export function SidebarNav({
   }> = [
     { key: 'overview', label: 'ড্যাশবোর্ড ও গল্লা', icon: LayoutDashboard },
     { key: 'ledger', label: 'টালি ও বাকি খাতা', icon: BookOpen, badge: dueRemindersCount },
+    { key: 'orders', label: 'মালের অর্ডার বুক', icon: ClipboardList, badge: pendingOrdersCount },
     { key: 'cashmemo', label: 'মেমো ও চালান', icon: Receipt },
+    { key: 'calculator', label: 'ক্যালকুলেটর ও দরপত্র', icon: Calculator },
     { key: 'suppliers', label: 'মহাজন খাতা', icon: Building2 },
-    { key: 'expenses', label: 'দোকানের খরচ', icon: TrendingDown },
+    { key: 'expenses', label: 'খরচ ও স্টাফ হাজিরা', icon: TrendingDown },
     { key: 'stock', label: 'গোডাউন স্টক', icon: Boxes, badge: lowStockCount },
     { key: 'transactions', label: 'লেনদেন ইতিহাস', icon: ReceiptText },
     { key: 'insights', label: 'বিশ্লেষণ ও তাগাদা', icon: BellRing },

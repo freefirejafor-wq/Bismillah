@@ -11,7 +11,12 @@ import {
   X,
 } from 'lucide-react';
 import { auth } from '../firebase.ts';
-import type { HalkhataSession, NumeralFormat, ShopProfile } from '../types.ts';
+import type {
+  HalkhataSession,
+  NumeralFormat,
+  ShopPaymentAccounts,
+  ShopProfile,
+} from '../types.ts';
 import { generatePinSalt, getTodayDateLabel, hashPin, toEnDigits } from '../utils/bengali.ts';
 
 interface ShopSettingsModalProps {
@@ -37,6 +42,8 @@ interface ShopSettingsModalProps {
   onSavePinConfig?: (config: { pinEnabled: boolean; pinHash: string; pinSalt: string }) => Promise<void>;
   onExportJsonBackup?: () => void;
   onImportJsonBackup?: (fileContent: string) => Promise<string>;
+  paymentAccounts?: ShopPaymentAccounts;
+  onSavePaymentAccounts?: (accounts: ShopPaymentAccounts) => void;
 }
 
 export function ShopSettingsModal({
@@ -53,6 +60,8 @@ export function ShopSettingsModal({
   onSavePinConfig,
   onExportJsonBackup,
   onImportJsonBackup,
+  paymentAccounts,
+  onSavePaymentAccounts,
 }: ShopSettingsModalProps) {
   const [shopName, setShopName] = useState(shop.shopName);
   const [shopAddress, setShopAddress] = useState(shop.shopAddress);
@@ -84,6 +93,12 @@ export function ShopSettingsModal({
   const [importingBackup, setImportingBackup] = useState(false);
   const [backupMsg, setBackupMsg] = useState<string | null>(null);
 
+  const [bkash, setBkash] = useState(paymentAccounts?.bkash ?? '');
+  const [nagad, setNagad] = useState(paymentAccounts?.nagad ?? '');
+  const [rocket, setRocket] = useState(paymentAccounts?.rocket ?? '');
+  const [bankDetails, setBankDetails] = useState(paymentAccounts?.bankDetails ?? '');
+  const [paySavedMsg, setPaySavedMsg] = useState(false);
+
   useEffect(() => {
     if (!open) return;
     setShopName(shop.shopName);
@@ -103,7 +118,12 @@ export function ShopSettingsModal({
     setConfirmPin('');
     setPinMsg(null);
     setBackupMsg(null);
-  }, [open, shop, activeHalkhata]);
+    setBkash(paymentAccounts?.bkash ?? '');
+    setNagad(paymentAccounts?.nagad ?? '');
+    setRocket(paymentAccounts?.rocket ?? '');
+    setBankDetails(paymentAccounts?.bankDetails ?? '');
+    setPaySavedMsg(false);
+  }, [open, shop, activeHalkhata, paymentAccounts]);
 
   if (!open) return null;
 
@@ -688,6 +708,64 @@ export function ShopSettingsModal({
                   {backupMsg && (
                     <p className="text-xs font-semibold text-emerald-700">{backupMsg}</p>
                   )}
+                </div>
+              )}
+
+              {onSavePaymentAccounts && (
+                <div className="p-4 border border-slate-200/90 rounded-2xl bg-white/85 space-y-3">
+                  <p className="text-xs sm:text-sm font-bold text-slate-900">
+                    বিকাশ / নগদ / ব্যাংক পেমেন্ট নম্বর (রসিদ ও WhatsApp-এ দেখাবে)
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <input
+                      type="text"
+                      value={bkash}
+                      onChange={(e) => setBkash(e.target.value)}
+                      placeholder="বিকাশ নম্বর (যেমন: 01306-866334)"
+                      className="px-3 py-2 text-xs glass-input rounded-xl font-mono-num"
+                    />
+                    <input
+                      type="text"
+                      value={nagad}
+                      onChange={(e) => setNagad(e.target.value)}
+                      placeholder="নগদ নম্বর"
+                      className="px-3 py-2 text-xs glass-input rounded-xl font-mono-num"
+                    />
+                    <input
+                      type="text"
+                      value={rocket}
+                      onChange={(e) => setRocket(e.target.value)}
+                      placeholder="রকেট নম্বর (ঐচ্ছিক)"
+                      className="px-3 py-2 text-xs glass-input rounded-xl font-mono-num"
+                    />
+                    <input
+                      type="text"
+                      value={bankDetails}
+                      onChange={(e) => setBankDetails(e.target.value)}
+                      placeholder="ব্যাংক হিসাব (ঐচ্ছিক)"
+                      className="px-3 py-2 text-xs glass-input rounded-xl"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSavePaymentAccounts({
+                          bkash: bkash.trim(),
+                          nagad: nagad.trim(),
+                          rocket: rocket.trim(),
+                          bankDetails: bankDetails.trim(),
+                        });
+                        setPaySavedMsg(true);
+                      }}
+                      className="px-4 py-2 text-xs font-bold text-white glass-btn-crimson rounded-full cursor-pointer"
+                    >
+                      পেমেন্ট নম্বর সেভ করুন
+                    </button>
+                    {paySavedMsg && (
+                      <span className="text-xs font-bold text-emerald-700">✓ সেভ হয়েছে</span>
+                    )}
+                  </div>
                 </div>
               )}
             </div>

@@ -15,6 +15,8 @@ import { formatAmount, formatNumberText, toEnDigits } from '../utils/bengali.ts'
 interface StockViewProps {
   stockItems: StockItem[];
   shop: ShopProfile;
+  stockCosts?: Record<string, number>;
+  onSaveStockCost?: (materialId: string, cost: number) => void;
   onUpsertStockItem: (payload: {
     id?: string;
     materialId: string;
@@ -37,6 +39,8 @@ function parseDecimal(val: string): number {
 export function StockView({
   stockItems,
   shop,
+  stockCosts = {},
+  onSaveStockCost,
   onUpsertStockItem,
   onAdjustStock,
   onDeleteStockItem,
@@ -59,12 +63,26 @@ export function StockView({
   const [adjustAmount, setAdjustAmount] = useState('');
   const [editingMinId, setEditingMinId] = useState<string | null>(null);
   const [editingMinVal, setEditingMinVal] = useState('');
+  const [editingCostId, setEditingCostId] = useState<string | null>(null);
+  const [editingCostVal, setEditingCostVal] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const lowStockItems = useMemo(
     () => stockItems.filter((item) => item.quantity <= item.minThreshold),
     [stockItems]
   );
+
+  const stockValuation = useMemo(() => {
+    let sellTotal = 0;
+    let buyTotal = 0;
+    stockItems.forEach((item) => {
+      const sellRate = shop.materialRates?.[item.materialId] || 0;
+      const buyRate = stockCosts[item.materialId] || 0;
+      sellTotal += Math.round(item.quantity * sellRate);
+      buyTotal += Math.round(item.quantity * buyRate);
+    });
+    return { sellTotal, buyTotal, estProfit: Math.max(0, sellTotal - buyTotal) };
+  }, [stockItems, shop.materialRates, stockCosts]);
 
   const handleMaterialChange = (nextMatId: string) => {
     setMaterialId(nextMatId);
@@ -153,25 +171,33 @@ export function StockView({
     <div className="space-y-4">
       {/* Top Summary Banner */}
       <section className="glass-panel rounded-[28px] overflow-hidden">
-        <div className="grid grid-cols-2 divide-x divide-slate-200/80 py-5 px-4 text-center">
+        <div className="grid grid-cols-3 divide-x divide-slate-200/80 py-5 px-3 text-center">
           <div className="px-2">
-            <p className="font-display-bn text-2xl sm:text-3xl font-extrabold text-slate-900 font-mono-num">
+            <p className="font-display-bn text-xl sm:text-3xl font-extrabold text-slate-900 font-mono-num">
               {formatNumberText(stockItems.length, fmt)} টি
             </p>
-            <p className="mt-1 text-xs sm:text-sm font-semibold text-slate-600">
-              মোট মালামালের ধরন
+            <p className="mt-1 text-[11px] sm:text-sm font-semibold text-slate-600">
+              মোট মালামাল
             </p>
           </div>
           <div className="px-2">
             <p
-              className={`font-display-bn text-2xl sm:text-3xl font-extrabold font-mono-num ${
+              className={`font-display-bn text-xl sm:text-3xl font-extrabold font-mono-num ${
                 lowStockItems.length > 0 ? 'text-[#B91C1C]' : 'text-emerald-700'
               }`}
             >
               {formatNumberText(lowStockItems.length, fmt)} টি
             </p>
-            <p className="mt-1 text-xs sm:text-sm font-semibold text-slate-600">
-              লো-স্টক সতর্কতা
+            <p className="mt-1 text-[11px] sm:text-sm font-semibold text-slate-600">
+              লো-স্টক
+            </p>
+          </div>
+          <div className="px-2">
+            <p className="font-display-bn text-xl sm:text-3xl font-extrabold text-emerald-700 font-mono-num">
+              ৳ {formatAmount(stockValuation.buyTotal || stockValuation.sellTotal, fmt)}
+            </p>
+            <p className="mt-1 text-[11px] sm:text-sm font-semibold text-slate-600">
+              {stockValuation.buyTotal > 0 ? 'গোডাউন কেনা মূল্য' : 'আনুমানিক বিক্রি মূল্য'}
             </p>
           </div>
         </div>
@@ -419,8 +445,51 @@ export function StockView({
                     </div>
                     {estValue > 0 && (
                       <p className="text-[11px] text-slate-500 font-mono-num mt-0.5">
-                        আনুমানিক মূল্য: ৳ {formatAmount(estValue, fmt)}
+                        বিক্রি মূল্য: ৳ {formatAmount(estValue, fmt)}
                       </p>
+                    )}
+                    {onSaveStockCost && (
+                      <div className="mt-1">
+                        {editingCostId === item.id ? (
+                          <div className="flex items-center gap-1">
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              value={editingCostVal}
+                              onChange={(e) => setEditingCostVal(e.target.value)}
+                              placeholder="কেনা দর"
+                              className="w-20 px-2 py-0.5 text-[11px] glass-input rounded-lg font-mono-num"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onSaveStockCost(item.materialId, parseDecimal(editingCostVal));
+                                setEditingCostId(null);
+                              }}
+                              className="px-2 py-0.5 text-[10px] font-bold bg-emerald-600 text-white rounded-lg cursor-pointer"
+                            >
+                              সেভ
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingCostId(item.id);
+                              setEditingCostVal(String(stockCosts[item.materialId] || ''));
+                            }}
+                            className="text-[11px] font-semibold text-indigo-700 hover:underline cursor-pointer font-mono-num"
+                          >
+                            {stockCosts[item.materialId] > 0
+                              ? `কেনা দর: ৳${formatAmount(stockCosts[item.materialId], fmt)}${
+                                  unitRate && unitRate > stockCosts[item.materialId]
+                                    ? ` · লাভ +৳${formatAmount(unitRate - stockCosts[item.materialId], fmt)}`
+                                    : ''
+                                }`
+                              : '+ কেনা দর সেট করুন'}
+                          </button>
+                        )}
+                      </div>
                     )}
                   </div>
 

@@ -45,6 +45,8 @@ interface CustomerDetailModalProps {
   shop: ShopProfile;
   halkhata: HalkhataSession;
   isClosed: boolean;
+  creditLimit?: number;
+  onUpdateCreditLimit?: (customerId: string, limit: number) => void;
   onClose: () => void;
   onSubmitTransaction: (payload: TransactionSubmitPayload) => Promise<void>;
   onSubmitTransactions?: (payloads: TransactionSubmitPayload[]) => Promise<void>;
@@ -86,6 +88,8 @@ export function CustomerDetailModal({
   shop,
   halkhata,
   isClosed,
+  creditLimit = 0,
+  onUpdateCreditLimit,
   onClose,
   onSubmitTransaction,
   onSubmitTransactions,
@@ -115,6 +119,8 @@ export function CustomerDetailModal({
 
   const [saving, setSaving] = useState(false);
   const [savingPromiseDate, setSavingPromiseDate] = useState(false);
+  const [editingLimit, setEditingLimit] = useState(false);
+  const [limitInput, setLimitInput] = useState('');
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmDeleteTxId, setConfirmDeleteTxId] = useState<string | null>(null);
@@ -631,6 +637,67 @@ export function CustomerDetailModal({
                   </button>
                 )}
               </div>
+            )}
+          </div>
+        )}
+
+        {/* Credit Limit Bar & Exceeded Alert */}
+        {onUpdateCreditLimit && (
+          <div
+            className={`px-5 py-2 border-b border-slate-200/75 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0 ${
+              creditLimit > 0 && currentRemaining >= creditLimit ? 'bg-rose-50/90' : 'bg-slate-50/70'
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              <span className="font-bold text-slate-700">বাকির সীমা (Credit Limit):</span>
+              {creditLimit > 0 ? (
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[11px] font-bold font-mono-num ${
+                    currentRemaining >= creditLimit
+                      ? 'bg-[#B91C1C] text-white'
+                      : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                  }`}
+                >
+                  ৳ {formatAmount(creditLimit, fmt)}
+                  {currentRemaining >= creditLimit ? ' (সীমা অতিক্রম!)' : ''}
+                </span>
+              ) : (
+                <span className="text-[11px] text-slate-400">নির্ধারিত নেই</span>
+              )}
+            </div>
+
+            {editingLimit ? (
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={limitInput}
+                  onChange={(e) => setLimitInput(e.target.value)}
+                  placeholder="যেমন: 50000"
+                  className="w-24 px-2 py-1 text-[11px] glass-input rounded-lg font-mono-num"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    onUpdateCreditLimit(customer.id, parseFlexibleNumber(limitInput));
+                    setEditingLimit(false);
+                  }}
+                  className="px-2.5 py-1 text-[11px] font-bold bg-emerald-600 text-white rounded-lg cursor-pointer"
+                >
+                  সেভ
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setLimitInput(creditLimit > 0 ? String(creditLimit) : '');
+                  setEditingLimit(true);
+                }}
+                className="text-[11px] font-bold text-[#991B1B] hover:underline cursor-pointer"
+              >
+                {creditLimit > 0 ? 'পরিবর্তন' : '+ সীমা সেট করুন'}
+              </button>
             )}
           </div>
         )}

@@ -4,9 +4,11 @@ import {
   ArrowRight,
   Boxes,
   Building2,
+  Calculator,
   CalendarClock,
   Camera,
   Check,
+  ClipboardList,
   Edit3,
   FileText,
   Landmark,
@@ -383,15 +385,17 @@ export function OverviewView({
 
       {/* Quick Tools Launchpad */}
       <section className="glass-card rounded-3xl p-4">
-        <div className="grid grid-cols-4 sm:grid-cols-8 gap-2 text-center">
+        <div className="grid grid-cols-5 sm:grid-cols-10 gap-2 text-center">
           {[
             { label: 'টালি খাতা', icon: Wallet, tone: 'bg-rose-50 text-rose-700 border-rose-200', onClick: () => onNavigate('ledger') },
+            { label: 'মালের অর্ডার', icon: ClipboardList, tone: 'bg-amber-50 text-amber-700 border-amber-200', onClick: () => onNavigate('orders') },
             { label: 'মেমো/চালান', icon: Receipt, tone: 'bg-sky-50 text-sky-700 border-sky-200', onClick: () => onNavigate('cashmemo') },
+            { label: 'ক্যালকুলেটর', icon: Calculator, tone: 'bg-violet-50 text-violet-700 border-violet-200', onClick: () => onNavigate('calculator') },
             { label: 'মহাজন খাতা', icon: Building2, tone: 'bg-indigo-50 text-indigo-700 border-indigo-200', onClick: () => onNavigate('suppliers') },
-            { label: 'দোকান খরচ', icon: TrendingDown, tone: 'bg-amber-50 text-amber-700 border-amber-200', onClick: () => onNavigate('expenses') },
+            { label: 'খরচ ও স্টাফ', icon: TrendingDown, tone: 'bg-orange-50 text-orange-700 border-orange-200', onClick: () => onNavigate('expenses') },
             { label: 'গোডাউন স্টক', icon: Boxes, tone: 'bg-emerald-50 text-emerald-700 border-emerald-200', onClick: () => onNavigate('stock') },
             { label: 'AI স্ক্যান', icon: Camera, tone: 'bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200', onClick: onOpenScanner, disabled: isClosed },
-            { label: 'বাজার দর', icon: Tag, tone: 'bg-orange-50 text-orange-700 border-orange-200', onClick: onOpenMarketRates },
+            { label: 'বাজার দর', icon: Tag, tone: 'bg-yellow-50 text-yellow-700 border-yellow-200', onClick: onOpenMarketRates },
             { label: 'A4 PDF', icon: FileText, tone: 'bg-teal-50 text-teal-700 border-teal-200', onClick: () => onNavigate('pdf') },
           ].map((tool) => {
             const Icon = tool.icon;

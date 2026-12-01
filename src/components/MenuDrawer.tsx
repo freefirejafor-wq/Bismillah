@@ -2,8 +2,10 @@ import {
   BookOpen,
   Boxes,
   Building2,
+  Calculator,
   Camera,
   ChevronRight,
+  ClipboardList,
   Crown,
   Download,
   Eye,
@@ -185,6 +187,24 @@ export function MenuDrawer({
             >
               <BookOpen className="w-4 h-4 text-slate-500" />
               <span>বাকি ও কাস্টমার খাতা</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleGo('orders')}
+              className="w-full px-3 py-2.5 rounded-2xl hover:bg-slate-100/90 flex items-center gap-3.5 text-sm font-semibold text-slate-800 cursor-pointer text-left transition-colors"
+            >
+              <ClipboardList className="w-4 h-4 text-amber-600" />
+              <span>মালের অর্ডার ও ডেলিভারি বুক</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleGo('calculator')}
+              className="w-full px-3 py-2.5 rounded-2xl hover:bg-slate-100/90 flex items-center gap-3.5 text-sm font-semibold text-slate-800 cursor-pointer text-left transition-colors"
+            >
+              <Calculator className="w-4 h-4 text-sky-600" />
+              <span>CFT/রড ক্যালকুলেটর ও দরপত্র</span>
             </button>
 
             <button

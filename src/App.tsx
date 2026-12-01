@@ -19,9 +19,11 @@ import {
   BookOpen,
   Boxes,
   Building2,
+  Calculator,
   CalendarClock,
   Camera,
   ChevronDown,
+  ClipboardList,
   Download,
   Eye,
   EyeOff,
@@ -62,9 +64,15 @@ import type {
   Expense,
   FilterStatus,
   HalkhataSession,
+  MaterialOrder,
+  MaterialOrderStatus,
   NumeralFormat,
+  Quotation,
   ScannedCustomerDraft,
+  ShopPaymentAccounts,
   ShopProfile,
+  StaffAttendanceLog,
+  StaffMember,
   StockItem,
   Supplier,
   SupplierTransaction,
@@ -147,6 +155,12 @@ const PinLockOverlay = lazy(() =>
 );
 const OverviewView = lazy(() =>
   import('./components/OverviewView.tsx').then((m) => ({ default: m.OverviewView }))
+);
+const OrdersView = lazy(() =>
+  import('./components/OrdersView.tsx').then((m) => ({ default: m.OrdersView }))
+);
+const CalculatorView = lazy(() =>
+  import('./components/CalculatorView.tsx').then((m) => ({ default: m.CalculatorView }))
 );
 
 type CustomerSortBy = 'serial' | 'due_desc' | 'due_asc' | 'name';
@@ -234,6 +248,18 @@ export default function App() {
     return { themeAccent: 'crimson', colorMode: 'light', hideBalances: false };
   });
   const [cashRegisterMap, setCashRegisterMap] = useState<Record<string, number>>({});
+  const [orders, setOrders] = useState<MaterialOrder[]>([]);
+  const [quotations, setQuotations] = useState<Quotation[]>([]);
+  const [staffMembers, setStaffMembers] = useState<StaffMember[]>([]);
+  const [staffLogs, setStaffLogs] = useState<StaffAttendanceLog[]>([]);
+  const [stockCosts, setStockCosts] = useState<Record<string, number>>({});
+  const [creditLimits, setCreditLimits] = useState<Record<string, number>>({});
+  const [paymentAccounts, setPaymentAccounts] = useState<ShopPaymentAccounts>({
+    bkash: '',
+    nagad: '',
+    rocket: '',
+    bankDetails: '',
+  });
 
   const [customerModalOpen, setCustomerModalOpen] = useState(false);
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
@@ -302,12 +328,32 @@ export default function App() {
       setLocalPromiseDates({});
       setLocalPinConfig(null);
       setCashRegisterMap({});
+      setOrders([]);
+      setQuotations([]);
+      setStaffMembers([]);
+      setStaffLogs([]);
+      setStockCosts({});
+      setCreditLimits({});
+      setPaymentAccounts({ bkash: '', nagad: '', rocket: '', bankDetails: '' });
       return;
     }
     const uid = user.uid;
     setLocalPromiseDates(loadLocalMap<string>(uid, 'promiseDates'));
     setLocalPinConfig(loadLocalPinConfig(uid));
     setCashRegisterMap(loadLocalMap<number>(uid, 'cashRegister'));
+    setOrders(loadLocalList<MaterialOrder>(uid, 'orders'));
+    setQuotations(loadLocalList<Quotation>(uid, 'quotations'));
+    setStaffMembers(loadLocalList<StaffMember>(uid, 'staffMembers'));
+    setStaffLogs(loadLocalList<StaffAttendanceLog>(uid, 'staffLogs'));
+    setStockCosts(loadLocalMap<number>(uid, 'stockCosts'));
+    setCreditLimits(loadLocalMap<number>(uid, 'creditLimits'));
+    const savedPay = loadLocalMap<string>(uid, 'paymentAccounts');
+    setPaymentAccounts({
+      bkash: savedPay.bkash ?? '',
+      nagad: savedPay.nagad ?? '',
+      rocket: savedPay.rocket ?? '',
+      bankDetails: savedPay.bankDetails ?? '',
+    });
   }, [authReady, user, emailVerified]);
 
   // Bootstrap shop + initial 22 customers from uploaded sheet on first login
@@ -1938,7 +1984,7 @@ export default function App() {
 
   const handleExportJsonBackup = () => {
     const payload = {
-      version: 2,
+      version: 3,
       exportedAt: new Date().toISOString(),
       shopName: shop.shopName,
       halkhataTitle: activeHalkhata.title,
@@ -1950,6 +1996,13 @@ export default function App() {
       supplierTransactions,
       cashMemos,
       stockItems,
+      orders,
+      quotations,
+      staffMembers,
+      staffLogs,
+      stockCosts,
+      creditLimits,
+      paymentAccounts,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
       type: 'application/json;charset=utf-8;',
@@ -2066,6 +2119,48 @@ export default function App() {
         });
         restoredStock += 1;
       }
+    }
+
+    if (Array.isArray(parsed.orders)) {
+      const next = parsed.orders as MaterialOrder[];
+      setOrders(next);
+      saveLocalList(user.uid, 'orders', next);
+    }
+    if (Array.isArray(parsed.quotations)) {
+      const next = parsed.quotations as Quotation[];
+      setQuotations(next);
+      saveLocalList(user.uid, 'quotations', next);
+    }
+    if (Array.isArray(parsed.staffMembers)) {
+      const next = parsed.staffMembers as StaffMember[];
+      setStaffMembers(next);
+      saveLocalList(user.uid, 'staffMembers', next);
+    }
+    if (Array.isArray(parsed.staffLogs)) {
+      const next = parsed.staffLogs as StaffAttendanceLog[];
+      setStaffLogs(next);
+      saveLocalList(user.uid, 'staffLogs', next);
+    }
+    if (parsed.stockCosts && typeof parsed.stockCosts === 'object') {
+      const next = parsed.stockCosts as Record<string, number>;
+      setStockCosts(next);
+      saveLocalMap(user.uid, 'stockCosts', next);
+    }
+    if (parsed.creditLimits && typeof parsed.creditLimits === 'object') {
+      const next = parsed.creditLimits as Record<string, number>;
+      setCreditLimits(next);
+      saveLocalMap(user.uid, 'creditLimits', next);
+    }
+    if (parsed.paymentAccounts && typeof parsed.paymentAccounts === 'object') {
+      const p = parsed.paymentAccounts as Partial<ShopPaymentAccounts>;
+      const next: ShopPaymentAccounts = {
+        bkash: String(p.bkash ?? ''),
+        nagad: String(p.nagad ?? ''),
+        rocket: String(p.rocket ?? ''),
+        bankDetails: String(p.bankDetails ?? ''),
+      };
+      setPaymentAccounts(next);
+      saveLocalMap(user.uid, 'paymentAccounts', { ...next });
     }
 
     return `রিস্টোর সম্পন্ন: নতুন কাস্টমার ${formatNumberText(restoredCustomers, fmt)} জন, খরচ ${formatNumberText(restoredExpenses, fmt)}টি, মহাজন ${formatNumberText(restoredSuppliers, fmt)} জন, স্টক ${formatNumberText(restoredStock, fmt)}টি।`;
@@ -2337,6 +2432,89 @@ export default function App() {
     saveLocalMap(user.uid, 'cashRegister', next);
   };
 
+  // --- V3.0 Orders, Quotations, Staff, Stock Cost, Credit Limits & Payment Accounts Handlers ---
+  const handleAddOrder = (order: Omit<MaterialOrder, 'id'>) => {
+    const next = [{ id: createClientId('ord'), ...order }, ...orders];
+    setOrders(next);
+    saveLocalList(user.uid, 'orders', next);
+  };
+
+  const handleUpdateOrderStatus = (
+    orderId: string,
+    status: MaterialOrderStatus,
+    convertedMemoNo?: string
+  ) => {
+    const next = orders.map((o) =>
+      o.id === orderId
+        ? { ...o, status, ...(convertedMemoNo ? { convertedMemoNo } : {}) }
+        : o
+    );
+    setOrders(next);
+    saveLocalList(user.uid, 'orders', next);
+  };
+
+  const handleDeleteOrder = (orderId: string) => {
+    const next = orders.filter((o) => o.id !== orderId);
+    setOrders(next);
+    saveLocalList(user.uid, 'orders', next);
+  };
+
+  const handleAddQuotation = (quote: Omit<Quotation, 'id'>) => {
+    const next = [{ id: createClientId('qt'), ...quote }, ...quotations];
+    setQuotations(next);
+    saveLocalList(user.uid, 'quotations', next);
+  };
+
+  const handleDeleteQuotation = (quoteId: string) => {
+    const next = quotations.filter((q) => q.id !== quoteId);
+    setQuotations(next);
+    saveLocalList(user.uid, 'quotations', next);
+  };
+
+  const handleAddStaff = (member: Omit<StaffMember, 'id'>) => {
+    const next = [...staffMembers, { id: createClientId('stf'), ...member }];
+    setStaffMembers(next);
+    saveLocalList(user.uid, 'staffMembers', next);
+  };
+
+  const handleDeleteStaff = (staffId: string) => {
+    const next = staffMembers.filter((m) => m.id !== staffId);
+    setStaffMembers(next);
+    saveLocalList(user.uid, 'staffMembers', next);
+  };
+
+  const handleSaveStaffLog = (log: Omit<StaffAttendanceLog, 'id'>) => {
+    const filtered = staffLogs.filter(
+      (l) => !(l.staffId === log.staffId && l.isoDate === log.isoDate)
+    );
+    const next = [{ id: createClientId('stflog'), ...log }, ...filtered];
+    setStaffLogs(next);
+    saveLocalList(user.uid, 'staffLogs', next);
+  };
+
+  const handleSaveStockCost = (materialId: string, cost: number) => {
+    const next = { ...stockCosts, [materialId]: cost };
+    setStockCosts(next);
+    saveLocalMap(user.uid, 'stockCosts', next);
+  };
+
+  const handleUpdateCreditLimit = (customerId: string, limit: number) => {
+    const next = { ...creditLimits };
+    if (limit > 0) next[customerId] = limit;
+    else delete next[customerId];
+    setCreditLimits(next);
+    saveLocalMap(user.uid, 'creditLimits', next);
+  };
+
+  const handleSavePaymentAccounts = (accounts: ShopPaymentAccounts) => {
+    setPaymentAccounts(accounts);
+    saveLocalMap(user.uid, 'paymentAccounts', { ...accounts });
+  };
+
+  const pendingOrdersCount = orders.filter(
+    (o) => o.status === 'pending' || o.status === 'dispatched'
+  ).length;
+
   const handleChangeAccent = (themeAccent: ThemeAccent) => {
     setUiPrefs((prev) => ({ ...prev, themeAccent }));
   };
@@ -2355,9 +2533,11 @@ export default function App() {
   const activeTabTitle: Record<ActiveTab, string> = {
     overview: 'বিজনেস ড্যাশবোর্ড ও দৈনিক গল্লা',
     ledger: 'টালি ও কাস্টমার বাকি খাতা',
+    orders: 'মালের অর্ডার ও ডেলিভারি বুক',
+    calculator: 'নির্মাণ ক্যালকুলেটর ও দরপত্র',
     cashmemo: 'নগদ ক্যাশ মেমো ও ডেলিভারি চালান',
     suppliers: 'মহাজন / সাপ্লায়ার খাতা',
-    expenses: 'দোকান খরচ',
+    expenses: 'দোকান খরচ ও স্টাফ হাজিরা',
     stock: 'গোডাউন স্টক ও মালামাল',
     transactions: 'সকল লেনদেনের ইতিহাস',
     insights: 'বিশ্লেষণ ও গ্রুপ তাগাদা',
@@ -2390,6 +2570,7 @@ export default function App() {
         isClosed={isClosed}
         dueRemindersCount={dueReminders.length}
         lowStockCount={lowStockItems.length}
+        pendingOrdersCount={pendingOrdersCount}
         trashCount={trashItems.length}
         pinEnabled={effectivePinConfig.pinEnabled}
         themeAccent={uiPrefs.themeAccent}
@@ -2731,7 +2912,9 @@ export default function App() {
               <section className="no-print flex items-center gap-2 overflow-x-auto pb-1">
                 {[
                   { label: 'ড্যাশবোর্ড', icon: LayoutDashboard, onClick: () => setActiveTab('overview') },
+                  { label: 'মালের অর্ডার', icon: ClipboardList, onClick: () => setActiveTab('orders') },
                   { label: 'মেমো/চালান', icon: Receipt, onClick: () => setActiveTab('cashmemo') },
+                  { label: 'ক্যালকুলেটর', icon: Calculator, onClick: () => setActiveTab('calculator') },
                   { label: 'দোকান খরচ', icon: TrendingDown, onClick: () => setActiveTab('expenses') },
                   { label: 'মহাজন', icon: Building2, onClick: () => setActiveTab('suppliers') },
                   { label: 'স্টক', icon: Boxes, onClick: () => setActiveTab('stock') },
@@ -2991,6 +3174,32 @@ export default function App() {
               />
             )}
 
+            {activeTab === 'orders' && (
+              <OrdersView
+                orders={orders}
+                customers={customersWithDates}
+                suppliers={suppliers}
+                stockItems={stockItems}
+                shop={shop}
+                isClosed={isClosed}
+                onAddOrder={handleAddOrder}
+                onUpdateOrderStatus={handleUpdateOrderStatus}
+                onDeleteOrder={handleDeleteOrder}
+                onCreateCashMemo={handleCreateCashMemo}
+              />
+            )}
+
+            {activeTab === 'calculator' && (
+              <CalculatorView
+                quotations={quotations}
+                customers={customersWithDates}
+                shop={shop}
+                onAddQuotation={handleAddQuotation}
+                onDeleteQuotation={handleDeleteQuotation}
+                onCreateCashMemo={handleCreateCashMemo}
+              />
+            )}
+
             {activeTab === 'insights' && (
               <InsightsView
                 customers={customersWithDates}
@@ -3024,8 +3233,13 @@ export default function App() {
                 transactions={transactions}
                 cashMemos={cashMemos}
                 shop={shop}
+                staffMembers={staffMembers}
+                staffLogs={staffLogs}
                 onAddExpense={handleAddExpense}
                 onDeleteExpense={handleDeleteExpense}
+                onAddStaff={handleAddStaff}
+                onDeleteStaff={handleDeleteStaff}
+                onSaveStaffLog={handleSaveStaffLog}
               />
             )}
 
@@ -3055,6 +3269,8 @@ export default function App() {
               <StockView
                 stockItems={stockItems}
                 shop={shop}
+                stockCosts={stockCosts}
+                onSaveStockCost={handleSaveStockCost}
                 onUpsertStockItem={handleUpsertStockItem}
                 onAdjustStock={handleAdjustStock}
                 onDeleteStockItem={handleDeleteStockItem}
@@ -3205,6 +3421,8 @@ export default function App() {
             shop={shop}
             halkhata={activeHalkhata}
             isClosed={isClosed}
+            creditLimit={creditLimits[selectedCustomerId] ?? 0}
+            onUpdateCreditLimit={handleUpdateCreditLimit}
             onClose={() => setSelectedCustomerId(null)}
             onSubmitTransaction={handlePaymentSubmit}
             onSubmitTransactions={handleBatchTransactionsSubmit}
@@ -3227,6 +3445,7 @@ export default function App() {
             transactions={transactions}
             shop={shop}
             halkhata={activeHalkhata}
+            paymentAccounts={paymentAccounts}
             onClose={() => setReceiptCustomer(null)}
           />
         )}
@@ -3256,6 +3475,8 @@ export default function App() {
             onSavePinConfig={handleSavePinConfig}
             onExportJsonBackup={handleExportJsonBackup}
             onImportJsonBackup={handleImportJsonBackup}
+            paymentAccounts={paymentAccounts}
+            onSavePaymentAccounts={handleSavePaymentAccounts}
           />
         )}
 

@@ -43,6 +43,7 @@ import {
   getTodayDateLabel,
   getTodayIsoDate,
   isTodayDateStr,
+  parseDateStrToIso,
 } from '../utils/bengali.ts';
 
 interface InsightsViewProps {
@@ -198,6 +199,32 @@ export function InsightsView({
       .sort((a, b) => getRemainingBalance(b) - getRemainingBalance(a))
       .slice(0, 8);
   }, [customers]);
+
+  const dormantCustomers = useMemo(() => {
+    const lastPayMap = new Map<string, string>();
+    transactions.forEach((tx) => {
+      if (tx.type !== 'cash' && tx.type !== 'bank') return;
+      const iso = parseDateStrToIso(tx.dateStr);
+      if (!iso) return;
+      const prev = lastPayMap.get(tx.customerId);
+      if (!prev || iso > prev) lastPayMap.set(tx.customerId, iso);
+    });
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - 30);
+    const cutoffIso = `${cutoff.getFullYear()}-${String(cutoff.getMonth() + 1).padStart(
+      2,
+      '0'
+    )}-${String(cutoff.getDate()).padStart(2, '0')}`;
+
+    return customers
+      .filter((c) => {
+        if (getRemainingBalance(c) <= 0) return false;
+        const lastPay = lastPayMap.get(c.id);
+        return !lastPay || lastPay <= cutoffIso;
+      })
+      .sort((a, b) => getRemainingBalance(b) - getRemainingBalance(a))
+      .slice(0, 6);
+  }, [customers, transactions]);
 
   const todayCollectedTotal = todaySummary.cash + todaySummary.bank;
 
@@ -735,6 +762,68 @@ export function InsightsView({
           </div>
         )}
       </section>
+
+      {/* Dormant / 30+ Days No Payment Customers */}
+      {dormantCustomers.length > 0 && (
+        <section className="glass-card rounded-3xl overflow-hidden">
+          <div className="px-5 py-4 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2 bg-amber-50/75">
+            <div>
+              <h3 className="font-display-bn text-base font-bold text-amber-950">
+                ৩০+ দিন আদায়হীন বকেয়া (জরুরি তাগাদা)
+              </h3>
+              <p className="text-xs text-amber-800">
+                গত ৩০ দিনে কোনো জমা পাওয়া যায়নি — এমন শীর্ষ {formatNumberText(dormantCustomers.length, fmt)} জন কাস্টমার
+              </p>
+            </div>
+          </div>
+          <div className="divide-y divide-slate-200/75">
+            {dormantCustomers.map((c) => {
+              const rem = getRemainingBalance(c);
+              const waHref = buildWhatsAppReminderUrl(c, shop.shopName, halkhata.dateLabel);
+              return (
+                <div key={c.id} className="px-4 sm:px-5 py-3 flex items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => onSelectCustomer(c)}
+                    className="text-left min-w-0 flex-1 cursor-pointer"
+                  >
+                    <p className="font-bold text-sm text-slate-900 truncate">{c.name}</p>
+                    <p className="text-[11px] text-slate-500 truncate">
+                      {c.address || 'ঠিকানা নেই'}
+                      {c.mobile ? ` · ${formatNumberText(c.mobile, fmt)}` : ''}
+                    </p>
+                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="font-bold text-sm text-[#B91C1C] font-mono-num">
+                      ৳ {formatAmount(rem, fmt)}
+                    </span>
+                    {waHref && (
+                      <a
+                        href={waHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="p-2 rounded-full bg-green-50 text-green-700 border border-green-200"
+                        title="WhatsApp তাগাদা"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                      </a>
+                    )}
+                    {!isClosed && (
+                      <button
+                        type="button"
+                        onClick={() => onQuickPay(c)}
+                        className="px-3 py-1.5 rounded-full bg-emerald-600 text-white text-xs font-bold cursor-pointer"
+                      >
+                        জমা
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
     </div>
   );
 }
