@@ -249,6 +249,53 @@ service cloud.firestore {
       && data.deletedAt is timestamp;
     }
 
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+        'ownerId', 'orderNo', 'customerName', 'deliveryIsoDate', 'items', 'totalAmount', 'advancePaid', 'status', 'createdIsoDate'
+      ])
+      && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+      && data.orderNo is string && data.orderNo.size() >= 1 && data.orderNo.size() <= 40
+      && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120
+      && data.items is list && data.items.size() >= 1 && data.items.size() <= 30
+      && data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 1000000000
+      && data.advancePaid is number && data.advancePaid >= 0 && data.advancePaid <= 1000000000
+      && data.status is string && (data.status == 'pending' || data.status == 'dispatched' || data.status == 'delivered' || data.status == 'cancelled');
+    }
+
+    function isValidQuotation(data) {
+      return data.keys().hasAll([
+        'ownerId', 'quoteNo', 'customerName', 'dateStr', 'isoDate', 'items', 'totalAmount'
+      ])
+      && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+      && data.quoteNo is string && data.quoteNo.size() >= 1 && data.quoteNo.size() <= 40
+      && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120
+      && data.items is list && data.items.size() >= 1 && data.items.size() <= 40
+      && data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 1000000000;
+    }
+
+    function isValidStaffMember(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'role', 'mobile', 'dailyWage'])
+      && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+      && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+      && data.dailyWage is number && data.dailyWage >= 0 && data.dailyWage <= 100000000;
+    }
+
+    function isValidStaffLog(data) {
+      return data.keys().hasAll(['ownerId', 'staffId', 'staffName', 'isoDate', 'status', 'wageAmount', 'advancePaid', 'note'])
+      && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+      && data.staffId is string && isValidId(data.staffId)
+      && data.isoDate is string && data.isoDate.size() >= 1 && data.isoDate.size() <= 20
+      && data.wageAmount is number && data.wageAmount >= 0 && data.wageAmount <= 100000000
+      && data.advancePaid is number && data.advancePaid >= 0 && data.advancePaid <= 100000000;
+    }
+
+    function isValidShopSetting(data) {
+      return data.keys().hasAll(['ownerId', 'data', 'updatedAt'])
+      && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+      && data.data is map
+      && data.updatedAt is timestamp;
+    }
+
     // Master Gate Helpers
     function shopOwned(shopId) {
       return exists(/databases/$(database)/documents/shops/$(shopId))
@@ -433,6 +480,57 @@ service cloud.firestore {
           && shopOwned(shopId);
         allow update: if false;
         allow delete: if isValidId(shopId) && isValidId(trashId) && isShopOwner(shopId);
+      }
+
+      // /shops/{shopId}/orders/{orderId}
+      match /orders/{orderId} {
+        allow get: if isValidId(shopId) && isValidId(orderId) && isShopOwner(shopId);
+        allow list: if isShopOwner(shopId) && resource.data.ownerId == request.auth.uid;
+        allow create, update: if isValidId(shopId) && isValidId(orderId) && isShopOwner(shopId)
+          && isValidOrder(incoming())
+          && shopOwned(shopId);
+        allow delete: if isValidId(shopId) && isValidId(orderId) && isShopOwner(shopId);
+      }
+
+      // /shops/{shopId}/quotations/{quoteId}
+      match /quotations/{quoteId} {
+        allow get: if isValidId(shopId) && isValidId(quoteId) && isShopOwner(shopId);
+        allow list: if isShopOwner(shopId) && resource.data.ownerId == request.auth.uid;
+        allow create, update: if isValidId(shopId) && isValidId(quoteId) && isShopOwner(shopId)
+          && isValidQuotation(incoming())
+          && shopOwned(shopId);
+        allow delete: if isValidId(shopId) && isValidId(quoteId) && isShopOwner(shopId);
+      }
+
+      // /shops/{shopId}/staffMembers/{staffId}
+      match /staffMembers/{staffId} {
+        allow get: if isValidId(shopId) && isValidId(staffId) && isShopOwner(shopId);
+        allow list: if isShopOwner(shopId) && resource.data.ownerId == request.auth.uid;
+        allow create, update: if isValidId(shopId) && isValidId(staffId) && isShopOwner(shopId)
+          && isValidStaffMember(incoming())
+          && shopOwned(shopId);
+        allow delete: if isValidId(shopId) && isValidId(staffId) && isShopOwner(shopId);
+      }
+
+      // /shops/{shopId}/staffLogs/{logId}
+      match /staffLogs/{logId} {
+        allow get: if isValidId(shopId) && isValidId(logId) && isShopOwner(shopId);
+        allow list: if isShopOwner(shopId) && resource.data.ownerId == request.auth.uid;
+        allow create, update: if isValidId(shopId) && isValidId(logId) && isShopOwner(shopId)
+          && isValidStaffLog(incoming())
+          && shopOwned(shopId);
+        allow delete: if isValidId(shopId) && isValidId(logId) && isShopOwner(shopId);
+      }
+
+      // /shops/{shopId}/settings/{settingId}
+      match /settings/{settingId} {
+        allow get: if isValidId(shopId) && isValidId(settingId) && isShopOwner(shopId);
+        allow list: if isShopOwner(shopId) && resource.data.ownerId == request.auth.uid;
+        allow create, update: if isValidId(shopId) && isValidId(settingId) && isShopOwner(shopId)
+          && isValidShopSetting(incoming())
+          && incoming().updatedAt == request.time
+          && shopOwned(shopId);
+        allow delete: if isValidId(shopId) && isValidId(settingId) && isShopOwner(shopId);
       }
     }
   }

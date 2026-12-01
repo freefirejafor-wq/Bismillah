@@ -183,6 +183,14 @@ function getTimestampSeconds(val: unknown): number {
   return 0;
 }
 
+function stripUndefined<T extends Record<string, unknown>>(obj: T): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  Object.entries(obj).forEach(([k, v]) => {
+    if (v !== undefined) out[k] = v;
+  });
+  return out;
+}
+
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [emailVerified, setEmailVerified] = useState(false);
@@ -700,6 +708,210 @@ export default function App() {
       }
     );
 
+    const markMigrated = (key: string) => {
+      try {
+        localStorage.setItem(`halkhata_v3_migrated_${uid}_${key}`, '1');
+      } catch {
+        // Ignore
+      }
+    };
+    const isMigrated = (key: string) => {
+      try {
+        return localStorage.getItem(`halkhata_v3_migrated_${uid}_${key}`) === '1';
+      } catch {
+        return true;
+      }
+    };
+
+    const unsubOrders = onSnapshot(
+      query(collection(db, 'shops', uid, 'orders'), where('ownerId', '==', uid)),
+      (snap) => {
+        if (snap.empty && !isMigrated('orders')) {
+          const local = loadLocalList<MaterialOrder>(uid, 'orders');
+          markMigrated('orders');
+          if (local.length > 0) {
+            local.forEach((item) => {
+              const { id, ...rest } = item;
+              void setDoc(
+                doc(db, 'shops', uid, 'orders', id),
+                stripUndefined({ ownerId: uid, ...rest })
+              ).catch(() => {});
+            });
+            return;
+          }
+        }
+        markMigrated('orders');
+        const list: MaterialOrder[] = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<MaterialOrder, 'id'>) }))
+          .sort((a, b) => b.createdIsoDate.localeCompare(a.createdIsoDate));
+        setOrders(list);
+        saveLocalList(uid, 'orders', list);
+      },
+      (err) => {
+        if (isPermissionDeniedError(err)) {
+          setOrders(loadLocalList<MaterialOrder>(uid, 'orders'));
+        }
+      }
+    );
+
+    const unsubQuotations = onSnapshot(
+      query(collection(db, 'shops', uid, 'quotations'), where('ownerId', '==', uid)),
+      (snap) => {
+        if (snap.empty && !isMigrated('quotations')) {
+          const local = loadLocalList<Quotation>(uid, 'quotations');
+          markMigrated('quotations');
+          if (local.length > 0) {
+            local.forEach((item) => {
+              const { id, ...rest } = item;
+              void setDoc(
+                doc(db, 'shops', uid, 'quotations', id),
+                stripUndefined({ ownerId: uid, ...rest })
+              ).catch(() => {});
+            });
+            return;
+          }
+        }
+        markMigrated('quotations');
+        const list: Quotation[] = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<Quotation, 'id'>) }))
+          .sort((a, b) => b.isoDate.localeCompare(a.isoDate));
+        setQuotations(list);
+        saveLocalList(uid, 'quotations', list);
+      },
+      (err) => {
+        if (isPermissionDeniedError(err)) {
+          setQuotations(loadLocalList<Quotation>(uid, 'quotations'));
+        }
+      }
+    );
+
+    const unsubStaffMembers = onSnapshot(
+      query(collection(db, 'shops', uid, 'staffMembers'), where('ownerId', '==', uid)),
+      (snap) => {
+        if (snap.empty && !isMigrated('staffMembers')) {
+          const local = loadLocalList<StaffMember>(uid, 'staffMembers');
+          markMigrated('staffMembers');
+          if (local.length > 0) {
+            local.forEach((item) => {
+              const { id, ...rest } = item;
+              void setDoc(
+                doc(db, 'shops', uid, 'staffMembers', id),
+                stripUndefined({ ownerId: uid, ...rest })
+              ).catch(() => {});
+            });
+            return;
+          }
+        }
+        markMigrated('staffMembers');
+        const list: StaffMember[] = snap.docs.map((d) => ({
+          id: d.id,
+          ...(d.data() as Omit<StaffMember, 'id'>),
+        }));
+        setStaffMembers(list);
+        saveLocalList(uid, 'staffMembers', list);
+      },
+      (err) => {
+        if (isPermissionDeniedError(err)) {
+          setStaffMembers(loadLocalList<StaffMember>(uid, 'staffMembers'));
+        }
+      }
+    );
+
+    const unsubStaffLogs = onSnapshot(
+      query(collection(db, 'shops', uid, 'staffLogs'), where('ownerId', '==', uid)),
+      (snap) => {
+        if (snap.empty && !isMigrated('staffLogs')) {
+          const local = loadLocalList<StaffAttendanceLog>(uid, 'staffLogs');
+          markMigrated('staffLogs');
+          if (local.length > 0) {
+            local.forEach((item) => {
+              const { id, ...rest } = item;
+              void setDoc(
+                doc(db, 'shops', uid, 'staffLogs', id),
+                stripUndefined({ ownerId: uid, ...rest })
+              ).catch(() => {});
+            });
+            return;
+          }
+        }
+        markMigrated('staffLogs');
+        const list: StaffAttendanceLog[] = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<StaffAttendanceLog, 'id'>) }))
+          .sort((a, b) => b.isoDate.localeCompare(a.isoDate));
+        setStaffLogs(list);
+        saveLocalList(uid, 'staffLogs', list);
+      },
+      (err) => {
+        if (isPermissionDeniedError(err)) {
+          setStaffLogs(loadLocalList<StaffAttendanceLog>(uid, 'staffLogs'));
+        }
+      }
+    );
+
+    const unsubSettings = onSnapshot(
+      query(collection(db, 'shops', uid, 'settings'), where('ownerId', '==', uid)),
+      (snap) => {
+        const docsMap = new Map<string, Record<string, unknown>>();
+        snap.docs.forEach((d) => {
+          const raw = d.data() as { data?: Record<string, unknown> };
+          if (raw.data && typeof raw.data === 'object') {
+            docsMap.set(d.id, raw.data);
+          }
+        });
+
+        const syncMap = <T,>(
+          key: string,
+          setter: (val: Record<string, T>) => void
+        ) => {
+          const cloud = docsMap.get(key) as Record<string, T> | undefined;
+          if (cloud) {
+            markMigrated(key);
+            setter(cloud);
+            saveLocalMap(uid, key, cloud);
+          } else if (!isMigrated(key)) {
+            const local = loadLocalMap<T>(uid, key);
+            markMigrated(key);
+            if (Object.keys(local).length > 0) {
+              void setDoc(doc(db, 'shops', uid, 'settings', key), {
+                ownerId: uid,
+                data: local,
+                updatedAt: serverTimestamp(),
+              }).catch(() => {});
+            }
+          }
+        };
+
+        syncMap<number>('cashRegister', setCashRegisterMap);
+        syncMap<number>('stockCosts', setStockCosts);
+        syncMap<number>('creditLimits', setCreditLimits);
+        const cloudPay = docsMap.get('paymentAccounts') as Partial<ShopPaymentAccounts> | undefined;
+        if (cloudPay) {
+          markMigrated('paymentAccounts');
+          const normalized: ShopPaymentAccounts = {
+            bkash: String(cloudPay.bkash ?? ''),
+            nagad: String(cloudPay.nagad ?? ''),
+            rocket: String(cloudPay.rocket ?? ''),
+            bankDetails: String(cloudPay.bankDetails ?? ''),
+          };
+          setPaymentAccounts(normalized);
+          saveLocalMap(uid, 'paymentAccounts', { ...normalized });
+        } else if (!isMigrated('paymentAccounts')) {
+          const localPay = loadLocalMap<string>(uid, 'paymentAccounts');
+          markMigrated('paymentAccounts');
+          if (localPay.bkash || localPay.nagad || localPay.rocket || localPay.bankDetails) {
+            void setDoc(doc(db, 'shops', uid, 'settings', 'paymentAccounts'), {
+              ownerId: uid,
+              data: localPay,
+              updatedAt: serverTimestamp(),
+            }).catch(() => {});
+          }
+        }
+      },
+      () => {
+        // Fallback already loaded from localStorage
+      }
+    );
+
     return () => {
       unsubExpenses();
       unsubSuppliers();
@@ -707,6 +919,11 @@ export default function App() {
       unsubCashMemos();
       unsubStock();
       unsubTrash();
+      unsubOrders();
+      unsubQuotations();
+      unsubStaffMembers();
+      unsubStaffLogs();
+      unsubSettings();
     };
   }, [authReady, user, emailVerified]);
 
@@ -2426,17 +2643,35 @@ export default function App() {
   const todayIso = getTodayIsoDate();
   const todayOpeningCash = cashRegisterMap[todayIso] ?? 0;
 
+  const saveCloudSettingMap = async (key: string, data: Record<string, unknown>) => {
+    try {
+      await setDoc(doc(db, 'shops', user.uid, 'settings', key), {
+        ownerId: user.uid,
+        data,
+        updatedAt: serverTimestamp(),
+      });
+    } catch {
+      // Fallback already persisted in localStorage
+    }
+  };
+
   const handleSaveOpeningCash = (amount: number) => {
     const next = { ...cashRegisterMap, [todayIso]: amount };
     setCashRegisterMap(next);
     saveLocalMap(user.uid, 'cashRegister', next);
+    void saveCloudSettingMap('cashRegister', next);
   };
 
-  // --- V3.0 Orders, Quotations, Staff, Stock Cost, Credit Limits & Payment Accounts Handlers ---
+  // --- V3.0 Orders, Quotations, Staff, Stock Cost, Credit Limits & Payment Accounts Handlers (Cloud Sync + Local Fallback) ---
   const handleAddOrder = (order: Omit<MaterialOrder, 'id'>) => {
-    const next = [{ id: createClientId('ord'), ...order }, ...orders];
+    const id = createClientId('ord');
+    const next = [{ id, ...order }, ...orders];
     setOrders(next);
     saveLocalList(user.uid, 'orders', next);
+    void setDoc(
+      doc(db, 'shops', user.uid, 'orders', id),
+      stripUndefined({ ownerId: user.uid, ...order })
+    ).catch(() => {});
   };
 
   const handleUpdateOrderStatus = (
@@ -2451,71 +2686,105 @@ export default function App() {
     );
     setOrders(next);
     saveLocalList(user.uid, 'orders', next);
+    const target = next.find((o) => o.id === orderId);
+    if (target) {
+      const { id, ...rest } = target;
+      void setDoc(
+        doc(db, 'shops', user.uid, 'orders', id),
+        stripUndefined({ ownerId: user.uid, ...rest })
+      ).catch(() => {});
+    }
   };
 
   const handleDeleteOrder = (orderId: string) => {
     const next = orders.filter((o) => o.id !== orderId);
     setOrders(next);
     saveLocalList(user.uid, 'orders', next);
+    void deleteDoc(doc(db, 'shops', user.uid, 'orders', orderId)).catch(() => {});
   };
 
   const handleAddQuotation = (quote: Omit<Quotation, 'id'>) => {
-    const next = [{ id: createClientId('qt'), ...quote }, ...quotations];
+    const id = createClientId('qt');
+    const next = [{ id, ...quote }, ...quotations];
     setQuotations(next);
     saveLocalList(user.uid, 'quotations', next);
+    void setDoc(
+      doc(db, 'shops', user.uid, 'quotations', id),
+      stripUndefined({ ownerId: user.uid, ...quote })
+    ).catch(() => {});
   };
 
   const handleDeleteQuotation = (quoteId: string) => {
     const next = quotations.filter((q) => q.id !== quoteId);
     setQuotations(next);
     saveLocalList(user.uid, 'quotations', next);
+    void deleteDoc(doc(db, 'shops', user.uid, 'quotations', quoteId)).catch(() => {});
   };
 
   const handleAddStaff = (member: Omit<StaffMember, 'id'>) => {
-    const next = [...staffMembers, { id: createClientId('stf'), ...member }];
+    const id = createClientId('stf');
+    const next = [...staffMembers, { id, ...member }];
     setStaffMembers(next);
     saveLocalList(user.uid, 'staffMembers', next);
+    void setDoc(
+      doc(db, 'shops', user.uid, 'staffMembers', id),
+      stripUndefined({ ownerId: user.uid, ...member })
+    ).catch(() => {});
   };
 
   const handleUpdateStaff = (updated: StaffMember) => {
     const next = staffMembers.map((m) => (m.id === updated.id ? updated : m));
     setStaffMembers(next);
     saveLocalList(user.uid, 'staffMembers', next);
+    const { id, ...rest } = updated;
+    void setDoc(
+      doc(db, 'shops', user.uid, 'staffMembers', id),
+      stripUndefined({ ownerId: user.uid, ...rest })
+    ).catch(() => {});
   };
 
   const handleDeleteStaff = (staffId: string) => {
     const next = staffMembers.filter((m) => m.id !== staffId);
     setStaffMembers(next);
     saveLocalList(user.uid, 'staffMembers', next);
+    void deleteDoc(doc(db, 'shops', user.uid, 'staffMembers', staffId)).catch(() => {});
   };
 
   const handleSaveStaffLog = (log: Omit<StaffAttendanceLog, 'id'>) => {
     const isPayment = log.entryType === 'payment';
+    const existingAtt = !isPayment
+      ? staffLogs.find(
+          (l) =>
+            l.staffId === log.staffId &&
+            l.isoDate === log.isoDate &&
+            l.entryType !== 'payment'
+        )
+      : undefined;
+    const id = existingAtt?.id ?? createClientId('stflog');
     const base = isPayment
       ? staffLogs
-      : staffLogs.filter(
-          (l) =>
-            !(
-              l.staffId === log.staffId &&
-              l.isoDate === log.isoDate &&
-              l.entryType !== 'payment'
-            )
-        );
-    const next = [{ id: createClientId('stflog'), ...log }, ...base];
+      : staffLogs.filter((l) => l.id !== id);
+    const next = [{ id, ...log }, ...base];
     setStaffLogs(next);
     saveLocalList(user.uid, 'staffLogs', next);
+    void setDoc(
+      doc(db, 'shops', user.uid, 'staffLogs', id),
+      stripUndefined({ ownerId: user.uid, ...log })
+    ).catch(() => {});
   };
 
   const handleDeleteStaffLog = (logId: string) => {
     const next = staffLogs.filter((l) => l.id !== logId);
     setStaffLogs(next);
     saveLocalList(user.uid, 'staffLogs', next);
+    void deleteDoc(doc(db, 'shops', user.uid, 'staffLogs', logId)).catch(() => {});
   };
 
   const handleSaveStockCost = (materialId: string, cost: number) => {
     const next = { ...stockCosts, [materialId]: cost };
     setStockCosts(next);
     saveLocalMap(user.uid, 'stockCosts', next);
+    void saveCloudSettingMap('stockCosts', next);
   };
 
   const handleUpdateCreditLimit = (customerId: string, limit: number) => {
@@ -2524,11 +2793,13 @@ export default function App() {
     else delete next[customerId];
     setCreditLimits(next);
     saveLocalMap(user.uid, 'creditLimits', next);
+    void saveCloudSettingMap('creditLimits', next);
   };
 
   const handleSavePaymentAccounts = (accounts: ShopPaymentAccounts) => {
     setPaymentAccounts(accounts);
     saveLocalMap(user.uid, 'paymentAccounts', { ...accounts });
+    void saveCloudSettingMap('paymentAccounts', { ...accounts });
   };
 
   const pendingOrdersCount = orders.filter(
