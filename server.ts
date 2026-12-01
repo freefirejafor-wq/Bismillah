@@ -48,6 +48,44 @@ async function startServer() {
 
   app.post('/api/scan-ledger', async (req, res) => {
     try {
+      // Verify Firebase Auth ID token via Firebase Identity Toolkit (no Admin SDK IAM required)
+      const authHeader = req.headers.authorization || '';
+      const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+      if (!idToken) {
+        res.status(401).json({ error: 'লগইন যাচাইকরণ ব্যর্থ হয়েছে। আবার লগইন করুন।' });
+        return;
+      }
+
+      const firebaseConfigPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
+      const firebaseConfig = JSON.parse(fs.readFileSync(firebaseConfigPath, 'utf-8')) as {
+        apiKey?: string;
+      };
+      if (!firebaseConfig.apiKey) {
+        res.status(500).json({ error: 'সার্ভার অথেনটিকেশন কনফিগারেশন পাওয়া যায়নি।' });
+        return;
+      }
+
+      const verifyResp = await fetch(
+        `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(firebaseConfig.apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ idToken }),
+        }
+      );
+      if (!verifyResp.ok) {
+        res.status(401).json({ error: 'আপনার সেশন মেয়াদোত্তীর্ণ হয়েছে। অনুগ্রহ করে আবার লগইন করুন।' });
+        return;
+      }
+      const verifyData = (await verifyResp.json()) as {
+        users?: Array<{ emailVerified?: boolean; localId?: string }>;
+      };
+      const verifiedUser = verifyData.users?.[0];
+      if (!verifiedUser || !verifiedUser.emailVerified) {
+        res.status(403).json({ error: 'ইমেইল ভেরিফাই করা অ্যাকাউন্ট প্রয়োজন।' });
+        return;
+      }
+
       const { imageBase64, mimeType } = req.body as {
         imageBase64?: string;
         mimeType?: string;
@@ -59,7 +97,18 @@ async function startServer() {
       }
 
       const cleanBase64 = imageBase64.replace(/^data:[^;]+;base64,/, '');
-      const validMime = mimeType && mimeType.startsWith('image/') ? mimeType : 'image/jpeg';
+      if (cleanBase64.length > 14 * 1024 * 1024) {
+        res.status(413).json({ error: 'ছবির সাইজ অনেক বড় (সর্বোচ্চ ১০ MB)।' });
+        return;
+      }
+
+      const ALLOWED_MIMES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
+      const validMime =
+        typeof mimeType === 'string' && ALLOWED_MIMES.has(mimeType.toLowerCase())
+          ? mimeType.toLowerCase() === 'image/jpg'
+            ? 'image/jpeg'
+            : mimeType.toLowerCase()
+          : 'image/jpeg';
 
       const ai = getGeminiClient();
       const response = await ai.models.generateContent({

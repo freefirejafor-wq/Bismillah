@@ -2,7 +2,7 @@
   "entities": {
     "Shop": {
       "title": "Shop",
-      "description": "Shop profile and active Halkhata configuration for a merchant.",
+      "description": "Shop profile, active Halkhata configuration, market rates, and optional PIN lock hash for a merchant.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -48,6 +48,19 @@
         "materialRates": {
           "type": "object",
           "description": "Optional map of default market unit prices keyed by construction material name."
+        },
+        "pinEnabled": {
+          "type": "boolean"
+        },
+        "pinHash": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "pinSalt": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 64
         },
         "createdAt": {
           "type": "string",
@@ -114,7 +127,7 @@
     },
     "Customer": {
       "title": "Customer",
-      "description": "A customer entry in a Halkhata ledger sheet.",
+      "description": "A customer entry in a Halkhata ledger sheet with optional collection promise date.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -159,6 +172,11 @@
           "type": "string",
           "minLength": 0,
           "maxLength": 300
+        },
+        "promiseDate": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 20
         },
         "createdAt": {
           "type": "string",
@@ -256,6 +274,402 @@
         "note",
         "createdAt"
       ]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Daily shop operating expense entry (labor, transport, rent, utilities, etc.).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "amount": {
+          "type": "number"
+        },
+        "dateStr": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "isoDate": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "note": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "category",
+        "amount",
+        "dateStr",
+        "isoDate",
+        "note",
+        "createdAt"
+      ]
+    },
+    "Supplier": {
+      "title": "Supplier",
+      "description": "Wholesale supplier / Mohajon (brick kiln, cement dealer, rod company) payable account.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "company": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 50
+        },
+        "mobile": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 30
+        },
+        "address": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "totalPayable": {
+          "type": "number"
+        },
+        "totalPaid": {
+          "type": "number"
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "company",
+        "category",
+        "mobile",
+        "address",
+        "totalPayable",
+        "totalPaid",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SupplierTransaction": {
+      "title": "SupplierTransaction",
+      "description": "Purchase or payment entry for a supplier account.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "supplierId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "supplierName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "type": {
+          "type": "string",
+          "enum": ["purchase", "cash_paid", "bank_paid"]
+        },
+        "amount": {
+          "type": "number"
+        },
+        "dateStr": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "note": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200
+        },
+        "material": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "quantity": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 30
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 20
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "supplierId",
+        "supplierName",
+        "type",
+        "amount",
+        "dateStr",
+        "note",
+        "createdAt"
+      ]
+    },
+    "CashMemo": {
+      "title": "CashMemo",
+      "description": "Direct cash sale memo or delivery challan with vehicle/driver info.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memoNo": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "docType": {
+          "type": "string",
+          "enum": ["cash_memo", "challan"]
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "customerMobile": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 30
+        },
+        "customerAddress": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 160
+        },
+        "dateStr": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "isoDate": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "vehicleNo": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 60
+        },
+        "driverName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "driverMobile": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 30
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["cash", "bank", "due"]
+        },
+        "items": {
+          "type": "array"
+        },
+        "totalAmount": {
+          "type": "number"
+        },
+        "paidAmount": {
+          "type": "number"
+        },
+        "note": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 250
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "memoNo",
+        "docType",
+        "customerName",
+        "customerMobile",
+        "customerAddress",
+        "dateStr",
+        "isoDate",
+        "vehicleNo",
+        "driverName",
+        "driverMobile",
+        "paymentMethod",
+        "items",
+        "totalAmount",
+        "paidAmount",
+        "note",
+        "createdAt"
+      ]
+    },
+    "StockItem": {
+      "title": "StockItem",
+      "description": "Warehouse inventory item for a construction material with low-stock threshold.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "materialId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "quantity": {
+          "type": "number"
+        },
+        "minThreshold": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "materialId",
+        "label",
+        "unit",
+        "quantity",
+        "minThreshold",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TrashItem": {
+      "title": "TrashItem",
+      "description": "Soft-deleted customer, transaction, expense, or supplier snapshot for recovery.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "itemType": {
+          "type": "string",
+          "enum": ["customer", "transaction", "expense", "supplier"]
+        },
+        "halkhataId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "subtitle": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 240
+        },
+        "amount": {
+          "type": "number"
+        },
+        "payload": {
+          "type": "object"
+        },
+        "deletedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "itemType",
+        "halkhataId",
+        "title",
+        "subtitle",
+        "amount",
+        "payload",
+        "deletedAt"
+      ]
     }
   },
   "firestore": {
@@ -274,6 +688,30 @@
     "/shops/{shopId}/halkhatas/{halkhataId}/transactions/{txId}": {
       "schema": { "$ref": "#/entities/Transaction" },
       "description": "Payment and due-addition history within a Halkhata session."
+    },
+    "/shops/{shopId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Daily shop expenses belonging to a shop."
+    },
+    "/shops/{shopId}/suppliers/{supplierId}": {
+      "schema": { "$ref": "#/entities/Supplier" },
+      "description": "Wholesale suppliers / Mohajon accounts belonging to a shop."
+    },
+    "/shops/{shopId}/supplierTransactions/{txId}": {
+      "schema": { "$ref": "#/entities/SupplierTransaction" },
+      "description": "Purchase and payment history for suppliers."
+    },
+    "/shops/{shopId}/cashMemos/{memoId}": {
+      "schema": { "$ref": "#/entities/CashMemo" },
+      "description": "Direct cash sales memos and delivery challans."
+    },
+    "/shops/{shopId}/stockItems/{stockId}": {
+      "schema": { "$ref": "#/entities/StockItem" },
+      "description": "Warehouse stock inventory items for construction materials."
+    },
+    "/shops/{shopId}/trash/{trashId}": {
+      "schema": { "$ref": "#/entities/TrashItem" },
+      "description": "Recycle bin for recently deleted records enabling one-tap restore."
     }
   }
 }

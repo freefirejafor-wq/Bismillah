@@ -1,15 +1,25 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { EmailAuthProvider, linkWithCredential } from 'firebase/auth';
-import { KeyRound, Lock, Plus, ShieldCheck, X } from 'lucide-react';
+import {
+  Download,
+  KeyRound,
+  Lock,
+  Plus,
+  ShieldCheck,
+  Unlock,
+  Upload,
+  X,
+} from 'lucide-react';
 import { auth } from '../firebase.ts';
 import type { HalkhataSession, NumeralFormat, ShopProfile } from '../types.ts';
-import { getTodayDateLabel } from '../utils/bengali.ts';
+import { generatePinSalt, getTodayDateLabel, hashPin, toEnDigits } from '../utils/bengali.ts';
 
 interface ShopSettingsModalProps {
   open: boolean;
   shop: ShopProfile;
   activeHalkhata: HalkhataSession | null;
   halkhatas: HalkhataSession[];
+  pinEnabled?: boolean;
   onClose: () => void;
   onSaveShop: (updates: {
     shopName: string;
@@ -24,6 +34,9 @@ interface ShopSettingsModalProps {
   onCreateNewHalkhata: (title: string, dateLabel: string, carryForwardUnpaid: boolean) => Promise<void>;
   onCloseCurrentHalkhata: () => Promise<void>;
   onSelectHalkhata: (halkhataId: string) => Promise<void>;
+  onSavePinConfig?: (config: { pinEnabled: boolean; pinHash: string; pinSalt: string }) => Promise<void>;
+  onExportJsonBackup?: () => void;
+  onImportJsonBackup?: (fileContent: string) => Promise<string>;
 }
 
 export function ShopSettingsModal({
@@ -31,11 +44,15 @@ export function ShopSettingsModal({
   shop,
   activeHalkhata,
   halkhatas,
+  pinEnabled = false,
   onClose,
   onSaveShop,
   onCreateNewHalkhata,
   onCloseCurrentHalkhata,
   onSelectHalkhata,
+  onSavePinConfig,
+  onExportJsonBackup,
+  onImportJsonBackup,
 }: ShopSettingsModalProps) {
   const [shopName, setShopName] = useState(shop.shopName);
   const [shopAddress, setShopAddress] = useState(shop.shopAddress);
@@ -58,6 +75,15 @@ export function ShopSettingsModal({
   const [linkingPwd, setLinkingPwd] = useState(false);
   const [linkSuccess, setLinkSuccess] = useState<string | null>(null);
 
+  const [newPin, setNewPin] = useState('');
+  const [confirmPin, setConfirmPin] = useState('');
+  const [savingPin, setSavingPin] = useState(false);
+  const [pinMsg, setPinMsg] = useState<string | null>(null);
+
+  const backupInputRef = useRef<HTMLInputElement | null>(null);
+  const [importingBackup, setImportingBackup] = useState(false);
+  const [backupMsg, setBackupMsg] = useState<string | null>(null);
+
   useEffect(() => {
     if (!open) return;
     setShopName(shop.shopName);
@@ -73,6 +99,10 @@ export function ShopSettingsModal({
     setError(null);
     setLinkPassword('');
     setLinkSuccess(null);
+    setNewPin('');
+    setConfirmPin('');
+    setPinMsg(null);
+    setBackupMsg(null);
   }, [open, shop, activeHalkhata]);
 
   if (!open) return null;
@@ -166,6 +196,68 @@ export function ShopSettingsModal({
       }
     } finally {
       setLinkingPwd(false);
+    }
+  };
+
+  const handleEnablePin = async () => {
+    if (!onSavePinConfig) return;
+    const cleanPin = toEnDigits(newPin).replace(/\D/g, '');
+    const cleanConfirm = toEnDigits(confirmPin).replace(/\D/g, '');
+    if (cleanPin.length !== 4) {
+      setError('পিন অবশ্যই ঠিক ৪ সংখ্যার (যেমন: 1234) হতে হবে।');
+      return;
+    }
+    if (cleanPin !== cleanConfirm) {
+      setError('দুই ঘরের পিন মিলছে না। আবার সঠিকভাবে লিখুন।');
+      return;
+    }
+    setSavingPin(true);
+    setError(null);
+    setPinMsg(null);
+    try {
+      const salt = generatePinSalt();
+      const hash = await hashPin(cleanPin, salt);
+      await onSavePinConfig({ pinEnabled: true, pinHash: hash, pinSalt: salt });
+      setNewPin('');
+      setConfirmPin('');
+      setPinMsg('৪-ডিজিট অ্যাপ পিন লক চালু হয়েছে!');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'পিন সংরক্ষণ করা যায়নি।');
+    } finally {
+      setSavingPin(false);
+    }
+  };
+
+  const handleDisablePin = async () => {
+    if (!onSavePinConfig) return;
+    setSavingPin(true);
+    setError(null);
+    setPinMsg(null);
+    try {
+      await onSavePinConfig({ pinEnabled: false, pinHash: '', pinSalt: '' });
+      setPinMsg('অ্যাপ পিন লক বন্ধ করা হয়েছে।');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'পিন বন্ধ করা যায়নি।');
+    } finally {
+      setSavingPin(false);
+    }
+  };
+
+  const handleBackupFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !onImportJsonBackup) return;
+    setImportingBackup(true);
+    setError(null);
+    setBackupMsg(null);
+    try {
+      const text = await file.text();
+      const summary = await onImportJsonBackup(text);
+      setBackupMsg(summary);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'ব্যাকআপ ফাইল রিস্টোর করা যায়নি।');
+    } finally {
+      setImportingBackup(false);
     }
   };
 
@@ -491,6 +583,115 @@ export function ShopSettingsModal({
               )}
             </div>
           </div>
+
+          {/* Section 4: 4-Digit App PIN Lock & Full JSON Backup/Restore */}
+          {(onSavePinConfig || onExportJsonBackup) && (
+            <div className="space-y-4">
+              <h3 className="text-sm font-bold text-slate-900 border-b border-slate-200/80 pb-2">
+                ৪. ৪-ডিজিট অ্যাপ পিন লক ও সম্পূর্ণ JSON ব্যাকআপ
+              </h3>
+
+              {onSavePinConfig && (
+                <div className="p-4 border border-slate-200/90 rounded-2xl bg-slate-50/85 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Lock className="w-4 h-4 text-[#B91C1C]" />
+                      <span className="text-xs sm:text-sm font-bold text-slate-900">
+                        অ্যাপ পিন লক {pinEnabled ? '(চালু আছে)' : '(বন্ধ আছে)'}
+                      </span>
+                    </div>
+                    {pinEnabled && (
+                      <button
+                        type="button"
+                        disabled={savingPin}
+                        onClick={() => void handleDisablePin()}
+                        className="px-3 py-1 text-xs font-bold text-[#991B1B] bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-full inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Unlock className="w-3 h-3" />
+                        <span>পিন বন্ধ করুন</span>
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    কর্মচারী বা অন্য কেউ ফোন হাতে নিলেও ৪-ডিজিট পিন ছাড়া দোকানের হিসাব দেখতে পারবে না।
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <input
+                      type="password"
+                      inputMode="numeric"
+                      maxLength={4}
+                      value={newPin}
+                      onChange={(e) => setNewPin(e.target.value)}
+                      placeholder={pinEnabled ? 'নতুন ৪-ডিজিট পিন' : '৪-ডিজিট পিন দিন'}
+                      className="px-3 py-2 text-xs font-bold glass-input rounded-xl font-mono-num focus:outline-none focus:border-[#B91C1C]"
+                    />
+                    <input
+                      type="password"
+                      inputMode="numeric"
+                      maxLength={4}
+                      value={confirmPin}
+                      onChange={(e) => setConfirmPin(e.target.value)}
+                      placeholder="আবার ৪-ডিজিট পিন দিন"
+                      className="px-3 py-2 text-xs font-bold glass-input rounded-xl font-mono-num focus:outline-none focus:border-[#B91C1C]"
+                    />
+                    <button
+                      type="button"
+                      disabled={savingPin}
+                      onClick={() => void handleEnablePin()}
+                      className="px-4 py-2 text-xs font-bold text-white glass-btn-crimson rounded-full cursor-pointer disabled:opacity-50"
+                    >
+                      {savingPin ? 'সেভ হচ্ছে...' : pinEnabled ? 'পিন পরিবর্তন করুন' : 'পিন চালু করুন'}
+                    </button>
+                  </div>
+                  {pinMsg && (
+                    <p className="text-xs font-semibold text-emerald-700">{pinMsg}</p>
+                  )}
+                </div>
+              )}
+
+              {onExportJsonBackup && (
+                <div className="p-4 border border-slate-200/90 rounded-2xl bg-white/85 space-y-3">
+                  <p className="text-xs sm:text-sm font-bold text-slate-900">
+                    সম্পূর্ণ দোকানের JSON ব্যাকআপ ও রিস্টোর
+                  </p>
+                  <p className="text-[11px] text-slate-500 leading-relaxed">
+                    কাস্টমার, লেনদেন, দোকানের খরচ, মহাজন, নগদ মেমো এবং গোডাউন স্টক—সবকিছুর পূর্ণ ব্যাকআপ ফাইল ডাউনলোড করে রাখুন বা আগের ব্যাকআপ থেকে ফিরিয়ে আনুন।
+                  </p>
+                  <input
+                    ref={backupInputRef}
+                    type="file"
+                    accept="application/json,.json"
+                    onChange={handleBackupFileSelected}
+                    className="hidden"
+                  />
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={onExportJsonBackup}
+                      className="px-4 py-2 text-xs font-bold text-white glass-btn-crimson rounded-full inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>সম্পূর্ণ ব্যাকআপ ডাউনলোড (JSON)</span>
+                    </button>
+                    {onImportJsonBackup && (
+                      <button
+                        type="button"
+                        disabled={importingBackup}
+                        onClick={() => backupInputRef.current?.click()}
+                        className="px-4 py-2 text-xs font-bold text-slate-800 glass-btn-frosted rounded-full inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        <Upload className="w-3.5 h-3.5 text-[#991B1B]" />
+                        <span>{importingBackup ? 'রিস্টোর হচ্ছে...' : 'ব্যাকআপ ফাইল রিস্টোর করুন'}</span>
+                      </button>
+                    )}
+                  </div>
+                  {backupMsg && (
+                    <p className="text-xs font-semibold text-emerald-700">{backupMsg}</p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>

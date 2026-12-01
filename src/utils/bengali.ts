@@ -216,3 +216,52 @@ export function amountToBengaliWords(amount: number): string {
   return `${integerToBengaliWords(safe)} টাকা`;
 }
 
+export function getTodayIsoDate(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function formatIsoDateDisplay(isoDate: string, format: NumeralFormat = 'bn'): string {
+  if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return '';
+  const [y, m, d] = isoDate.split('-');
+  const formatted = `${d}.${m}.${y.slice(-2)}`;
+  return format === 'bn' ? toBnDigits(formatted) : formatted;
+}
+
+export type PromiseStatus = 'overdue' | 'today' | 'upcoming' | null;
+
+export function getPromiseDateStatus(
+  promiseDate: string | undefined,
+  remainingBalance: number
+): PromiseStatus {
+  if (!promiseDate || remainingBalance <= 0) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(promiseDate)) return null;
+  const today = getTodayIsoDate();
+  if (promiseDate < today) return 'overdue';
+  if (promiseDate === today) return 'today';
+  return 'upcoming';
+}
+
+export function getPromiseDateDiffDays(promiseDate: string): number {
+  const today = new Date(`${getTodayIsoDate()}T00:00:00`);
+  const target = new Date(`${promiseDate}T00:00:00`);
+  return Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+}
+
+export function generatePinSalt(): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export async function hashPin(pin: string, salt: string): Promise<string> {
+  const data = new TextEncoder().encode(`${salt}:${pin}`);
+  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+  const hashArray = Array.from(new Uint8Array(hashBuffer));
+  return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+

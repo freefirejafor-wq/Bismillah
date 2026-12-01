@@ -1,23 +1,24 @@
-# Security Specification — Bismillah Enterprise Halkhata
+# Security Specification — Bismillah Enterprise Digital Halkhata
 
-## 1. Data Invariants
-1. **Shop Ownership Isolation**: Only the verified user whose `request.auth.uid == shopId` and `request.auth.token.email_verified == true` may read or write `/shops/{shopId}` or any nested subcollection.
-2. **Master Gate Parent Integrity**: A `Halkhata` cannot be written unless `/shops/{shopId}` exists and is owned by `request.auth.uid`. A `Customer` or `Transaction` cannot be written unless its parent `Halkhata` exists, is owned by `request.auth.uid`, and has `status == 'active'`.
-3. **Terminal State Locking**: Once a `Halkhata` reaches `status == 'closed'`, neither the `Halkhata` document nor any nested `Customer` or `Transaction` inside it can be modified or created.
-4. **Strict Key Allowlisting & Type Bounds**: Every create and update enforces exact key allowlists (`hasAll` + `hasOnly` on create; `affectedKeys().hasOnly(...)` on update), bounded string lengths, non-negative numbers for balances, and `request.time` server timestamps.
-5. **Immutability**: `ownerId` and `createdAt` are strictly immutable after creation.
-6. **PII Protection**: Customer mobile numbers and addresses sit under owner-isolated paths (`/shops/{shopId}/...`); zero blanket `isSignedIn()` reads exist.
+## Data Invariants
+1. Every document under `/shops/{shopId}/**` is strictly isolated to the authenticated, email-verified shop owner (`request.auth.uid == shopId && request.auth.token.email_verified == true`).
+2. Every subcollection create checks parent ownership (`shopOwned(shopId)` or `halkhataActive(shopId, halkhataId)`).
+3. Closed Halkhata sessions (`status == 'closed'`) are terminal and read-only; no customers or transactions can be created, updated, or deleted inside a closed Halkhata.
+4. Transactions (`transactions`, `supplierTransactions`) enforce atomic relational integrity via `existsAfter(...)` on the referenced parent customer/supplier.
+5. Every `allow list` rule explicitly enforces `resource.data.ownerId == request.auth.uid` without `get()`/`exists()` calls inside list rules.
+6. Every string field has strict `.size()` bounds; every array (`CashMemo.items`) enforces `.size() <= 20` and validates element type.
+7. Every create enforces `createdAt == request.time` (or `deletedAt == request.time`) and every update enforces `updatedAt == request.time`, immutable `ownerId`/`createdAt`, and `isValid[Entity](incoming())` + `affectedKeys().hasOnly(...)`.
 
-## 2. The "Dirty Dozen" Attack Payloads (All Must Return PERMISSION_DENIED)
-1. **Unauthenticated Read**: `get(/shops/uidA/halkhatas/h1/customers/c1)` with `auth == null`.
-2. **Cross-Tenant PII Read**: `get(/shops/uidA/halkhatas/h1/customers/c1)` signed in as `uidB`.
-3. **Unverified Email Write**: `create(/shops/uidA)` with `auth.token.email_verified == false`.
-4. **Identity Spoofing on Create**: `create(/shops/uidA)` with `{ ownerId: "uidB", ... }`.
-5. **Shadow Field Injection**: `create(/shops/uidA/halkhatas/h1/customers/c1)` including extra field `isAdmin: true`.
-6. **ID Poisoning (1.5KB Document ID)**: `create(/shops/uidA/halkhatas/h1/customers/<1500_chars>)`.
-7. **Resource Exhaustion String**: `create(/shops/uidA/halkhatas/h1/customers/c1)` with `name` length > 120.
-8. **Negative Balance Poisoning**: `update(/shops/uidA/halkhatas/h1/customers/c1)` with `totalDue: -500`.
-9. **Client Timestamp Spoofing**: `create(/shops/uidA)` with `createdAt: Timestamp(2020-01-01)` instead of `request.time`.
-10. **Immutable Field Tampering**: `update(/shops/uidA/halkhatas/h1)` changing `ownerId` or `createdAt`.
-11. **Write After Terminal Lock**: `create(/shops/uidA/halkhatas/closedHalkhata/customers/c2)` when parent `status == 'closed'`.
-12. **Orphaned Transaction**: `create(/shops/uidA/halkhatas/h1/transactions/t1)` referencing non-existent `customerId` (when not batched with `exists`/`existsAfter`).
+## The "Dirty Dozen" Adversarial Payloads (Must All Return PERMISSION_DENIED)
+1. **Unverified Email Spoof**: Signed-in user with `email_verified: false` attempting `get` or `create` on `/shops/{uid}`.
+2. **Cross-Tenant Read**: User B attempting `get` or `list` on `/shops/{userA}/expenses`.
+3. **Ghost / Shadow Field on Shop**: Owner updating `/shops/{uid}` with `{ isAdmin: true, updatedAt: serverTimestamp() }`.
+4. **Ghost / Shadow Field on Customer**: Owner creating a customer with an undeclared field `{ creditScore: 999 }`.
+5. **OwnerId Spoofing on Supplier**: Owner creating `/shops/{uid}/suppliers/s1` with `ownerId: "victimUid"`.
+6. **Negative Expense Amount**: Owner creating `/shops/{uid}/expenses/e1` with `amount: -500`.
+7. **Orphan Supplier Transaction**: Owner creating `/shops/{uid}/supplierTransactions/st1` referencing a non-existent `supplierId: "ghost_supplier"`.
+8. **Unbounded Array Poisoning on CashMemo**: Owner creating `/shops/{uid}/cashMemos/cm1` with `items` array of length 25 (exceeds max 20) or non-map element.
+9. **Closed Halkhata Mutation**: Owner attempting to create a customer or update `promiseDate` inside a `status == 'closed'` Halkhata.
+10. **Timestamp Forgery**: Owner creating a stock item with client-supplied past `createdAt` instead of `request.time`.
+11. **Path ID Poisoning**: Owner creating `/shops/{uid}/expenses/bad..id$%` with invalid characters in document ID.
+12. **Immutable Field Overwrite**: Owner updating `/shops/{uid}/suppliers/s1` while altering `createdAt` or `ownerId`.

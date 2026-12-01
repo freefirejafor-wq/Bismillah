@@ -1,7 +1,8 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   onSnapshot,
@@ -13,26 +14,31 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import {
+  AlertTriangle,
   ArrowUpDown,
   BellRing,
-  BookCopy,
   BookOpen,
+  Boxes,
+  Building2,
+  CalendarClock,
+  Camera,
   ChevronDown,
-  CloudUpload,
   Download,
   FileText,
   Inbox,
-  Languages,
   LayoutList,
   Menu,
-  Package,
-  ReceiptText,
+  MessageCircle,
+  Phone,
+  Receipt,
   Search,
   Settings,
   SlidersHorizontal,
   Table2,
   Tag,
+  TrendingDown,
   UserPlus,
+  Wallet,
   X,
 } from 'lucide-react';
 import { AuthGate } from './components/AuthGate.tsx';
@@ -42,7 +48,50 @@ import { MenuDrawer } from './components/MenuDrawer.tsx';
 import { OfflineIndicator } from './components/OfflineIndicator.tsx';
 import { PaymentModal } from './components/PaymentModal.tsx';
 import { PWAInstallButton } from './components/PWAInstallButton.tsx';
+import { CONSTRUCTION_MATERIALS } from './constants/materials.ts';
 import { auth, db, handleFirestoreError, OperationType } from './firebase.ts';
+import type {
+  ActiveTab,
+  CashMemo,
+  Customer,
+  Expense,
+  FilterStatus,
+  HalkhataSession,
+  NumeralFormat,
+  ScannedCustomerDraft,
+  ShopProfile,
+  StockItem,
+  Supplier,
+  SupplierTransaction,
+  SupplierTransactionType,
+  Transaction,
+  TransactionSubmitPayload,
+  TrashItem,
+} from './types.ts';
+import {
+  buildWhatsAppReminderUrl,
+  formatAmount,
+  formatIsoDateDisplay,
+  formatNumberText,
+  getCustomerStatus,
+  getPromiseDateStatus,
+  getRemainingBalance,
+  getTelHref,
+  getTodayDateLabel,
+  getTodayIsoDate,
+  isTodayDateStr,
+  parseFlexibleNumber,
+  toEnDigits,
+} from './utils/bengali.ts';
+import {
+  isPermissionDeniedError,
+  loadLocalList,
+  loadLocalMap,
+  loadLocalPinConfig,
+  saveLocalList,
+  saveLocalMap,
+  saveLocalPinConfig,
+} from './utils/localFallback.ts';
 
 const CustomerDetailModal = lazy(() =>
   import('./components/CustomerDetailModal.tsx').then((m) => ({ default: m.CustomerDetailModal }))
@@ -68,28 +117,47 @@ const ShopSettingsModal = lazy(() =>
 const TransactionsView = lazy(() =>
   import('./components/TransactionsView.tsx').then((m) => ({ default: m.TransactionsView }))
 );
-import type {
-  Customer,
-  FilterStatus,
-  HalkhataSession,
-  NumeralFormat,
-  ShopProfile,
-  Transaction,
-  TransactionSubmitPayload,
-} from './types.ts';
-import {
-  formatAmount,
-  formatNumberText,
-  getCustomerStatus,
-  getRemainingBalance,
-  isTodayDateStr,
-  toEnDigits,
-} from './utils/bengali.ts';
+const ExpensesView = lazy(() =>
+  import('./components/ExpensesView.tsx').then((m) => ({ default: m.ExpensesView }))
+);
+const SuppliersView = lazy(() =>
+  import('./components/SuppliersView.tsx').then((m) => ({ default: m.SuppliersView }))
+);
+const CashMemoChallanView = lazy(() =>
+  import('./components/CashMemoChallanView.tsx').then((m) => ({ default: m.CashMemoChallanView }))
+);
+const StockView = lazy(() =>
+  import('./components/StockView.tsx').then((m) => ({ default: m.StockView }))
+);
+const LedgerScannerModal = lazy(() =>
+  import('./components/LedgerScannerModal.tsx').then((m) => ({ default: m.LedgerScannerModal }))
+);
+const TrashModal = lazy(() =>
+  import('./components/TrashModal.tsx').then((m) => ({ default: m.TrashModal }))
+);
+const PinLockOverlay = lazy(() =>
+  import('./components/PinLockOverlay.tsx').then((m) => ({ default: m.PinLockOverlay }))
+);
 
-type ActiveTab = 'ledger' | 'insights' | 'pdf' | 'transactions';
 type CustomerSortBy = 'serial' | 'due_desc' | 'due_asc' | 'name';
 
 const OWNER_EMAIL = 'claudeai100ss@gmail.com';
+
+function createClientId(prefix: string): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `${prefix}_${crypto.randomUUID().replace(/-/g, '').slice(0, 14)}`;
+  }
+  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function getTimestampSeconds(val: unknown): number {
+  if (val && typeof val === 'object' && 'seconds' in val) {
+    const s = (val as { seconds?: unknown }).seconds;
+    if (typeof s === 'number') return s;
+  }
+  if (typeof val === 'number') return val;
+  return 0;
+}
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
@@ -100,6 +168,23 @@ export default function App() {
   const [halkhatas, setHalkhatas] = useState<HalkhataSession[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
+
+  // New module states (Firestore + graceful local fallback)
+  const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [supplierTransactions, setSupplierTransactions] = useState<SupplierTransaction[]>([]);
+  const [cashMemos, setCashMemos] = useState<CashMemo[]>([]);
+  const [stockItems, setStockItems] = useState<StockItem[]>([]);
+  const [trashItems, setTrashItems] = useState<TrashItem[]>([]);
+  const [localPromiseDates, setLocalPromiseDates] = useState<Record<string, string>>({});
+  const [localPinConfig, setLocalPinConfig] = useState<{
+    pinEnabled: boolean;
+    pinHash: string;
+    pinSalt: string;
+  } | null>(null);
+  const [isAppLocked, setIsAppLocked] = useState(false);
+  const pinCheckedRef = useRef(false);
+
   const [bootstrapping, setBootstrapping] = useState(false);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
   const [seeding, setSeeding] = useState(false);
@@ -111,6 +196,7 @@ export default function App() {
   const [sortBy, setSortBy] = useState<CustomerSortBy>('serial');
   const [viewMode, setViewMode] = useState<'tally' | 'table'>('tally');
   const [showFilters, setShowFilters] = useState(false);
+  const [showAllReminders, setShowAllReminders] = useState(false);
   const [menuDrawerOpen, setMenuDrawerOpen] = useState(false);
 
   const [customerModalOpen, setCustomerModalOpen] = useState(false);
@@ -121,15 +207,39 @@ export default function App() {
   const [deletingCustomer, setDeletingCustomer] = useState<Customer | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [marketRatesOpen, setMarketRatesOpen] = useState(false);
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [trashOpen, setTrashOpen] = useState(false);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
       setEmailVerified(Boolean(currentUser?.emailVerified));
       setAuthReady(true);
+      if (!currentUser) {
+        pinCheckedRef.current = false;
+        setIsAppLocked(false);
+      }
     });
     return () => unsub();
   }, []);
+
+  // Load local fallback caches immediately upon login
+  useEffect(() => {
+    if (!authReady || !user || !emailVerified) {
+      setExpenses([]);
+      setSuppliers([]);
+      setSupplierTransactions([]);
+      setCashMemos([]);
+      setStockItems([]);
+      setTrashItems([]);
+      setLocalPromiseDates({});
+      setLocalPinConfig(null);
+      return;
+    }
+    const uid = user.uid;
+    setLocalPromiseDates(loadLocalMap<string>(uid, 'promiseDates'));
+    setLocalPinConfig(loadLocalPinConfig(uid));
+  }, [authReady, user, emailVerified]);
 
   // Bootstrap shop + initial 22 customers from uploaded sheet on first login
   useEffect(() => {
@@ -334,6 +444,25 @@ export default function App() {
     return () => unsub();
   }, [authReady, user, emailVerified]);
 
+  // Trigger PIN lock once per login session if PIN is enabled
+  const effectivePinConfig = useMemo(() => {
+    if (shop?.pinEnabled && shop.pinHash && shop.pinSalt) {
+      return { pinEnabled: true, pinHash: shop.pinHash, pinSalt: shop.pinSalt };
+    }
+    if (localPinConfig?.pinEnabled && localPinConfig.pinHash && localPinConfig.pinSalt) {
+      return localPinConfig;
+    }
+    return { pinEnabled: false, pinHash: '', pinSalt: '' };
+  }, [shop?.pinEnabled, shop?.pinHash, shop?.pinSalt, localPinConfig]);
+
+  useEffect(() => {
+    if (!shop || pinCheckedRef.current) return;
+    pinCheckedRef.current = true;
+    if (effectivePinConfig.pinEnabled) {
+      setIsAppLocked(true);
+    }
+  }, [shop, effectivePinConfig.pinEnabled]);
+
   // Listen to halkhatas list
   useEffect(() => {
     if (!authReady || !user || !emailVerified) return;
@@ -350,16 +479,120 @@ export default function App() {
             id: d.id,
             ...(d.data() as Omit<HalkhataSession, 'id'>),
           }))
-          .sort((a, b) => {
-            const aSec = (a.createdAt as { seconds?: number } | undefined)?.seconds ?? 0;
-            const bSec = (b.createdAt as { seconds?: number } | undefined)?.seconds ?? 0;
-            return bSec - aSec;
-          });
+          .sort((a, b) => getTimestampSeconds(b.createdAt) - getTimestampSeconds(a.createdAt));
         setHalkhatas(list);
       },
       (err) => handleFirestoreError(err, OperationType.LIST, path)
     );
     return () => unsub();
+  }, [authReady, user, emailVerified]);
+
+  // Listen to new shop-level collections (graceful fallback to localStorage if rules aren't deployed yet)
+  useEffect(() => {
+    if (!authReady || !user || !emailVerified) return;
+    const uid = user.uid;
+
+    const unsubExpenses = onSnapshot(
+      query(collection(db, 'shops', uid, 'expenses'), where('ownerId', '==', uid)),
+      (snap) => {
+        const list: Expense[] = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<Expense, 'id'>) }))
+          .sort((a, b) => {
+            if (b.isoDate !== a.isoDate) return b.isoDate.localeCompare(a.isoDate);
+            return getTimestampSeconds(b.createdAt) - getTimestampSeconds(a.createdAt);
+          });
+        setExpenses(list);
+      },
+      (err) => {
+        if (isPermissionDeniedError(err)) {
+          setExpenses(loadLocalList<Expense>(uid, 'expenses'));
+        }
+      }
+    );
+
+    const unsubSuppliers = onSnapshot(
+      query(collection(db, 'shops', uid, 'suppliers'), where('ownerId', '==', uid)),
+      (snap) => {
+        const list: Supplier[] = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<Supplier, 'id'>) }))
+          .sort((a, b) => (b.totalPayable - b.totalPaid) - (a.totalPayable - a.totalPaid));
+        setSuppliers(list);
+      },
+      (err) => {
+        if (isPermissionDeniedError(err)) {
+          setSuppliers(loadLocalList<Supplier>(uid, 'suppliers'));
+        }
+      }
+    );
+
+    const unsubSupplierTxs = onSnapshot(
+      query(collection(db, 'shops', uid, 'supplierTransactions'), where('ownerId', '==', uid)),
+      (snap) => {
+        const list: SupplierTransaction[] = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<SupplierTransaction, 'id'>) }))
+          .sort((a, b) => getTimestampSeconds(b.createdAt) - getTimestampSeconds(a.createdAt));
+        setSupplierTransactions(list);
+      },
+      (err) => {
+        if (isPermissionDeniedError(err)) {
+          setSupplierTransactions(loadLocalList<SupplierTransaction>(uid, 'supplierTransactions'));
+        }
+      }
+    );
+
+    const unsubCashMemos = onSnapshot(
+      query(collection(db, 'shops', uid, 'cashMemos'), where('ownerId', '==', uid)),
+      (snap) => {
+        const list: CashMemo[] = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<CashMemo, 'id'>) }))
+          .sort((a, b) => getTimestampSeconds(b.createdAt) - getTimestampSeconds(a.createdAt));
+        setCashMemos(list);
+      },
+      (err) => {
+        if (isPermissionDeniedError(err)) {
+          setCashMemos(loadLocalList<CashMemo>(uid, 'cashMemos'));
+        }
+      }
+    );
+
+    const unsubStock = onSnapshot(
+      query(collection(db, 'shops', uid, 'stockItems'), where('ownerId', '==', uid)),
+      (snap) => {
+        const list: StockItem[] = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<StockItem, 'id'>) }))
+          .sort((a, b) => a.label.localeCompare(b.label, 'bn'));
+        setStockItems(list);
+      },
+      (err) => {
+        if (isPermissionDeniedError(err)) {
+          setStockItems(loadLocalList<StockItem>(uid, 'stockItems'));
+        }
+      }
+    );
+
+    const unsubTrash = onSnapshot(
+      query(collection(db, 'shops', uid, 'trash'), where('ownerId', '==', uid)),
+      (snap) => {
+        const list: TrashItem[] = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<TrashItem, 'id'>) }))
+          .sort((a, b) => getTimestampSeconds(b.deletedAt) - getTimestampSeconds(a.deletedAt));
+        setTrashItems(list);
+      },
+      (err) => {
+        if (isPermissionDeniedError(err)) {
+          setTrashItems(loadLocalList<TrashItem>(uid, 'trash'));
+        }
+      }
+    );
+
+    return () => {
+      unsubExpenses();
+      unsubSuppliers();
+      unsubSupplierTxs();
+      unsubCashMemos();
+      unsubStock();
+      unsubTrash();
+    };
   }, [authReady, user, emailVerified]);
 
   const activeHalkhataId = shop?.activeHalkhataId || halkhatas[0]?.id || '';
@@ -406,11 +639,7 @@ export default function App() {
             id: d.id,
             ...(d.data() as Omit<Transaction, 'id'>),
           }))
-          .sort((a, b) => {
-            const aSec = (a.createdAt as { seconds?: number } | undefined)?.seconds ?? 0;
-            const bSec = (b.createdAt as { seconds?: number } | undefined)?.seconds ?? 0;
-            return bSec - aSec;
-          });
+          .sort((a, b) => getTimestampSeconds(b.createdAt) - getTimestampSeconds(a.createdAt));
         setTransactions(list);
       },
       (err) => handleFirestoreError(err, OperationType.LIST, txPath)
@@ -422,19 +651,44 @@ export default function App() {
     };
   }, [authReady, user, emailVerified, activeHalkhataId]);
 
+  // Merge local promiseDate fallback onto customers so due dates work immediately
+  const customersWithDates = useMemo(() => {
+    return customers.map((c) => {
+      const localDate = localPromiseDates[c.id];
+      if (!c.promiseDate && localDate) {
+        return { ...c, promiseDate: localDate };
+      }
+      return c;
+    });
+  }, [customers, localPromiseDates]);
+
+  const dueReminders = useMemo(() => {
+    return customersWithDates
+      .filter((c) => {
+        const st = getPromiseDateStatus(c.promiseDate, getRemainingBalance(c));
+        return st === 'overdue' || st === 'today';
+      })
+      .sort((a, b) => (a.promiseDate || '').localeCompare(b.promiseDate || ''));
+  }, [customersWithDates]);
+
+  const lowStockItems = useMemo(
+    () => stockItems.filter((item) => item.quantity <= item.minThreshold),
+    [stockItems]
+  );
+
   const uniqueAreas = useMemo(() => {
     const set = new Set<string>();
-    customers.forEach((c) => {
+    customersWithDates.forEach((c) => {
       if (c.address.trim()) set.add(c.address.trim());
     });
     return Array.from(set);
-  }, [customers]);
+  }, [customersWithDates]);
 
   const filteredCustomers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const qEn = toEnDigits(q);
 
-    const list = customers.filter((c) => {
+    const list = customersWithDates.filter((c) => {
       if (statusFilter !== 'all' && getCustomerStatus(c) !== statusFilter) return false;
       if (areaFilter !== 'all' && c.address.trim() !== areaFilter) return false;
       if (q) {
@@ -460,10 +714,10 @@ export default function App() {
       return [...list].sort((a, b) => a.name.localeCompare(b.name, 'bn'));
     }
     return list;
-  }, [customers, statusFilter, areaFilter, searchQuery, sortBy]);
+  }, [customersWithDates, statusFilter, areaFilter, searchQuery, sortBy]);
 
   const kpi = useMemo(() => {
-    const totals = customers.reduce(
+    const totals = customersWithDates.reduce(
       (acc, c) => {
         acc.totalDue += c.totalDue;
         acc.cashPaid += c.cashPaid;
@@ -489,7 +743,7 @@ export default function App() {
     const collectionPct =
       totals.totalDue > 0 ? Math.min(100, Math.round((totalCollected / totals.totalDue) * 100)) : 0;
     return { ...totals, totalCollected, collectionPct };
-  }, [customers]);
+  }, [customersWithDates]);
 
   const todayCollected = useMemo(() => {
     return transactions.reduce((sum, tx) => {
@@ -501,9 +755,9 @@ export default function App() {
   }, [transactions]);
 
   const nextSerialNo = useMemo(() => {
-    if (customers.length === 0) return 1;
-    return Math.max(...customers.map((c) => c.serialNo)) + 1;
-  }, [customers]);
+    if (customersWithDates.length === 0) return 1;
+    return Math.max(...customersWithDates.map((c) => c.serialNo)) + 1;
+  }, [customersWithDates]);
 
   if (!authReady) {
     return (
@@ -602,6 +856,172 @@ export default function App() {
   const isClosed = activeHalkhata.status === 'closed';
   const isOwnerAccount = user.email?.toLowerCase() === OWNER_EMAIL;
 
+  // --- Helper: Soft-Delete Archive to Trash ---
+  const pushToTrash = async (item: Omit<TrashItem, 'id' | 'ownerId' | 'deletedAt'>) => {
+    const trashId = createClientId('trash');
+    const newItem: TrashItem = {
+      id: trashId,
+      ownerId: user.uid,
+      ...item,
+      deletedAt: Math.floor(Date.now() / 1000),
+    };
+    try {
+      await setDoc(doc(db, 'shops', user.uid, 'trash', trashId), {
+        ownerId: user.uid,
+        itemType: item.itemType,
+        halkhataId: item.halkhataId,
+        title: item.title.slice(0, 140),
+        subtitle: item.subtitle.slice(0, 200),
+        amount: item.amount,
+        payload: item.payload,
+        deletedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      if (isPermissionDeniedError(err)) {
+        const next = [newItem, ...trashItems].slice(0, 80);
+        setTrashItems(next);
+        saveLocalList(user.uid, 'trash', next);
+      }
+    }
+  };
+
+  // --- Helper: Warehouse Stock Auto-Adjust ---
+  const handleUpsertStockItem = async (payload: {
+    id?: string;
+    materialId: string;
+    label: string;
+    unit: string;
+    quantity: number;
+    minThreshold: number;
+  }) => {
+    const existing = payload.id
+      ? stockItems.find((s) => s.id === payload.id)
+      : stockItems.find(
+          (s) => s.materialId === payload.materialId || s.label === payload.label
+        );
+    const id = existing?.id ?? createClientId('stk');
+    const record: StockItem = {
+      id,
+      ownerId: user.uid,
+      materialId: payload.materialId,
+      label: payload.label,
+      unit: payload.unit,
+      quantity: Math.max(0, payload.quantity),
+      minThreshold: Math.max(0, payload.minThreshold),
+    };
+    try {
+      await setDoc(
+        doc(db, 'shops', user.uid, 'stockItems', id),
+        {
+          ownerId: user.uid,
+          materialId: record.materialId,
+          label: record.label,
+          unit: record.unit,
+          quantity: record.quantity,
+          minThreshold: record.minThreshold,
+          createdAt: existing?.createdAt ?? serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+    } catch (err) {
+      if (isPermissionDeniedError(err)) {
+        const next = existing
+          ? stockItems.map((s) => (s.id === id ? record : s))
+          : [...stockItems, record].sort((a, b) => a.label.localeCompare(b.label, 'bn'));
+        setStockItems(next);
+        saveLocalList(user.uid, 'stockItems', next);
+      } else {
+        throw err;
+      }
+    }
+  };
+
+  const handleAdjustStock = async (item: StockItem, delta: number) => {
+    const nextQty = Math.max(0, Math.round((item.quantity + delta) * 100) / 100);
+    await handleUpsertStockItem({
+      id: item.id,
+      materialId: item.materialId,
+      label: item.label,
+      unit: item.unit,
+      quantity: nextQty,
+      minThreshold: item.minThreshold,
+    });
+  };
+
+  const handleDeleteStockItem = async (item: StockItem) => {
+    try {
+      await deleteDoc(doc(db, 'shops', user.uid, 'stockItems', item.id));
+    } catch (err) {
+      if (isPermissionDeniedError(err)) {
+        const next = stockItems.filter((s) => s.id !== item.id);
+        setStockItems(next);
+        saveLocalList(user.uid, 'stockItems', next);
+      }
+    }
+  };
+
+  const handleInitDefaultStock = async () => {
+    const defaults = CONSTRUCTION_MATERIALS.filter((m) => m.id !== 'অন্যান্য').map((m) => ({
+      materialId: m.id,
+      label: m.label,
+      unit: m.defaultUnit,
+      quantity: 0,
+      minThreshold: m.id === 'সিমেন্ট' ? 50 : m.id === 'রড' ? 200 : 10,
+    }));
+    for (const def of defaults) {
+      await handleUpsertStockItem(def);
+    }
+  };
+
+  const applyStockDeltaByMaterial = async (
+    materialName: string | undefined,
+    qtyStr: string | undefined,
+    direction: 1 | -1
+  ) => {
+    if (!materialName || !qtyStr || stockItems.length === 0) return;
+    const num = Number(toEnDigits(qtyStr).replace(/[^\d.]/g, ''));
+    if (!Number.isFinite(num) || num <= 0) return;
+    const cleanMat = materialName.trim();
+    const matched = stockItems.find(
+      (s) => s.materialId === cleanMat || s.label === cleanMat
+    );
+    if (!matched) return;
+    await handleAdjustStock(matched, direction * num);
+  };
+
+  // --- Customer CRUD + Promise Date ---
+  const saveLocalPromiseDate = (customerId: string, promiseDate: string) => {
+    const nextMap = { ...localPromiseDates };
+    if (promiseDate) nextMap[customerId] = promiseDate;
+    else delete nextMap[customerId];
+    setLocalPromiseDates(nextMap);
+    saveLocalMap(user.uid, 'promiseDates', nextMap);
+  };
+
+  const handleUpdatePromiseDate = async (customer: Customer, promiseDate: string) => {
+    const clean = promiseDate.trim();
+    saveLocalPromiseDate(customer.id, clean);
+    try {
+      await updateDoc(
+        doc(db, 'shops', user.uid, 'halkhatas', activeHalkhata.id, 'customers', customer.id),
+        {
+          promiseDate: clean,
+          updatedAt: serverTimestamp(),
+        }
+      );
+    } catch (err) {
+      // If old live Firestore rules reject promiseDate field, localPromiseDates already persists it seamlessly
+      if (!isPermissionDeniedError(err)) {
+        handleFirestoreError(
+          err,
+          OperationType.UPDATE,
+          `shops/${user.uid}/halkhatas/${activeHalkhata.id}/customers/${customer.id}`
+        );
+      }
+    }
+  };
+
   const handleSaveCustomer = async (data: {
     serialNo: number;
     pageNo: string;
@@ -612,25 +1032,65 @@ export default function App() {
     cashPaid: number;
     bankPaid: number;
     notes: string;
+    promiseDate?: string;
   }) => {
     const path = `shops/${user.uid}/halkhatas/${activeHalkhata.id}/customers`;
+    const { promiseDate, ...baseData } = data;
+    const cleanPromise = (promiseDate ?? '').trim();
+
     try {
       if (editingCustomer) {
-        await updateDoc(
-          doc(db, 'shops', user.uid, 'halkhatas', activeHalkhata.id, 'customers', editingCustomer.id),
-          {
-            ...data,
-            updatedAt: serverTimestamp(),
-          }
+        const custRef = doc(
+          db,
+          'shops',
+          user.uid,
+          'halkhatas',
+          activeHalkhata.id,
+          'customers',
+          editingCustomer.id
         );
+        saveLocalPromiseDate(editingCustomer.id, cleanPromise);
+        try {
+          await updateDoc(custRef, {
+            ...baseData,
+            ...(cleanPromise ? { promiseDate: cleanPromise } : { promiseDate: '' }),
+            updatedAt: serverTimestamp(),
+          });
+        } catch (err) {
+          if (isPermissionDeniedError(err)) {
+            await updateDoc(custRef, {
+              ...baseData,
+              updatedAt: serverTimestamp(),
+            });
+          } else {
+            throw err;
+          }
+        }
       } else {
-        const newRef = doc(collection(db, 'shops', user.uid, 'halkhatas', activeHalkhata.id, 'customers'));
-        await setDoc(newRef, {
-          ownerId: user.uid,
-          ...data,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
+        const newRef = doc(
+          collection(db, 'shops', user.uid, 'halkhatas', activeHalkhata.id, 'customers')
+        );
+        if (cleanPromise) saveLocalPromiseDate(newRef.id, cleanPromise);
+        try {
+          await setDoc(newRef, {
+            ownerId: user.uid,
+            ...baseData,
+            ...(cleanPromise ? { promiseDate: cleanPromise } : {}),
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        } catch (err) {
+          if (isPermissionDeniedError(err)) {
+            await setDoc(newRef, {
+              ownerId: user.uid,
+              ...baseData,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+          } else {
+            throw err;
+          }
+        }
       }
     } catch (err) {
       handleFirestoreError(err, editingCustomer ? OperationType.UPDATE : OperationType.CREATE, path);
@@ -639,11 +1099,44 @@ export default function App() {
 
   const handleDeleteCustomer = async () => {
     if (!deletingCustomer) return;
-    const targetId = deletingCustomer.id;
+    const target = deletingCustomer;
+    const targetId = target.id;
     const path = `shops/${user.uid}/halkhatas/${activeHalkhata.id}/customers/${targetId}`;
     try {
-      // Cascade-delete all associated transactions in safe chunks so no orphan docs bloat Firestore
       const orphanTxs = transactions.filter((t) => t.customerId === targetId);
+      // Archive snapshot into Trash before deleting
+      await pushToTrash({
+        itemType: 'customer',
+        halkhataId: activeHalkhata.id,
+        title: target.name,
+        subtitle: target.address || target.mobile || `নং ${target.serialNo}`,
+        amount: getRemainingBalance(target),
+        payload: {
+          customer: {
+            serialNo: target.serialNo,
+            pageNo: target.pageNo,
+            name: target.name,
+            address: target.address,
+            mobile: target.mobile,
+            totalDue: target.totalDue,
+            cashPaid: target.cashPaid,
+            bankPaid: target.bankPaid,
+            notes: target.notes,
+            promiseDate: target.promiseDate ?? '',
+          },
+          transactions: orphanTxs.map((t) => ({
+            type: t.type,
+            amount: t.amount,
+            dateStr: t.dateStr,
+            note: t.note,
+            material: t.material ?? '',
+            quantity: t.quantity ?? '',
+            unit: t.unit ?? '',
+            unitPrice: t.unitPrice ?? 0,
+          })),
+        },
+      });
+
       const CHUNK_SIZE = 450;
       for (let i = 0; i < orphanTxs.length; i += CHUNK_SIZE) {
         const batch = writeBatch(db);
@@ -736,6 +1229,10 @@ export default function App() {
       batch.set(txRef, txPayload);
 
       await batch.commit();
+
+      if (type === 'due_added' && material && quantity) {
+        await applyStockDeltaByMaterial(material, quantity, -1);
+      }
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, path);
     }
@@ -812,6 +1309,12 @@ export default function App() {
 
       batch.update(custRef, updateFields);
       await batch.commit();
+
+      for (const item of payloads) {
+        if (item.type === 'due_added' && item.material && item.quantity) {
+          await applyStockDeltaByMaterial(item.material, item.quantity, -1);
+        }
+      }
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, path);
     }
@@ -820,6 +1323,26 @@ export default function App() {
   const handleDeleteTransaction = async (tx: Transaction, customer: Customer) => {
     const path = `shops/${user.uid}/halkhatas/${activeHalkhata.id}/transactions/${tx.id}`;
     try {
+      await pushToTrash({
+        itemType: 'transaction',
+        halkhataId: activeHalkhata.id,
+        title: `${customer.name} (${tx.type === 'cash' ? 'নগদ জমা' : tx.type === 'bank' ? 'ব্যাংক জমা' : 'বাকি যোগ'})`,
+        subtitle: `${tx.dateStr}${tx.note ? ` · ${tx.note}` : ''}`,
+        amount: tx.amount,
+        payload: {
+          customerId: customer.id,
+          customerName: customer.name,
+          type: tx.type,
+          amount: tx.amount,
+          dateStr: tx.dateStr,
+          note: tx.note,
+          material: tx.material ?? '',
+          quantity: tx.quantity ?? '',
+          unit: tx.unit ?? '',
+          unitPrice: tx.unitPrice ?? 0,
+        },
+      });
+
       const batch = writeBatch(db);
       const custRef = doc(
         db,
@@ -848,6 +1371,586 @@ export default function App() {
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, path);
     }
+  };
+
+  // --- Expenses Handlers ---
+  const handleAddExpense = async (payload: {
+    category: string;
+    amount: number;
+    dateStr: string;
+    isoDate: string;
+    note: string;
+  }) => {
+    const id = createClientId('exp');
+    const record: Expense = {
+      id,
+      ownerId: user.uid,
+      ...payload,
+      createdAt: Math.floor(Date.now() / 1000),
+    };
+    try {
+      await setDoc(doc(db, 'shops', user.uid, 'expenses', id), {
+        ownerId: user.uid,
+        category: payload.category,
+        amount: payload.amount,
+        dateStr: payload.dateStr,
+        isoDate: payload.isoDate,
+        note: payload.note,
+        createdAt: serverTimestamp(),
+      });
+    } catch (err) {
+      if (isPermissionDeniedError(err)) {
+        const next = [record, ...expenses];
+        setExpenses(next);
+        saveLocalList(user.uid, 'expenses', next);
+      } else {
+        throw err;
+      }
+    }
+  };
+
+  const handleDeleteExpense = async (expense: Expense) => {
+    await pushToTrash({
+      itemType: 'expense',
+      halkhataId: activeHalkhata.id,
+      title: expense.category,
+      subtitle: `${expense.dateStr}${expense.note ? ` · ${expense.note}` : ''}`,
+      amount: expense.amount,
+      payload: {
+        category: expense.category,
+        amount: expense.amount,
+        dateStr: expense.dateStr,
+        isoDate: expense.isoDate,
+        note: expense.note,
+      },
+    });
+    try {
+      await deleteDoc(doc(db, 'shops', user.uid, 'expenses', expense.id));
+    } catch (err) {
+      if (isPermissionDeniedError(err)) {
+        const next = expenses.filter((e) => e.id !== expense.id);
+        setExpenses(next);
+        saveLocalList(user.uid, 'expenses', next);
+      }
+    }
+  };
+
+  // --- Suppliers / Mohajon Handlers ---
+  const handleAddSupplier = async (payload: {
+    name: string;
+    company: string;
+    category: string;
+    mobile: string;
+    address: string;
+    totalPayable: number;
+    totalPaid: number;
+    notes: string;
+  }) => {
+    const id = createClientId('sup');
+    const record: Supplier = {
+      id,
+      ownerId: user.uid,
+      ...payload,
+      createdAt: Math.floor(Date.now() / 1000),
+    };
+    try {
+      await setDoc(doc(db, 'shops', user.uid, 'suppliers', id), {
+        ownerId: user.uid,
+        ...payload,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      if (isPermissionDeniedError(err)) {
+        const next = [record, ...suppliers];
+        setSuppliers(next);
+        saveLocalList(user.uid, 'suppliers', next);
+      } else {
+        throw err;
+      }
+    }
+  };
+
+  const handleDeleteSupplier = async (supplier: Supplier) => {
+    await pushToTrash({
+      itemType: 'supplier',
+      halkhataId: activeHalkhata.id,
+      title: supplier.name,
+      subtitle: supplier.company || supplier.category,
+      amount: Math.max(0, supplier.totalPayable - supplier.totalPaid),
+      payload: {
+        name: supplier.name,
+        company: supplier.company,
+        category: supplier.category,
+        mobile: supplier.mobile,
+        address: supplier.address,
+        totalPayable: supplier.totalPayable,
+        totalPaid: supplier.totalPaid,
+        notes: supplier.notes,
+      },
+    });
+    try {
+      await deleteDoc(doc(db, 'shops', user.uid, 'suppliers', supplier.id));
+    } catch (err) {
+      if (isPermissionDeniedError(err)) {
+        const next = suppliers.filter((s) => s.id !== supplier.id);
+        setSuppliers(next);
+        saveLocalList(user.uid, 'suppliers', next);
+      }
+    }
+  };
+
+  const handleAddSupplierTransaction = async (payload: {
+    supplier: Supplier;
+    type: SupplierTransactionType;
+    amount: number;
+    dateStr: string;
+    note: string;
+    material?: string;
+    quantity?: string;
+    unit?: string;
+  }) => {
+    const txId = createClientId('suptx');
+    const nextPayable =
+      payload.type === 'purchase'
+        ? payload.supplier.totalPayable + payload.amount
+        : payload.supplier.totalPayable;
+    const nextPaid =
+      payload.type !== 'purchase'
+        ? payload.supplier.totalPaid + payload.amount
+        : payload.supplier.totalPaid;
+
+    const txRecord: SupplierTransaction = {
+      id: txId,
+      ownerId: user.uid,
+      supplierId: payload.supplier.id,
+      supplierName: payload.supplier.name,
+      type: payload.type,
+      amount: payload.amount,
+      dateStr: payload.dateStr,
+      note: payload.note,
+      material: payload.material,
+      quantity: payload.quantity,
+      unit: payload.unit,
+      createdAt: Math.floor(Date.now() / 1000),
+    };
+
+    try {
+      const batch = writeBatch(db);
+      batch.update(doc(db, 'shops', user.uid, 'suppliers', payload.supplier.id), {
+        totalPayable: nextPayable,
+        totalPaid: nextPaid,
+        updatedAt: serverTimestamp(),
+      });
+      const txDoc: Record<string, unknown> = {
+        ownerId: user.uid,
+        supplierId: payload.supplier.id,
+        supplierName: payload.supplier.name.slice(0, 120),
+        type: payload.type,
+        amount: payload.amount,
+        dateStr: payload.dateStr.slice(0, 40),
+        note: payload.note.slice(0, 200),
+        createdAt: serverTimestamp(),
+      };
+      if (payload.material) txDoc.material = payload.material.slice(0, 40);
+      if (payload.quantity) txDoc.quantity = payload.quantity.slice(0, 30);
+      if (payload.unit) txDoc.unit = payload.unit.slice(0, 20);
+      batch.set(doc(db, 'shops', user.uid, 'supplierTransactions', txId), txDoc);
+      await batch.commit();
+    } catch (err) {
+      if (isPermissionDeniedError(err)) {
+        const nextSups = suppliers.map((s) =>
+          s.id === payload.supplier.id
+            ? { ...s, totalPayable: nextPayable, totalPaid: nextPaid }
+            : s
+        );
+        const nextTxs = [txRecord, ...supplierTransactions];
+        setSuppliers(nextSups);
+        setSupplierTransactions(nextTxs);
+        saveLocalList(user.uid, 'suppliers', nextSups);
+        saveLocalList(user.uid, 'supplierTransactions', nextTxs);
+      } else {
+        throw err;
+      }
+    }
+
+    if (payload.type === 'purchase' && payload.material && payload.quantity) {
+      await applyStockDeltaByMaterial(payload.material, payload.quantity, 1);
+    }
+  };
+
+  // --- Cash Memo & Delivery Challan Handlers ---
+  const handleCreateCashMemo = async (
+    payload: Omit<CashMemo, 'id' | 'ownerId' | 'createdAt'>
+  ): Promise<CashMemo> => {
+    const id = createClientId('memo');
+    const record: CashMemo = {
+      id,
+      ownerId: user.uid,
+      ...payload,
+      createdAt: Math.floor(Date.now() / 1000),
+    };
+    try {
+      await setDoc(doc(db, 'shops', user.uid, 'cashMemos', id), {
+        ownerId: user.uid,
+        ...payload,
+        createdAt: serverTimestamp(),
+      });
+    } catch (err) {
+      if (isPermissionDeniedError(err)) {
+        const next = [record, ...cashMemos];
+        setCashMemos(next);
+        saveLocalList(user.uid, 'cashMemos', next);
+      } else {
+        throw err;
+      }
+    }
+
+    for (const item of payload.items) {
+      await applyStockDeltaByMaterial(item.material, item.quantity, -1);
+    }
+
+    return record;
+  };
+
+  const handleDeleteCashMemo = async (memo: CashMemo) => {
+    try {
+      await deleteDoc(doc(db, 'shops', user.uid, 'cashMemos', memo.id));
+    } catch (err) {
+      if (isPermissionDeniedError(err)) {
+        const next = cashMemos.filter((m) => m.id !== memo.id);
+        setCashMemos(next);
+        saveLocalList(user.uid, 'cashMemos', next);
+      }
+    }
+  };
+
+  // --- AI Scanned Customers Batch Import ---
+  const handleImportScannedCustomers = async (drafts: ScannedCustomerDraft[]) => {
+    if (drafts.length === 0 || isClosed) return;
+    const CHUNK = 200;
+    for (let i = 0; i < drafts.length; i += CHUNK) {
+      const batch = writeBatch(db);
+      drafts.slice(i, i + CHUNK).forEach((d, idx) => {
+        const custRef = doc(
+          collection(db, 'shops', user.uid, 'halkhatas', activeHalkhata.id, 'customers')
+        );
+        batch.set(custRef, {
+          ownerId: user.uid,
+          serialNo: d.serialNo || nextSerialNo + i + idx,
+          pageNo: d.pageNo.slice(0, 30),
+          name: d.name.trim().slice(0, 120),
+          address: d.address.trim().slice(0, 120),
+          mobile: d.mobile.trim().slice(0, 30),
+          totalDue: Math.max(0, d.totalDue),
+          cashPaid: Math.max(0, d.cashPaid),
+          bankPaid: Math.max(0, d.bankPaid),
+          notes: d.notes.trim().slice(0, 300),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+
+        if (d.cashPaid > 0) {
+          const txRef = doc(
+            collection(db, 'shops', user.uid, 'halkhatas', activeHalkhata.id, 'transactions')
+          );
+          batch.set(txRef, {
+            ownerId: user.uid,
+            customerId: custRef.id,
+            customerName: d.name.trim().slice(0, 120),
+            type: 'cash',
+            amount: d.cashPaid,
+            dateStr: getTodayDateLabel(fmt),
+            note: 'AI ছবি স্ক্যান থেকে নগদ জমা',
+            createdAt: serverTimestamp(),
+          });
+        }
+
+        if (d.bankPaid > 0) {
+          const txRef = doc(
+            collection(db, 'shops', user.uid, 'halkhatas', activeHalkhata.id, 'transactions')
+          );
+          batch.set(txRef, {
+            ownerId: user.uid,
+            customerId: custRef.id,
+            customerName: d.name.trim().slice(0, 120),
+            type: 'bank',
+            amount: d.bankPaid,
+            dateStr: getTodayDateLabel(fmt),
+            note: 'AI ছবি স্ক্যান থেকে ব্যাংক জমা',
+            createdAt: serverTimestamp(),
+          });
+        }
+      });
+      await batch.commit();
+    }
+  };
+
+  // --- Recycle Bin Restore & Permanent Delete ---
+  const handlePermanentDeleteTrash = async (item: TrashItem) => {
+    try {
+      await deleteDoc(doc(db, 'shops', user.uid, 'trash', item.id));
+    } catch (err) {
+      if (isPermissionDeniedError(err)) {
+        const next = trashItems.filter((t) => t.id !== item.id);
+        setTrashItems(next);
+        saveLocalList(user.uid, 'trash', next);
+      }
+    }
+  };
+
+  const handleEmptyTrash = async () => {
+    for (const item of trashItems) {
+      await handlePermanentDeleteTrash(item);
+    }
+  };
+
+  const handleRestoreTrashItem = async (item: TrashItem) => {
+    const p = item.payload;
+    if (item.itemType === 'customer' && p.customer && typeof p.customer === 'object') {
+      const c = p.customer as Record<string, unknown>;
+      const targetHId = item.halkhataId || activeHalkhata.id;
+      const newCustRef = doc(
+        collection(db, 'shops', user.uid, 'halkhatas', targetHId, 'customers')
+      );
+      const batch = writeBatch(db);
+      batch.set(newCustRef, {
+        ownerId: user.uid,
+        serialNo: Number(c.serialNo) || nextSerialNo,
+        pageNo: String(c.pageNo ?? '').slice(0, 30),
+        name: String(c.name ?? item.title).slice(0, 120),
+        address: String(c.address ?? '').slice(0, 120),
+        mobile: String(c.mobile ?? '').slice(0, 30),
+        totalDue: Math.max(0, Number(c.totalDue) || 0),
+        cashPaid: Math.max(0, Number(c.cashPaid) || 0),
+        bankPaid: Math.max(0, Number(c.bankPaid) || 0),
+        notes: String(c.notes ?? '').slice(0, 300),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      const savedTxs = Array.isArray(p.transactions)
+        ? (p.transactions as Array<Record<string, unknown>>)
+        : [];
+      savedTxs.slice(0, 350).forEach((t) => {
+        const txRef = doc(
+          collection(db, 'shops', user.uid, 'halkhatas', targetHId, 'transactions')
+        );
+        const txObj: Record<string, unknown> = {
+          ownerId: user.uid,
+          customerId: newCustRef.id,
+          customerName: String(c.name ?? item.title).slice(0, 120),
+          type: t.type === 'cash' || t.type === 'bank' ? t.type : 'due_added',
+          amount: Math.max(1, Number(t.amount) || 1),
+          dateStr: String(t.dateStr ?? getTodayDateLabel(fmt)).slice(0, 40),
+          note: String(t.note ?? '').slice(0, 200),
+          createdAt: serverTimestamp(),
+        };
+        if (t.material) txObj.material = String(t.material).slice(0, 40);
+        if (t.quantity) txObj.quantity = String(t.quantity).slice(0, 30);
+        if (t.unit) txObj.unit = String(t.unit).slice(0, 20);
+        if (Number(t.unitPrice) > 0) txObj.unitPrice = Number(t.unitPrice);
+        batch.set(txRef, txObj);
+      });
+      await batch.commit();
+      if (typeof c.promiseDate === 'string' && c.promiseDate) {
+        saveLocalPromiseDate(newCustRef.id, c.promiseDate);
+      }
+    } else if (item.itemType === 'transaction') {
+      const custId = String(p.customerId ?? '');
+      const matchedCust = customers.find((c) => c.id === custId);
+      if (matchedCust) {
+        const txType =
+          p.type === 'cash' || p.type === 'bank' ? p.type : ('due_added' as const);
+        await handlePaymentSubmit({
+          customer: matchedCust,
+          type: txType,
+          amount: Math.max(1, Number(p.amount) || item.amount || 1),
+          dateStr: String(p.dateStr ?? getTodayDateLabel(fmt)),
+          note: String(p.note ?? ''),
+          material: p.material ? String(p.material) : undefined,
+          quantity: p.quantity ? String(p.quantity) : undefined,
+          unit: p.unit ? String(p.unit) : undefined,
+          unitPrice: Number(p.unitPrice) > 0 ? Number(p.unitPrice) : undefined,
+        });
+      }
+    } else if (item.itemType === 'expense') {
+      await handleAddExpense({
+        category: String(p.category ?? item.title),
+        amount: Math.max(1, Number(p.amount) || item.amount || 1),
+        dateStr: String(p.dateStr ?? getTodayDateLabel(fmt)),
+        isoDate: String(p.isoDate ?? getTodayIsoDate()),
+        note: String(p.note ?? ''),
+      });
+    } else if (item.itemType === 'supplier') {
+      await handleAddSupplier({
+        name: String(p.name ?? item.title),
+        company: String(p.company ?? ''),
+        category: String(p.category ?? 'অন্যান্য মহাজন'),
+        mobile: String(p.mobile ?? ''),
+        address: String(p.address ?? ''),
+        totalPayable: Math.max(0, Number(p.totalPayable) || 0),
+        totalPaid: Math.max(0, Number(p.totalPaid) || 0),
+        notes: String(p.notes ?? ''),
+      });
+    }
+    await handlePermanentDeleteTrash(item);
+  };
+
+  // --- PIN Config & Full JSON Backup / Restore ---
+  const handleSavePinConfig = async (config: {
+    pinEnabled: boolean;
+    pinHash: string;
+    pinSalt: string;
+  }) => {
+    setLocalPinConfig(config);
+    saveLocalPinConfig(user.uid, config);
+    try {
+      await updateDoc(doc(db, 'shops', user.uid), {
+        pinEnabled: config.pinEnabled,
+        pinHash: config.pinHash,
+        pinSalt: config.pinSalt,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      if (!isPermissionDeniedError(err)) {
+        throw err;
+      }
+    }
+  };
+
+  const handleExportJsonBackup = () => {
+    const payload = {
+      version: 2,
+      exportedAt: new Date().toISOString(),
+      shopName: shop.shopName,
+      halkhataTitle: activeHalkhata.title,
+      halkhataDateLabel: activeHalkhata.dateLabel,
+      customers: customersWithDates,
+      transactions,
+      expenses,
+      suppliers,
+      supplierTransactions,
+      cashMemos,
+      stockItems,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: 'application/json;charset=utf-8;',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${shop.shopName}_ব্যাকআপ_${getTodayIsoDate()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportJsonBackup = async (fileContent: string): Promise<string> => {
+    let parsed: Record<string, unknown>;
+    try {
+      parsed = JSON.parse(fileContent) as Record<string, unknown>;
+    } catch {
+      throw new Error('ফাইলটি সঠিক JSON ব্যাকআপ নয়।');
+    }
+
+    let restoredCustomers = 0;
+    let restoredExpenses = 0;
+    let restoredSuppliers = 0;
+    let restoredStock = 0;
+
+    if (Array.isArray(parsed.customers) && !isClosed) {
+      const existingNames = new Set(customers.map((c) => c.name.trim().toLowerCase()));
+      const newOnes = (parsed.customers as Array<Record<string, unknown>>).filter(
+        (c) =>
+          typeof c.name === 'string' &&
+          c.name.trim().length > 0 &&
+          !existingNames.has(c.name.trim().toLowerCase())
+      );
+      if (newOnes.length > 0) {
+        const CHUNK = 350;
+        for (let i = 0; i < newOnes.length; i += CHUNK) {
+          const batch = writeBatch(db);
+          newOnes.slice(i, i + CHUNK).forEach((c, idx) => {
+            const ref = doc(
+              collection(db, 'shops', user.uid, 'halkhatas', activeHalkhata.id, 'customers')
+            );
+            batch.set(ref, {
+              ownerId: user.uid,
+              serialNo: nextSerialNo + i + idx,
+              pageNo: String(c.pageNo ?? '').slice(0, 30),
+              name: String(c.name ?? '').trim().slice(0, 120),
+              address: String(c.address ?? '').trim().slice(0, 120),
+              mobile: String(c.mobile ?? '').trim().slice(0, 30),
+              totalDue: parseFlexibleNumber(Number(c.totalDue) || 0),
+              cashPaid: parseFlexibleNumber(Number(c.cashPaid) || 0),
+              bankPaid: parseFlexibleNumber(Number(c.bankPaid) || 0),
+              notes: String(c.notes ?? '').trim().slice(0, 300),
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+            restoredCustomers += 1;
+          });
+          await batch.commit();
+        }
+      }
+    }
+
+    if (Array.isArray(parsed.expenses)) {
+      const existingExpKeys = new Set(
+        expenses.map((e) => `${e.isoDate}_${e.category}_${e.amount}`)
+      );
+      for (const raw of parsed.expenses as Array<Record<string, unknown>>) {
+        const cat = String(raw.category ?? '').trim();
+        const amt = parseFlexibleNumber(Number(raw.amount) || 0);
+        const iso = String(raw.isoDate ?? getTodayIsoDate()).slice(0, 20);
+        if (!cat || amt <= 0) continue;
+        const key = `${iso}_${cat}_${amt}`;
+        if (existingExpKeys.has(key)) continue;
+        await handleAddExpense({
+          category: cat.slice(0, 60),
+          amount: amt,
+          dateStr: String(raw.dateStr ?? getTodayDateLabel(fmt)).slice(0, 40),
+          isoDate: iso,
+          note: String(raw.note ?? '').slice(0, 200),
+        });
+        restoredExpenses += 1;
+      }
+    }
+
+    if (Array.isArray(parsed.suppliers)) {
+      const existingSupNames = new Set(suppliers.map((s) => s.name.trim().toLowerCase()));
+      for (const raw of parsed.suppliers as Array<Record<string, unknown>>) {
+        const sName = String(raw.name ?? '').trim();
+        if (!sName || existingSupNames.has(sName.toLowerCase())) continue;
+        await handleAddSupplier({
+          name: sName.slice(0, 120),
+          company: String(raw.company ?? '').slice(0, 120),
+          category: String(raw.category ?? 'অন্যান্য মহাজন').slice(0, 60),
+          mobile: String(raw.mobile ?? '').slice(0, 30),
+          address: String(raw.address ?? '').slice(0, 120),
+          totalPayable: parseFlexibleNumber(Number(raw.totalPayable) || 0),
+          totalPaid: parseFlexibleNumber(Number(raw.totalPaid) || 0),
+          notes: String(raw.notes ?? '').slice(0, 300),
+        });
+        restoredSuppliers += 1;
+      }
+    }
+
+    if (Array.isArray(parsed.stockItems)) {
+      for (const raw of parsed.stockItems as Array<Record<string, unknown>>) {
+        const label = String(raw.label ?? raw.materialId ?? '').trim();
+        if (!label) continue;
+        await handleUpsertStockItem({
+          materialId: String(raw.materialId ?? label).slice(0, 40),
+          label: label.slice(0, 60),
+          unit: String(raw.unit ?? 'পিস').slice(0, 20),
+          quantity: Math.max(0, Number(raw.quantity) || 0),
+          minThreshold: Math.max(0, Number(raw.minThreshold) || 10),
+        });
+        restoredStock += 1;
+      }
+    }
+
+    return `রিস্টোর সম্পন্ন: নতুন কাস্টমার ${formatNumberText(restoredCustomers, fmt)} জন, খরচ ${formatNumberText(restoredExpenses, fmt)}টি, মহাজন ${formatNumberText(restoredSuppliers, fmt)} জন, স্টক ${formatNumberText(restoredStock, fmt)}টি।`;
   };
 
   const handleSaveShopSettings = async (updates: {
@@ -923,7 +2026,7 @@ export default function App() {
       });
 
       if (carryForwardUnpaid) {
-        const unpaidList = customers.filter((c) => getRemainingBalance(c) > 0);
+        const unpaidList = customersWithDates.filter((c) => getRemainingBalance(c) > 0);
         const CHUNK_SIZE = 450;
         for (let offset = 0; offset < unpaidList.length; offset += CHUNK_SIZE) {
           const batch = writeBatch(db);
@@ -997,8 +2100,8 @@ export default function App() {
   };
 
   const handleExportCsv = () => {
-    const headers = ['নং', 'পৃষ্ঠা', 'নাম', 'ঠিকানা', 'মোবাইল', 'টাকা', 'জমা নগদ', 'জমা ব্যাংক', 'অবশিষ্ট বাকি', 'নোট'];
-    const rows = customers.map((c) => [
+    const headers = ['নং', 'পৃষ্ঠা', 'নাম', 'ঠিকানা', 'মোবাইল', 'টাকা', 'জমা নগদ', 'জমা ব্যাংক', 'অবশিষ্ট বাকি', 'তাগাদার তারিখ', 'নোট'];
+    const rows = customersWithDates.map((c) => [
       c.serialNo,
       c.pageNo,
       `"${c.name.replace(/"/g, '""')}"`,
@@ -1008,6 +2111,7 @@ export default function App() {
       c.cashPaid,
       c.bankPaid,
       getRemainingBalance(c),
+      c.promiseDate || '',
       `"${c.notes.replace(/"/g, '""')}"`,
     ]);
     const csv = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
@@ -1105,8 +2209,23 @@ export default function App() {
     }
   };
 
+  const visibleReminders = showAllReminders ? dueReminders : dueReminders.slice(0, 3);
+
   return (
     <div className="min-h-screen relative text-slate-900 pb-28 md:pb-12">
+      {/* 4-Digit App PIN Lock Overlay */}
+      {effectivePinConfig.pinEnabled && isAppLocked && (
+        <Suspense fallback={null}>
+          <PinLockOverlay
+            shopName={shop.shopName}
+            pinHash={effectivePinConfig.pinHash}
+            pinSalt={effectivePinConfig.pinSalt}
+            onUnlocked={() => setIsAppLocked(false)}
+            onSignOut={() => void signOut(auth)}
+          />
+        </Suspense>
+      )}
+
       {/* Ambient Light Liquid Glass Backdrop (Pure CSS, 0 KB) */}
       <div className="glass-backdrop no-print" aria-hidden="true" />
 
@@ -1127,12 +2246,12 @@ export default function App() {
             />
             <div className="min-w-0">
               <div className="flex items-center gap-1">
-                <span className="font-display-bn text-sm sm:text-base font-bold text-white truncate max-w-[150px] sm:max-w-[230px]">
+                <span className="font-display-bn text-sm sm:text-base font-bold text-white truncate max-w-[140px] sm:max-w-[210px]">
                   {shop.shopName}
                 </span>
                 <ChevronDown className="w-3.5 h-3.5 text-white/75 group-hover:text-white shrink-0" />
               </div>
-              <p className="text-[10px] sm:text-[11px] font-medium text-rose-100/80 truncate max-w-[165px] sm:max-w-xs leading-tight">
+              <p className="text-[10px] sm:text-[11px] font-medium text-rose-100/80 truncate max-w-[155px] sm:max-w-xs leading-tight">
                 {formatNumberText(activeHalkhata.title, fmt)} ·{' '}
                 {isClosed ? 'আর্কাইভ' : 'চলমান'}
               </p>
@@ -1140,51 +2259,31 @@ export default function App() {
           </button>
 
           {/* Center: Desktop Single-Line Navigation */}
-          <nav className="hidden md:flex items-center gap-5 text-sm font-semibold text-white/75">
-            <button
-              type="button"
-              onClick={() => setActiveTab('ledger')}
-              className={`py-1 whitespace-nowrap cursor-pointer transition-colors ${
-                activeTab === 'ledger'
-                  ? 'text-white font-bold border-b-2 border-[#FCE89C]'
-                  : 'hover:text-white'
-              }`}
-            >
-              টালি খাতা
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('insights')}
-              className={`py-1 whitespace-nowrap cursor-pointer transition-colors ${
-                activeTab === 'insights'
-                  ? 'text-white font-bold border-b-2 border-[#FCE89C]'
-                  : 'hover:text-white'
-              }`}
-            >
-              ক্যাশবক্স ও বিশ্লেষণ
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('pdf')}
-              className={`py-1 whitespace-nowrap cursor-pointer transition-colors ${
-                activeTab === 'pdf'
-                  ? 'text-white font-bold border-b-2 border-[#FCE89C]'
-                  : 'hover:text-white'
-              }`}
-            >
-              PDF ও প্রিন্ট
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('transactions')}
-              className={`py-1 whitespace-nowrap cursor-pointer transition-colors ${
-                activeTab === 'transactions'
-                  ? 'text-white font-bold border-b-2 border-[#FCE89C]'
-                  : 'hover:text-white'
-              }`}
-            >
-              লেনদেন ইতিহাস
-            </button>
+          <nav className="hidden lg:flex items-center gap-4 text-xs xl:text-sm font-semibold text-white/75">
+            {(
+              [
+                ['ledger', 'টালি খাতা'],
+                ['cashmemo', 'মেমো ও চালান'],
+                ['suppliers', 'মহাজন'],
+                ['expenses', 'খরচ'],
+                ['stock', 'স্টক'],
+                ['insights', 'বিশ্লেষণ'],
+                ['pdf', 'PDF'],
+              ] as Array<[ActiveTab, string]>
+            ).map(([tabKey, label]) => (
+              <button
+                key={tabKey}
+                type="button"
+                onClick={() => setActiveTab(tabKey)}
+                className={`py-1 whitespace-nowrap cursor-pointer transition-colors ${
+                  activeTab === tabKey
+                    ? 'text-white font-bold border-b-2 border-[#FCE89C]'
+                    : 'hover:text-white'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
           </nav>
 
           {/* Right: Segmented বাং/EN Glass Pill + Actions */}
@@ -1220,7 +2319,7 @@ export default function App() {
                   setEditingCustomer(null);
                   setCustomerModalOpen(true);
                 }}
-                className="px-4 py-2 text-xs sm:text-sm font-bold text-white glass-btn-crimson disabled:opacity-50 rounded-full inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-all"
+                className="px-3.5 py-2 text-xs sm:text-sm font-bold text-white glass-btn-crimson disabled:opacity-50 rounded-full inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-all"
               >
                 <UserPlus className="w-4 h-4" />
                 <span>নতুন কাস্টমার</span>
@@ -1300,19 +2399,199 @@ export default function App() {
               </div>
             </section>
 
+            {/* Feature #1: Today's Collection Reminder / Overdue Due-Date Alert Banner */}
+            {dueReminders.length > 0 && (
+              <section className="no-print rounded-[26px] bg-gradient-to-br from-rose-50/95 via-white/95 to-amber-50/90 border border-rose-200/90 shadow-sm overflow-hidden">
+                <div className="px-4 sm:px-5 py-3 border-b border-rose-200/70 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-8 h-8 rounded-full bg-[#B91C1C] text-white flex items-center justify-center shrink-0">
+                      <CalendarClock className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="font-display-bn text-sm sm:text-base font-bold text-[#991B1B] truncate">
+                        আজকের তাগাদা ও মেয়াদোত্তীর্ণ বাকি ({formatNumberText(dueReminders.length, fmt)} জন)
+                      </h3>
+                      <p className="text-[11px] text-slate-600 truncate">
+                        নির্ধারিত তারিখ আজ অথবা পার হয়ে গেছে — এক ট্যাপে যোগাযোগ বা জমা নিন
+                      </p>
+                    </div>
+                  </div>
+                  {dueReminders.length > 3 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllReminders((v) => !v)}
+                      className="text-xs font-bold text-[#991B1B] hover:underline cursor-pointer shrink-0"
+                    >
+                      {showAllReminders ? 'কম দেখুন' : 'সব দেখুন'}
+                    </button>
+                  )}
+                </div>
+
+                <div className="divide-y divide-rose-200/60">
+                  {visibleReminders.map((c) => {
+                    const rem = getRemainingBalance(c);
+                    const pStatus = getPromiseDateStatus(c.promiseDate, rem);
+                    const telHref = getTelHref(c.mobile);
+                    const waHref = buildWhatsAppReminderUrl(c, shop.shopName, activeHalkhata.dateLabel);
+                    return (
+                      <div
+                        key={c.id}
+                        className="px-4 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setSelectedCustomerId(c.id)}
+                          className="text-left min-w-0 flex-1 cursor-pointer group"
+                        >
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-bold text-xs sm:text-sm text-slate-900 group-hover:text-[#991B1B] truncate">
+                              {c.name}
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 text-[10px] font-bold rounded-full font-mono-num ${
+                                pStatus === 'overdue'
+                                  ? 'bg-rose-100 text-[#991B1B]'
+                                  : 'bg-amber-100 text-amber-800'
+                              }`}
+                            >
+                              {pStatus === 'overdue'
+                                ? `তারিখ পার (${formatIsoDateDisplay(c.promiseDate || '', fmt)})`
+                                : 'আজ তাগাদা'}
+                            </span>
+                          </div>
+                          <p className="text-[11px] font-bold text-[#B91C1C] font-mono-num">
+                            বাকি: ৳ {formatAmount(rem, fmt)}
+                          </p>
+                        </button>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {telHref && (
+                            <a
+                              href={telHref}
+                              title="কল করুন"
+                              className="p-2 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-full"
+                            >
+                              <Phone className="w-3.5 h-3.5" />
+                            </a>
+                          )}
+                          {waHref && (
+                            <a
+                              href={waHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title="WhatsApp তাগাদা"
+                              className="p-2 text-green-700 bg-green-50 hover:bg-green-100 border border-green-200 rounded-full"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" />
+                            </a>
+                          )}
+                          {!isClosed && (
+                            <button
+                              type="button"
+                              onClick={() => setPayingCustomer(c)}
+                              className="px-3 py-1.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-full inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Wallet className="w-3 h-3" />
+                              <span>জমা</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
+            {/* Low-Stock Compact Alert Bar */}
+            {lowStockItems.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('stock')}
+                className="no-print w-full rounded-2xl bg-amber-50/90 hover:bg-amber-100/80 border border-amber-200/90 px-4 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
+                  <span className="text-xs font-bold text-amber-950 truncate">
+                    গোডাউনে {formatNumberText(lowStockItems.length, fmt)}টি মালামালের স্টক কম:{' '}
+                    <span className="font-semibold text-amber-800">
+                      {lowStockItems.map((i) => i.label).join(', ')}
+                    </span>
+                  </span>
+                </div>
+                <span className="text-[11px] font-bold text-[#991B1B] shrink-0">স্টক দেখুন →</span>
+              </button>
+            )}
+
             {/* 8-Tile Quick Tool Frosted White Glass Grid */}
             <section className="no-print glass-card rounded-[28px] px-3 py-4 sm:px-5 sm:py-5">
               <div className="grid grid-cols-4 md:grid-cols-8 gap-y-4 gap-x-2 text-center">
                 <button
                   type="button"
-                  onClick={() => setSettingsOpen(true)}
+                  onClick={() => setActiveTab('cashmemo')}
                   className="flex flex-col items-center gap-1.5 group cursor-pointer active:scale-95 transition-transform"
                 >
-                  <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-200/90 text-emerald-700 group-hover:bg-emerald-100 group-hover:-translate-y-0.5 flex items-center justify-center transition-all shadow-xs">
-                    <BookCopy className="w-5 h-5" />
+                  <div className="w-11 h-11 rounded-2xl bg-rose-50 border border-rose-200/90 text-[#B91C1C] group-hover:bg-rose-100 group-hover:-translate-y-0.5 flex items-center justify-center transition-all shadow-xs">
+                    <Receipt className="w-5 h-5" />
                   </div>
                   <span className="text-[11px] sm:text-xs font-semibold text-slate-700 leading-tight">
-                    হালখাতা
+                    মেমো/চালান
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('suppliers')}
+                  className="flex flex-col items-center gap-1.5 group cursor-pointer active:scale-95 transition-transform"
+                >
+                  <div className="w-11 h-11 rounded-2xl bg-indigo-50 border border-indigo-200/90 text-indigo-700 group-hover:bg-indigo-100 group-hover:-translate-y-0.5 flex items-center justify-center transition-all shadow-xs">
+                    <Building2 className="w-5 h-5" />
+                  </div>
+                  <span className="text-[11px] sm:text-xs font-semibold text-slate-700 leading-tight">
+                    মহাজন খাতা
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('expenses')}
+                  className="flex flex-col items-center gap-1.5 group cursor-pointer active:scale-95 transition-transform"
+                >
+                  <div className="w-11 h-11 rounded-2xl bg-amber-50 border border-amber-200/90 text-amber-700 group-hover:bg-amber-100 group-hover:-translate-y-0.5 flex items-center justify-center transition-all shadow-xs">
+                    <TrendingDown className="w-5 h-5" />
+                  </div>
+                  <span className="text-[11px] sm:text-xs font-semibold text-slate-700 leading-tight">
+                    দোকান খরচ
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('stock')}
+                  className="flex flex-col items-center gap-1.5 group cursor-pointer active:scale-95 transition-transform relative"
+                >
+                  <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-200/90 text-emerald-700 group-hover:bg-emerald-100 group-hover:-translate-y-0.5 flex items-center justify-center transition-all shadow-xs relative">
+                    <Boxes className="w-5 h-5" />
+                    {lowStockItems.length > 0 && (
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#B91C1C] ring-2 ring-white absolute -top-0.5 -right-0.5" />
+                    )}
+                  </div>
+                  <span className="text-[11px] sm:text-xs font-semibold text-slate-700 leading-tight">
+                    গোডাউন স্টক
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isClosed}
+                  onClick={() => setScannerOpen(true)}
+                  className="flex flex-col items-center gap-1.5 group cursor-pointer active:scale-95 transition-transform disabled:opacity-45"
+                >
+                  <div className="w-11 h-11 rounded-2xl bg-fuchsia-50 border border-fuchsia-200/90 text-fuchsia-700 group-hover:bg-fuchsia-100 group-hover:-translate-y-0.5 flex items-center justify-center transition-all shadow-xs">
+                    <Camera className="w-5 h-5" />
+                  </div>
+                  <span className="text-[11px] sm:text-xs font-semibold text-slate-700 leading-tight">
+                    AI ছবি স্ক্যান
                   </span>
                 </button>
 
@@ -1321,7 +2600,7 @@ export default function App() {
                   onClick={() => setMarketRatesOpen(true)}
                   className="flex flex-col items-center gap-1.5 group cursor-pointer active:scale-95 transition-transform"
                 >
-                  <div className="w-11 h-11 rounded-2xl bg-rose-50 border border-rose-200/90 text-[#B91C1C] group-hover:bg-rose-100 group-hover:-translate-y-0.5 flex items-center justify-center transition-all shadow-xs">
+                  <div className="w-11 h-11 rounded-2xl bg-orange-50 border border-orange-200/90 text-orange-700 group-hover:bg-orange-100 group-hover:-translate-y-0.5 flex items-center justify-center transition-all shadow-xs">
                     <Tag className="w-5 h-5" />
                   </div>
                   <span className="text-[11px] sm:text-xs font-semibold text-slate-700 leading-tight">
@@ -1334,7 +2613,7 @@ export default function App() {
                   onClick={() => setActiveTab('pdf')}
                   className="flex flex-col items-center gap-1.5 group cursor-pointer active:scale-95 transition-transform"
                 >
-                  <div className="w-11 h-11 rounded-2xl bg-amber-50 border border-amber-200/90 text-amber-700 group-hover:bg-amber-100 group-hover:-translate-y-0.5 flex items-center justify-center transition-all shadow-xs">
+                  <div className="w-11 h-11 rounded-2xl bg-sky-50 border border-sky-200/90 text-sky-700 group-hover:bg-sky-100 group-hover:-translate-y-0.5 flex items-center justify-center transition-all shadow-xs">
                     <FileText className="w-5 h-5" />
                   </div>
                   <span className="text-[11px] sm:text-xs font-semibold text-slate-700 leading-tight">
@@ -1351,59 +2630,7 @@ export default function App() {
                     <BellRing className="w-5 h-5" />
                   </div>
                   <span className="text-[11px] sm:text-xs font-semibold text-slate-700 leading-tight">
-                    গ্রুপ তাগাদা
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleExportCsv}
-                  className="flex flex-col items-center gap-1.5 group cursor-pointer active:scale-95 transition-transform"
-                >
-                  <div className="w-11 h-11 rounded-2xl bg-teal-50 border border-teal-200/90 text-teal-700 group-hover:bg-teal-100 group-hover:-translate-y-0.5 flex items-center justify-center transition-all shadow-xs">
-                    <CloudUpload className="w-5 h-5" />
-                  </div>
-                  <span className="text-[11px] sm:text-xs font-semibold text-slate-700 leading-tight">
-                    Excel ব্যাকআপ
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('transactions')}
-                  className="flex flex-col items-center gap-1.5 group cursor-pointer active:scale-95 transition-transform"
-                >
-                  <div className="w-11 h-11 rounded-2xl bg-pink-50 border border-pink-200/90 text-pink-700 group-hover:bg-pink-100 group-hover:-translate-y-0.5 flex items-center justify-center transition-all shadow-xs">
-                    <ReceiptText className="w-5 h-5" />
-                  </div>
-                  <span className="text-[11px] sm:text-xs font-semibold text-slate-700 leading-tight">
-                    লেনদেন
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleToggleNumeralFormat}
-                  className="flex flex-col items-center gap-1.5 group cursor-pointer active:scale-95 transition-transform"
-                >
-                  <div className="w-11 h-11 rounded-2xl bg-sky-50 border border-sky-200/90 text-sky-700 group-hover:bg-sky-100 group-hover:-translate-y-0.5 flex items-center justify-center transition-all shadow-xs">
-                    <Languages className="w-5 h-5" />
-                  </div>
-                  <span className="text-[11px] sm:text-xs font-semibold text-slate-700 leading-tight">
-                    {fmt === 'bn' ? 'সংখ্যা: ১২৩' : 'Digits: 123'}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('insights')}
-                  className="flex flex-col items-center gap-1.5 group cursor-pointer active:scale-95 transition-transform"
-                >
-                  <div className="w-11 h-11 rounded-2xl bg-orange-50 border border-orange-200/90 text-orange-700 group-hover:bg-orange-100 group-hover:-translate-y-0.5 flex items-center justify-center transition-all shadow-xs">
-                    <Inbox className="w-5 h-5" />
-                  </div>
-                  <span className="text-[11px] sm:text-xs font-semibold text-slate-700 leading-tight">
-                    ক্যাশবক্স
+                    তাগাদা ও ক্যাশ
                   </span>
                 </button>
               </div>
@@ -1487,7 +2714,7 @@ export default function App() {
                         : 'text-slate-700 hover:text-slate-950'
                     }`}
                   >
-                    সবাই ({formatNumberText(customers.length, fmt)})
+                    সবাই ({formatNumberText(customersWithDates.length, fmt)})
                   </button>
                   <button
                     type="button"
@@ -1576,7 +2803,7 @@ export default function App() {
             {/* Customer List (Tally Cards or Classic Spreadsheet Table) */}
             <LedgerTable
               customers={filteredCustomers}
-              totalCustomersCount={customers.length}
+              totalCustomersCount={customersWithDates.length}
               shop={shop}
               halkhata={activeHalkhata}
               viewMode={viewMode}
@@ -1609,8 +2836,12 @@ export default function App() {
           >
             {activeTab === 'insights' && (
               <InsightsView
-                customers={customers}
+                customers={customersWithDates}
                 transactions={transactions}
+                expenses={expenses}
+                suppliers={suppliers}
+                cashMemos={cashMemos}
+                stockItems={stockItems}
                 shop={shop}
                 halkhata={activeHalkhata}
                 isClosed={isClosed}
@@ -1625,11 +2856,55 @@ export default function App() {
                 }}
                 onGoToPdf={() => setActiveTab('pdf')}
                 onGoToTransactions={() => setActiveTab('transactions')}
+                onNavigate={(tab) => setActiveTab(tab)}
+              />
+            )}
+
+            {activeTab === 'expenses' && (
+              <ExpensesView
+                expenses={expenses}
+                transactions={transactions}
+                cashMemos={cashMemos}
+                shop={shop}
+                onAddExpense={handleAddExpense}
+                onDeleteExpense={handleDeleteExpense}
+              />
+            )}
+
+            {activeTab === 'suppliers' && (
+              <SuppliersView
+                suppliers={suppliers}
+                supplierTransactions={supplierTransactions}
+                shop={shop}
+                onAddSupplier={handleAddSupplier}
+                onDeleteSupplier={handleDeleteSupplier}
+                onAddSupplierTransaction={handleAddSupplierTransaction}
+              />
+            )}
+
+            {activeTab === 'cashmemo' && (
+              <CashMemoChallanView
+                cashMemos={cashMemos}
+                customers={customersWithDates}
+                shop={shop}
+                onCreateCashMemo={handleCreateCashMemo}
+                onDeleteCashMemo={handleDeleteCashMemo}
+              />
+            )}
+
+            {activeTab === 'stock' && (
+              <StockView
+                stockItems={stockItems}
+                shop={shop}
+                onUpsertStockItem={handleUpsertStockItem}
+                onAdjustStock={handleAdjustStock}
+                onDeleteStockItem={handleDeleteStockItem}
+                onInitDefaultStock={handleInitDefaultStock}
               />
             )}
 
             {activeTab === 'pdf' && (
-              <PrintPdfView customers={customers} shop={shop} halkhata={activeHalkhata} />
+              <PrintPdfView customers={customersWithDates} shop={shop} halkhata={activeHalkhata} />
             )}
 
             {activeTab === 'transactions' && (
@@ -1660,28 +2935,28 @@ export default function App() {
 
         <button
           type="button"
-          onClick={() => setActiveTab('insights')}
+          onClick={() => setActiveTab('cashmemo')}
           className={`flex-1 flex flex-col items-center justify-center gap-0.5 py-2 px-2 rounded-full cursor-pointer transition-all ${
-            activeTab === 'insights'
+            activeTab === 'cashmemo'
+              ? 'bg-rose-50 border border-rose-200 text-[#991B1B] shadow-xs'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <Receipt className="w-4 h-4" />
+          <span className="text-[10px] font-bold leading-none">মেমো</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('expenses')}
+          className={`flex-1 flex flex-col items-center justify-center gap-0.5 py-2 px-2 rounded-full cursor-pointer transition-all ${
+            activeTab === 'expenses'
               ? 'bg-rose-50 border border-rose-200 text-[#991B1B] shadow-xs'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
           <Inbox className="w-4 h-4" />
-          <span className="text-[10px] font-bold leading-none">ক্যাশবক্স</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('pdf')}
-          className={`flex-1 flex flex-col items-center justify-center gap-0.5 py-2 px-2 rounded-full cursor-pointer transition-all ${
-            activeTab === 'pdf'
-              ? 'bg-rose-50 border border-rose-200 text-[#991B1B] shadow-xs'
-              : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <FileText className="w-4 h-4" />
-          <span className="text-[10px] font-bold leading-none">PDF</span>
+          <span className="text-[10px] font-bold leading-none">খরচ</span>
         </button>
 
         <button
@@ -1709,16 +2984,23 @@ export default function App() {
         )}
       </nav>
 
-      {/* Slide-out Menu Drawer (Screenshot 3) */}
+      {/* Slide-out Menu Drawer */}
       <MenuDrawer
         open={menuDrawerOpen}
         shop={shop}
         activeHalkhata={activeHalkhata}
+        trashCount={trashItems.length}
+        lowStockCount={lowStockItems.length}
+        pinEnabled={effectivePinConfig.pinEnabled}
         onClose={() => setMenuDrawerOpen(false)}
         onNavigate={(tab) => setActiveTab(tab)}
         onOpenMarketRates={() => setMarketRatesOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
+        onOpenScanner={!isClosed ? () => setScannerOpen(true) : undefined}
+        onOpenTrash={() => setTrashOpen(true)}
+        onLockApp={effectivePinConfig.pinEnabled ? () => setIsAppLocked(true) : undefined}
         onExportCsv={handleExportCsv}
+        onExportJsonBackup={handleExportJsonBackup}
         onToggleNumeral={handleToggleNumeralFormat}
         onSignOut={() => void signOut(auth)}
       />
@@ -1739,7 +3021,7 @@ export default function App() {
       <Suspense fallback={null}>
         {selectedCustomerId && (
           <CustomerDetailModal
-            customer={customers.find((c) => c.id === selectedCustomerId) ?? null}
+            customer={customersWithDates.find((c) => c.id === selectedCustomerId) ?? null}
             transactions={transactions}
             shop={shop}
             halkhata={activeHalkhata}
@@ -1754,13 +3036,14 @@ export default function App() {
             }}
             onShowReceipt={(c) => setReceiptCustomer(c)}
             onOpenMarketRates={() => setMarketRatesOpen(true)}
+            onUpdatePromiseDate={handleUpdatePromiseDate}
           />
         )}
 
         {receiptCustomer && (
           <ReceiptModal
             customer={
-              customers.find((c) => c.id === receiptCustomer.id) ?? receiptCustomer
+              customersWithDates.find((c) => c.id === receiptCustomer.id) ?? receiptCustomer
             }
             transactions={transactions}
             shop={shop}
@@ -1785,11 +3068,37 @@ export default function App() {
             shop={shop}
             activeHalkhata={activeHalkhata}
             halkhatas={halkhatas}
+            pinEnabled={effectivePinConfig.pinEnabled}
             onClose={() => setSettingsOpen(false)}
             onSaveShop={handleSaveShopSettings}
             onCreateNewHalkhata={handleCreateNewHalkhata}
             onCloseCurrentHalkhata={handleCloseCurrentHalkhata}
             onSelectHalkhata={handleSelectHalkhata}
+            onSavePinConfig={handleSavePinConfig}
+            onExportJsonBackup={handleExportJsonBackup}
+            onImportJsonBackup={handleImportJsonBackup}
+          />
+        )}
+
+        {scannerOpen && (
+          <LedgerScannerModal
+            open={scannerOpen}
+            nextSerialNo={nextSerialNo}
+            numeralFormat={fmt}
+            onClose={() => setScannerOpen(false)}
+            onImportCustomers={handleImportScannedCustomers}
+          />
+        )}
+
+        {trashOpen && (
+          <TrashModal
+            open={trashOpen}
+            items={trashItems}
+            numeralFormat={fmt}
+            onClose={() => setTrashOpen(false)}
+            onRestore={handleRestoreTrashItem}
+            onPermanentDelete={handlePermanentDeleteTrash}
+            onEmptyTrash={handleEmptyTrash}
           />
         )}
       </Suspense>
@@ -1798,7 +3107,7 @@ export default function App() {
         open={Boolean(payingCustomer)}
         customer={
           payingCustomer
-            ? customers.find((c) => c.id === payingCustomer.id) ?? payingCustomer
+            ? customersWithDates.find((c) => c.id === payingCustomer.id) ?? payingCustomer
             : null
         }
         numeralFormat={fmt}
@@ -1818,7 +3127,7 @@ export default function App() {
           <div className="glass-modal rounded-3xl w-full max-w-sm p-6 space-y-4 animate-modal-rise">
             <h3 className="font-display-bn text-lg font-bold text-slate-900">কাস্টমার মুছে ফেলবেন?</h3>
             <p className="text-sm text-slate-600 leading-relaxed">
-              আপনি কি নিশ্চিতভাবে <strong className="text-slate-900">{deletingCustomer.name}</strong>-এর হিসাব ও লেনদেন তালিকা থেকে মুছে ফেলতে চান?
+              আপনি কি নিশ্চিতভাবে <strong className="text-slate-900">{deletingCustomer.name}</strong>-এর হিসাব তালিকা থেকে মুছে ফেলতে চান? (রিসাইকেল বিন থেকে পরে ফিরিয়ে আনা যাবে)
             </p>
             <div className="flex items-center justify-end gap-2.5 pt-2">
               <button

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Calendar,
+  CalendarClock,
   FileText,
   MessageCircle,
   MessageSquare,
@@ -25,10 +26,12 @@ import {
   buildSmsReminderUrl,
   buildWhatsAppReminderUrl,
   formatAmount,
+  formatIsoDateDisplay,
   formatNumberText,
   formatSerial,
   getAvatarTone,
   getBengaliInitial,
+  getPromiseDateStatus,
   getRemainingBalance,
   getTelHref,
   getTodayDateLabel,
@@ -49,6 +52,7 @@ interface CustomerDetailModalProps {
   onEditCustomer: (customer: Customer) => void;
   onShowReceipt: (customer: Customer) => void;
   onOpenMarketRates?: () => void;
+  onUpdatePromiseDate?: (customer: Customer, promiseDate: string) => Promise<void>;
 }
 
 interface MaterialRowState {
@@ -89,6 +93,7 @@ export function CustomerDetailModal({
   onEditCustomer,
   onShowReceipt,
   onOpenMarketRates,
+  onUpdatePromiseDate,
 }: CustomerDetailModalProps) {
   const fmt: NumeralFormat = shop.numeralFormat;
 
@@ -109,6 +114,7 @@ export function CustomerDetailModal({
   const [showDateInput, setShowDateInput] = useState<boolean>(false);
 
   const [saving, setSaving] = useState(false);
+  const [savingPromiseDate, setSavingPromiseDate] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmDeleteTxId, setConfirmDeleteTxId] = useState<string | null>(null);
@@ -554,6 +560,80 @@ export function CustomerDetailModal({
             <span>স্টেটমেন্ট PDF</span>
           </button>
         </div>
+
+        {/* Inline Due Date / Tagada Tracker Strip */}
+        {currentRemaining > 0 && onUpdatePromiseDate && (
+          <div className="px-5 py-2 bg-white/90 border-b border-slate-200/75 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <CalendarClock
+                className={`w-4 h-4 shrink-0 ${
+                  getPromiseDateStatus(customer.promiseDate, currentRemaining) === 'overdue'
+                    ? 'text-[#B91C1C]'
+                    : getPromiseDateStatus(customer.promiseDate, currentRemaining) === 'today'
+                    ? 'text-amber-600'
+                    : 'text-slate-500'
+                }`}
+              />
+              <span className="font-bold text-slate-700 whitespace-nowrap">তাগাদার তারিখ:</span>
+              {customer.promiseDate ? (
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[11px] font-bold font-mono-num ${
+                    getPromiseDateStatus(customer.promiseDate, currentRemaining) === 'overdue'
+                      ? 'bg-rose-100 text-[#991B1B]'
+                      : getPromiseDateStatus(customer.promiseDate, currentRemaining) === 'today'
+                      ? 'bg-amber-100 text-amber-800'
+                      : 'bg-sky-50 text-sky-800'
+                  }`}
+                >
+                  {formatIsoDateDisplay(customer.promiseDate, fmt)}
+                  {getPromiseDateStatus(customer.promiseDate, currentRemaining) === 'overdue'
+                    ? ' (তারিখ পার)'
+                    : getPromiseDateStatus(customer.promiseDate, currentRemaining) === 'today'
+                    ? ' (আজ)'
+                    : ''}
+                </span>
+              ) : (
+                <span className="text-slate-400 text-[11px]">নির্ধারিত নেই</span>
+              )}
+            </div>
+            {!isClosed && (
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="date"
+                  value={customer.promiseDate ?? ''}
+                  disabled={savingPromiseDate}
+                  onChange={async (e) => {
+                    setSavingPromiseDate(true);
+                    try {
+                      await onUpdatePromiseDate(customer, e.target.value);
+                    } finally {
+                      setSavingPromiseDate(false);
+                    }
+                  }}
+                  aria-label="তাগাদার তারিখ নির্বাচন"
+                  className="px-2 py-1 text-[11px] font-semibold glass-input rounded-lg font-mono-num focus:outline-none focus:border-[#B91C1C]"
+                />
+                {customer.promiseDate && (
+                  <button
+                    type="button"
+                    disabled={savingPromiseDate}
+                    onClick={async () => {
+                      setSavingPromiseDate(true);
+                      try {
+                        await onUpdatePromiseDate(customer, '');
+                      } finally {
+                        setSavingPromiseDate(false);
+                      }
+                    }}
+                    className="text-[11px] font-bold text-slate-500 hover:text-[#B91C1C] cursor-pointer px-1"
+                  >
+                    মুছুন
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Scrollable Content */}
         <div className="overflow-y-auto flex-1 divide-y divide-slate-200/75">

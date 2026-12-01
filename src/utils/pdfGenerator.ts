@@ -1,6 +1,6 @@
 import { jsPDF } from 'jspdf';
 import { getCashMemoItemDescription } from '../constants/materials.ts';
-import type { Customer, HalkhataSession, ShopProfile, Transaction } from '../types.ts';
+import type { CashMemo, Customer, HalkhataSession, ShopProfile, Transaction } from '../types.ts';
 import {
   amountToBengaliWords,
   formatAmount,
@@ -1351,3 +1351,433 @@ export async function generateCustomerReceiptPdf(options: {
 
   return { blob, url, fileName };
 }
+
+/**
+ * Generates an official A4 Cash Memo or Delivery Challan PDF with vehicle/driver
+ * logistics and 3 signature lines (ড্রাইভার, ক্রেতা/রিসিভার, বিক্রেতা).
+ */
+export async function generateCashMemoOrChallanPdf(options: {
+  memo: CashMemo;
+  shop: ShopProfile;
+}): Promise<GeneratedPdfResult> {
+  await ensurePdfFontsLoaded();
+
+  const { memo, shop } = options;
+  const fmt = shop.numeralFormat;
+  const isChallan = memo.docType === 'challan';
+
+  const PAGE_W = 1654;
+  const PAGE_H = 2339;
+  const MX = 64;
+  const CW = PAGE_W - MX * 2;
+
+  const CRIMSON = '#991b1b';
+  const EMERALD = '#047857';
+  const SKY = '#075985';
+  const INDIGO = '#312e81';
+  const INK_DEEP = '#0f172a';
+  const PRIMARY = isChallan ? SKY : CRIMSON;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = PAGE_W;
+  canvas.height = PAGE_H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('ক্যানভাস চালু করা যায়নি।');
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, PAGE_W, PAGE_H);
+
+  const shopPhones = (shop.shopPhone || '')
+    .split(/[,/]+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  // 1. 2-Column Masthead
+  const TOP_Y = 58;
+  const LEFT_W = 1040;
+  const DIVIDER_X = MX + LEFT_W;
+  const RIGHT_X = DIVIDER_X + 26;
+  const RIGHT_W = PAGE_W - MX - RIGHT_X;
+
+  ctx.strokeStyle = PRIMARY;
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.moveTo(DIVIDER_X, TOP_Y);
+  ctx.lineTo(DIVIDER_X, TOP_Y + 216);
+  ctx.stroke();
+
+  const leftCenterX = MX + LEFT_W / 2 - 10;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = CRIMSON;
+  ctx.font = `800 72px ${BN_DISPLAY_FONT}`;
+  ctx.fillText(fitText(ctx, shop.shopName, LEFT_W - 28), leftCenterX, TOP_Y + 2);
+
+  if (shop.shopTagline?.trim()) {
+    ctx.fillStyle = '#1e293b';
+    ctx.font = `600 25px ${BN_FONT}`;
+    ctx.fillText(fitText(ctx, shop.shopTagline.trim(), LEFT_W - 24), leftCenterX, TOP_Y + 94);
+  }
+
+  if (shop.shopAddress?.trim()) {
+    ctx.font = `700 25px ${BN_FONT}`;
+    const addrText = fitText(ctx, shop.shopAddress.trim(), LEFT_W - 110);
+    const addrPillW = Math.min(LEFT_W - 60, ctx.measureText(addrText).width + 64);
+    const addrPillH = 48;
+    drawRoundedBox(ctx, leftCenterX - addrPillW / 2, TOP_Y + 136, addrPillW, addrPillH, 24, SKY);
+    ctx.fillStyle = '#ffffff';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(addrText, leftCenterX, TOP_Y + 136 + addrPillH / 2 + 1);
+  }
+
+  const rightCenterX = RIGHT_X + RIGHT_W / 2;
+  const badgeW = 280;
+  const badgeH = 48;
+  drawRoundedBox(ctx, rightCenterX - badgeW / 2, TOP_Y + 4, badgeW, badgeH, 10, PRIMARY);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `700 27px ${BN_FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(isChallan ? 'ডেলিভারি চালান' : 'নগদ ক্যাশ মেমো', rightCenterX, TOP_Y + 29);
+
+  if (shop.shopProprietor?.trim()) {
+    ctx.fillStyle = '#065f46';
+    ctx.font = `700 30px ${BN_FONT}`;
+    ctx.textBaseline = 'top';
+    ctx.fillText(fitText(ctx, shop.shopProprietor.trim(), RIGHT_W), rightCenterX, TOP_Y + 68);
+  }
+
+  if (shopPhones.length > 0) {
+    const phoneStartY = TOP_Y + 118;
+    const iconCx = RIGHT_X + 46;
+    const iconCy = phoneStartY + (shopPhones.length > 1 ? 30 : 16);
+    ctx.fillStyle = EMERALD;
+    ctx.beginPath();
+    ctx.arc(iconCx, iconCy, 20, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `700 22px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('☎', iconCx, iconCy + 1);
+
+    ctx.fillStyle = INK_DEEP;
+    ctx.font = `800 31px ${BN_FONT}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    shopPhones.slice(0, 2).forEach((ph, idx) => {
+      ctx.fillText(
+        fitText(ctx, formatNumberText(ph, fmt), RIGHT_W - 84),
+        iconCx + 32,
+        phoneStartY + idx * 38
+      );
+    });
+  }
+
+  // 2. Meta Row
+  const META_Y = TOP_Y + 236;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#334155';
+  ctx.font = `700 25px ${BN_FONT}`;
+  ctx.fillText(isChallan ? 'চালান নং:' : 'মেমো নং:', MX + 6, META_Y + 42);
+  ctx.fillStyle = PRIMARY;
+  ctx.font = `800 36px ${BN_FONT}`;
+  ctx.fillText(formatNumberText(memo.memoNo, fmt), MX + 145, META_Y + 42);
+
+  drawMaterialsEmblem(ctx, PAGE_W / 2 - 220, META_Y - 12, 410, 96, 1);
+
+  const dateLabelX = PAGE_W - MX - 380;
+  ctx.fillStyle = '#334155';
+  ctx.font = `700 26px ${BN_FONT}`;
+  ctx.textAlign = 'left';
+  ctx.fillText('তারিখ :', dateLabelX, META_Y + 42);
+  ctx.fillStyle = INK_DEEP;
+  ctx.font = `700 28px ${BN_FONT}`;
+  ctx.textAlign = 'center';
+  ctx.fillText(formatNumberText(memo.dateStr, fmt), dateLabelX + 232, META_Y + 34);
+  ctx.save();
+  ctx.setLineDash([4, 6]);
+  ctx.strokeStyle = PRIMARY;
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(dateLabelX + 94, META_Y + 54);
+  ctx.lineTo(PAGE_W - MX - 6, META_Y + 54);
+  ctx.stroke();
+  ctx.restore();
+
+  // 3. Buyer & Delivery Transport Bars
+  const BAR_H = 58;
+  const BAR1_Y = META_Y + 96;
+  const BAR2_Y = BAR1_Y + BAR_H + 12;
+  const hasTransport = Boolean(memo.vehicleNo || memo.driverName || memo.driverMobile);
+  const BAR3_Y = BAR2_Y + BAR_H + 12;
+  const TAG_W = 224;
+
+  // Bar 1: ক্রেতার নাম
+  drawRoundedBox(ctx, MX, BAR1_Y, CW, BAR_H, BAR_H / 2, '#ffffff', PRIMARY, 2.2);
+  drawRoundedBox(ctx, MX, BAR1_Y, TAG_W, BAR_H, BAR_H / 2, PRIMARY);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `700 26px ${BN_FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('ক্রেতার নাম :', MX + TAG_W / 2, BAR1_Y + BAR_H / 2 + 1);
+
+  ctx.fillStyle = INK_DEEP;
+  ctx.font = `700 28px ${BN_FONT}`;
+  ctx.textAlign = 'left';
+  ctx.fillText(fitText(ctx, memo.customerName, CW - TAG_W - 380), MX + TAG_W + 24, BAR1_Y + BAR_H / 2 + 1);
+  if (memo.customerMobile) {
+    ctx.fillStyle = EMERALD;
+    ctx.font = `700 24px ${BN_FONT}`;
+    ctx.textAlign = 'right';
+    ctx.fillText(`মোবাইল: ${formatNumberText(memo.customerMobile, fmt)}`, PAGE_W - MX - 26, BAR1_Y + BAR_H / 2 + 1);
+  }
+
+  // Bar 2: ঠিকানা / সাইট
+  drawRoundedBox(ctx, MX, BAR2_Y, CW, BAR_H, BAR_H / 2, '#ffffff', PRIMARY, 2.2);
+  drawRoundedBox(ctx, MX, BAR2_Y, TAG_W, BAR_H, BAR_H / 2, PRIMARY);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `700 26px ${BN_FONT}`;
+  ctx.textAlign = 'center';
+  ctx.fillText(isChallan ? 'সাইট / ঠিকানা :' : 'ঠিকানা :', MX + TAG_W / 2, BAR2_Y + BAR_H / 2 + 1);
+  ctx.fillStyle = '#1e293b';
+  ctx.font = `600 26px ${BN_FONT}`;
+  ctx.textAlign = 'left';
+  ctx.fillText(fitText(ctx, memo.customerAddress || '—', CW - TAG_W - 280), MX + TAG_W + 24, BAR2_Y + BAR_H / 2 + 1);
+
+  const payTag =
+    memo.paymentMethod === 'cash'
+      ? 'নগদ পরিশোধ'
+      : memo.paymentMethod === 'bank'
+      ? 'ব্যাংক / বিকাশ'
+      : 'বাকি চালান';
+  ctx.fillStyle = memo.paymentMethod === 'due' ? CRIMSON : EMERALD;
+  ctx.font = `700 23px ${BN_FONT}`;
+  ctx.textAlign = 'right';
+  ctx.fillText(payTag, PAGE_W - MX - 26, BAR2_Y + BAR_H / 2 + 1);
+
+  // Bar 3: পরিবহন ও ড্রাইভার তথ্য (if present or challan)
+  if (hasTransport || isChallan) {
+    drawRoundedBox(ctx, MX, BAR3_Y, CW, BAR_H, BAR_H / 2, '#f0f9ff', SKY, 2.2);
+    drawRoundedBox(ctx, MX, BAR3_Y, TAG_W, BAR_H, BAR_H / 2, SKY);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `700 24px ${BN_FONT}`;
+    ctx.textAlign = 'center';
+    ctx.fillText('গাড়ি ও ড্রাইভার :', MX + TAG_W / 2, BAR3_Y + BAR_H / 2 + 1);
+
+    const transportSummary = [
+      memo.vehicleNo ? `গাড়ি নং: ${memo.vehicleNo}` : '',
+      memo.driverName ? `ড্রাইভার: ${memo.driverName}` : '',
+      memo.driverMobile ? `ফোন: ${formatNumberText(memo.driverMobile, fmt)}` : '',
+    ]
+      .filter(Boolean)
+      .join('   ·   ');
+
+    ctx.fillStyle = INK_DEEP;
+    ctx.font = `600 24px ${BN_FONT}`;
+    ctx.textAlign = 'left';
+    ctx.fillText(
+      fitText(ctx, transportSummary || 'নিজস্ব পরিবহন / দোকান থেকে ডেলিভারি', CW - TAG_W - 44),
+      MX + TAG_W + 24,
+      BAR3_Y + BAR_H / 2 + 1
+    );
+  }
+
+  // 4. 4-Column Table
+  const COL_GAP = 10;
+  const COL_W = [736, 224, 224, 312] as const;
+  const COL_X = [
+    MX,
+    MX + COL_W[0] + COL_GAP,
+    MX + COL_W[0] + COL_W[1] + COL_GAP * 2,
+    MX + COL_W[0] + COL_W[1] + COL_W[2] + COL_GAP * 3,
+  ] as const;
+
+  const HEAD_Y = (hasTransport || isChallan ? BAR3_Y : BAR2_Y) + BAR_H + 18;
+  const HEAD_H = 58;
+  const HEAD_DEFS = [
+    { label: 'মালামালের বিবরণ', bg: PRIMARY },
+    { label: 'পরিমাণ', bg: EMERALD },
+    { label: 'দর (৳)', bg: SKY },
+    { label: 'মোট টাকা (৳)', bg: INDIGO },
+  ] as const;
+
+  HEAD_DEFS.forEach((hd, idx) => {
+    drawRoundedBox(ctx, COL_X[idx], HEAD_Y, COL_W[idx], HEAD_H, HEAD_H / 2, hd.bg, hd.bg, 2.2);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `700 26px ${BN_FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(hd.label, COL_X[idx] + COL_W[idx] / 2, HEAD_Y + HEAD_H / 2 + 1);
+  });
+
+  const BODY_Y = HEAD_Y + HEAD_H + 12;
+  const WORDS_BAR_Y = PAGE_H - 255;
+  const BODY_H = WORDS_BAR_Y - BODY_Y - 20;
+  const COL_BORDERS = [PRIMARY, EMERALD, SKY, INDIGO] as const;
+
+  COL_X.forEach((cx, idx) => {
+    drawRoundedBox(ctx, cx, BODY_Y, COL_W[idx], BODY_H, 26, '#ffffff', COL_BORDERS[idx], 2.2);
+  });
+
+  // Subtle watermark
+  const wmCenterX = COL_X[0] + COL_W[0] / 2;
+  const wmCenterY = BODY_Y + BODY_H * 0.45;
+  drawMaterialsEmblem(ctx, wmCenterX - 210, wmCenterY - 88, 420, 102, 0.08);
+
+  const ROW_H = 62;
+  const ROW_START_Y = BODY_Y + 12;
+
+  memo.items.slice(0, 14).forEach((item, rIdx) => {
+    const ry = ROW_START_Y + rIdx * ROW_H;
+    const lineY = ry + ROW_H;
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 1.6;
+    COL_X.forEach((cx, cIdx) => {
+      ctx.beginPath();
+      ctx.moveTo(cx + 2, lineY);
+      ctx.lineTo(cx + COL_W[cIdx] - 2, lineY);
+      ctx.stroke();
+    });
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = INK_DEEP;
+    ctx.font = `700 25px ${BN_FONT}`;
+    ctx.fillText(
+      fitText(ctx, `${formatNumberText(rIdx + 1, fmt)}. ${item.material}`, COL_W[0] - 44),
+      COL_X[0] + 22,
+      ry + ROW_H / 2 + 1
+    );
+
+    const qtyLabel = item.quantity
+      ? formatNumberText(item.unit ? `${item.quantity} ${item.unit}` : item.quantity, fmt)
+      : '—';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#065f46';
+    drawCellText(ctx, qtyLabel, COL_X[1] + COL_W[1] / 2, ry + ROW_H / 2, COL_W[1] - 20, '700', 22, true);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = SKY;
+    drawCellText(
+      ctx,
+      item.rate > 0 ? formatAmount(item.rate, fmt) : '—',
+      COL_X[2] + COL_W[2] / 2,
+      ry + ROW_H / 2,
+      COL_W[2] - 20,
+      '700',
+      22,
+      false
+    );
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#1e1b4b';
+    drawCellText(
+      ctx,
+      formatAmount(item.amount, fmt),
+      COL_X[3] + COL_W[3] - 22,
+      ry + ROW_H / 2,
+      COL_W[3] - 36,
+      '700',
+      25,
+      false
+    );
+  });
+
+  // Totals stack at bottom of table
+  const dueLeft = Math.max(0, memo.totalAmount - memo.paidAmount);
+  const summaryRows = [
+    { label: 'মোট বিল', pillBg: INDIGO, valBg: '#eef2ff', valBorder: INDIGO, value: formatAmount(memo.totalAmount, fmt), color: '#1e1b4b' },
+    { label: 'জমা / নগদ', pillBg: EMERALD, valBg: '#ecfdf5', valBorder: EMERALD, value: formatAmount(memo.paidAmount, fmt), color: '#065f46' },
+    { label: 'বাকি', pillBg: dueLeft > 0 ? CRIMSON : EMERALD, valBg: dueLeft > 0 ? '#fff1f2' : '#ecfdf5', valBorder: dueLeft > 0 ? CRIMSON : EMERALD, value: formatAmount(dueLeft, fmt), color: dueLeft > 0 ? '#b91c1c' : '#065f46' },
+  ];
+
+  const SUMMARY_PILL_H = 56;
+  const SUMMARY_GAP = 8;
+  const SUMMARY_START_Y =
+    BODY_Y + BODY_H - (SUMMARY_PILL_H * summaryRows.length + SUMMARY_GAP * (summaryRows.length - 1)) - 12;
+
+  if (memo.note.trim()) {
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'bottom';
+    ctx.fillStyle = '#334155';
+    ctx.font = `600 22px ${BN_FONT}`;
+    ctx.fillText(fitText(ctx, `মন্তব্য: ${memo.note.trim()}`, COL_W[0] - 44), COL_X[0] + 22, BODY_Y + BODY_H - 22);
+  }
+
+  summaryRows.forEach((item, sIdx) => {
+    const sy = SUMMARY_START_Y + sIdx * (SUMMARY_PILL_H + SUMMARY_GAP);
+    drawRoundedBox(ctx, COL_X[2] + 6, sy, COL_W[2] - 12, SUMMARY_PILL_H, SUMMARY_PILL_H / 2, item.pillBg);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `700 25px ${BN_FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(item.label, COL_X[2] + COL_W[2] / 2, sy + SUMMARY_PILL_H / 2 + 1);
+
+    drawRoundedBox(ctx, COL_X[3] + 6, sy, COL_W[3] - 12, SUMMARY_PILL_H, SUMMARY_PILL_H / 2, item.valBg, item.valBorder, 2.2);
+    ctx.fillStyle = item.color;
+    ctx.textAlign = 'right';
+    drawCellText(ctx, item.value, COL_X[3] + COL_W[3] - 24, sy + SUMMARY_PILL_H / 2, COL_W[3] - 48, '700', 26, false);
+  });
+
+  // 5. Words bar
+  const WORDS_BAR_H = 62;
+  drawRoundedBox(ctx, MX, WORDS_BAR_Y, CW, WORDS_BAR_H, WORDS_BAR_H / 2, isChallan ? '#f0f9ff' : '#fef2f2', PRIMARY, 2.4);
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = PRIMARY;
+  ctx.font = `700 26px ${BN_FONT}`;
+  ctx.fillText('কথায় :', MX + 28, WORDS_BAR_Y + WORDS_BAR_H / 2 + 1);
+  ctx.fillStyle = INK_DEEP;
+  ctx.font = `600 25px ${BN_FONT}`;
+  ctx.fillText(
+    fitText(ctx, `${amountToBengaliWords(memo.totalAmount)} মাত্র।`, CW - 165),
+    MX + 132,
+    WORDS_BAR_Y + WORDS_BAR_H / 2 + 1
+  );
+
+  // 6. 3 Signature lines (ক্রেতা/রিসিভার, ড্রাইভার, বিক্রেতা)
+  const SIG_LINE_Y = PAGE_H - 110;
+  ctx.strokeStyle = '#475569';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(MX + 40, SIG_LINE_Y);
+  ctx.lineTo(MX + 340, SIG_LINE_Y);
+  if (isChallan || hasTransport) {
+    ctx.moveTo(PAGE_W / 2 - 150, SIG_LINE_Y);
+    ctx.lineTo(PAGE_W / 2 + 150, SIG_LINE_Y);
+  }
+  ctx.moveTo(PAGE_W - MX - 340, SIG_LINE_Y);
+  ctx.lineTo(PAGE_W - MX - 40, SIG_LINE_Y);
+  ctx.stroke();
+
+  ctx.textBaseline = 'top';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#334155';
+  ctx.font = `700 25px ${BN_FONT}`;
+  ctx.fillText(isChallan ? 'ক্রেতা / রিসিভারের স্বাক্ষর' : 'ক্রেতার স্বাক্ষর', MX + 190, SIG_LINE_Y + 12);
+  if (isChallan || hasTransport) {
+    ctx.fillText('ড্রাইভারের স্বাক্ষর', PAGE_W / 2, SIG_LINE_Y + 12);
+  } else {
+    ctx.fillStyle = EMERALD;
+    ctx.font = `800 28px ${BN_DISPLAY_FONT}`;
+    ctx.fillText('“নামায কায়েম করুন”', PAGE_W / 2, SIG_LINE_Y + 4);
+  }
+  ctx.fillStyle = '#334155';
+  ctx.font = `700 25px ${BN_FONT}`;
+  ctx.fillText('বিক্রেতার স্বাক্ষর', PAGE_W - MX - 190, SIG_LINE_Y + 12);
+
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pdfW = pdf.internal.pageSize.getWidth();
+  const pdfH = pdf.internal.pageSize.getHeight();
+  pdf.addImage(canvas.toDataURL('image/jpeg', 0.86), 'JPEG', 0, 0, pdfW, pdfH);
+
+  const blob = pdf.output('blob');
+  const safeMemo = memo.memoNo.replace(/[^\w\u0980-\u09FF.-]+/g, '_');
+  const fileName = isChallan ? `Delivery_Challan_${safeMemo}.pdf` : `Cash_Memo_${safeMemo}.pdf`;
+  const url = triggerPdfDownload(blob, fileName);
+
+  return { blob, url, fileName };
+}
+

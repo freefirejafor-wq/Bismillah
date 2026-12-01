@@ -4,6 +4,8 @@ import {
   ArrowRight,
   ArrowUpRight,
   Banknote,
+  Boxes,
+  Building2,
   ChevronRight,
   FileText,
   Landmark,
@@ -12,10 +14,21 @@ import {
   MessageSquare,
   Package,
   Phone,
+  TrendingDown,
   Wallet,
 } from 'lucide-react';
 import { CONSTRUCTION_MATERIALS } from '../constants/materials.ts';
-import type { Customer, HalkhataSession, ShopProfile, Transaction } from '../types.ts';
+import type {
+  ActiveTab,
+  CashMemo,
+  Customer,
+  Expense,
+  HalkhataSession,
+  ShopProfile,
+  StockItem,
+  Supplier,
+  Transaction,
+} from '../types.ts';
 import {
   buildSmsReminderUrl,
   buildWhatsAppReminderUrl,
@@ -27,12 +40,17 @@ import {
   getRemainingBalance,
   getTelHref,
   getTodayDateLabel,
+  getTodayIsoDate,
   isTodayDateStr,
 } from '../utils/bengali.ts';
 
 interface InsightsViewProps {
   customers: Customer[];
   transactions: Transaction[];
+  expenses?: Expense[];
+  suppliers?: Supplier[];
+  cashMemos?: CashMemo[];
+  stockItems?: StockItem[];
   shop: ShopProfile;
   halkhata: HalkhataSession;
   isClosed: boolean;
@@ -41,11 +59,16 @@ interface InsightsViewProps {
   onFilterByArea: (area: string) => void;
   onGoToPdf: () => void;
   onGoToTransactions: () => void;
+  onNavigate?: (tab: ActiveTab) => void;
 }
 
 export function InsightsView({
   customers,
   transactions,
+  expenses = [],
+  suppliers = [],
+  cashMemos = [],
+  stockItems = [],
   shop,
   halkhata,
   isClosed,
@@ -54,9 +77,11 @@ export function InsightsView({
   onFilterByArea,
   onGoToPdf,
   onGoToTransactions,
+  onNavigate,
 }: InsightsViewProps) {
   const fmt = shop.numeralFormat;
   const todayLabel = getTodayDateLabel(fmt);
+  const todayIso = getTodayIsoDate();
 
   const todaySummary = useMemo(() => {
     return transactions.reduce(
@@ -172,6 +197,30 @@ export function InsightsView({
   }, [customers]);
 
   const todayCollectedTotal = todaySummary.cash + todaySummary.bank;
+
+  const extraStats = useMemo(() => {
+    const todayExpenseTotal = expenses.reduce((sum, ex) => {
+      return ex.isoDate === todayIso || isTodayDateStr(ex.dateStr) ? sum + ex.amount : sum;
+    }, 0);
+    const todayCashMemoCash = cashMemos.reduce((sum, m) => {
+      if (m.paymentMethod === 'cash' && (m.isoDate === todayIso || isTodayDateStr(m.dateStr))) {
+        return sum + (m.paidAmount || m.totalAmount);
+      }
+      return sum;
+    }, 0);
+    const netCashInHand = todaySummary.cash + todayCashMemoCash - todayExpenseTotal;
+    const totalSupplierPayable = suppliers.reduce(
+      (sum, s) => sum + Math.max(0, s.totalPayable - s.totalPaid),
+      0
+    );
+    const lowStockCount = stockItems.filter((item) => item.quantity <= item.minThreshold).length;
+    return {
+      todayExpenseTotal,
+      netCashInHand,
+      totalSupplierPayable,
+      lowStockCount,
+    };
+  }, [expenses, cashMemos, suppliers, stockItems, todayIso, todaySummary.cash]);
 
   return (
     <div className="space-y-4">
@@ -324,6 +373,93 @@ export function InsightsView({
             ৳ {formatAmount(collectionStats.totalRemaining, fmt)}
           </span>
         </div>
+
+        {/* Extended Business Summary Rows: Net Cash, Expenses, Suppliers, Stock */}
+        <button
+          type="button"
+          onClick={() => onNavigate?.('expenses')}
+          className="w-full px-5 py-4 flex items-center justify-between gap-3 hover:bg-slate-50/80 transition-colors cursor-pointer text-left"
+        >
+          <div className="flex items-center gap-3.5">
+            <div className="w-10 h-10 rounded-full bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0">
+              <TrendingDown className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="text-sm sm:text-base font-bold text-slate-900">
+                আজকের খরচ ও নিট ক্যাশ (হাতে আছে)
+              </p>
+              <p className="text-xs text-slate-500 font-mono-num">
+                আজ খরচ: ৳ {formatAmount(extraStats.todayExpenseTotal, fmt)}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 font-mono-num">
+            <span
+              className={`text-sm sm:text-base font-bold ${
+                extraStats.netCashInHand >= 0 ? 'text-emerald-700' : 'text-[#B91C1C]'
+              }`}
+            >
+              ৳ {formatAmount(extraStats.netCashInHand, fmt)}
+            </span>
+            <ChevronRight className="w-4 h-4 text-slate-400" />
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate?.('suppliers')}
+          className="w-full px-5 py-4 flex items-center justify-between gap-3 hover:bg-slate-50/80 transition-colors cursor-pointer text-left"
+        >
+          <div className="flex items-center gap-3.5">
+            <div className="w-10 h-10 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 flex items-center justify-center shrink-0">
+              <Building2 className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="text-sm sm:text-base font-bold text-slate-900">
+                মহাজন / সাপ্লায়ার দেনা (দিতে হবে)
+              </p>
+              <p className="text-xs text-slate-500 font-mono-num">
+                মোট {formatNumberText(suppliers.length, fmt)} জন মহাজন
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 font-mono-num">
+            <span className="text-sm sm:text-base font-bold text-indigo-800">
+              ৳ {formatAmount(extraStats.totalSupplierPayable, fmt)}
+            </span>
+            <ChevronRight className="w-4 h-4 text-slate-400" />
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate?.('stock')}
+          className="w-full px-5 py-4 flex items-center justify-between gap-3 hover:bg-slate-50/80 transition-colors cursor-pointer text-left"
+        >
+          <div className="flex items-center gap-3.5">
+            <div className="w-10 h-10 rounded-full bg-teal-50 border border-teal-200 text-teal-700 flex items-center justify-center shrink-0">
+              <Boxes className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="text-sm sm:text-base font-bold text-slate-900">গোডাউন স্টক অবস্থা</p>
+              <p className="text-xs text-slate-500 font-mono-num">
+                মোট {formatNumberText(stockItems.length, fmt)}টি মালামাল তালিকাভুক্ত
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 font-mono-num">
+            <span
+              className={`text-xs sm:text-sm font-bold ${
+                extraStats.lowStockCount > 0 ? 'text-[#B91C1C]' : 'text-emerald-700'
+              }`}
+            >
+              {extraStats.lowStockCount > 0
+                ? `${formatNumberText(extraStats.lowStockCount, fmt)}টি লো-স্টক`
+                : 'স্বাভাবিক'}
+            </span>
+            <ChevronRight className="w-4 h-4 text-slate-400" />
+          </div>
+        </button>
       </section>
 
       {/* Construction Materials Breakdown + Area Breakdown */}

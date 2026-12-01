@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import {
+  CalendarClock,
   ChevronRight,
   FileText,
   MessageCircle,
@@ -16,11 +17,13 @@ import {
   buildSmsReminderUrl,
   buildWhatsAppReminderUrl,
   formatAmount,
+  formatIsoDateDisplay,
   formatNumberText,
   formatSerial,
   getAvatarTone,
   getBengaliInitial,
   getCustomerStatus,
+  getPromiseDateStatus,
   getRemainingBalance,
   getTelHref,
 } from '../utils/bengali.ts';
@@ -213,6 +216,7 @@ export function LedgerTable({
           {customers.map((c) => {
             const remaining = getRemainingBalance(c);
             const status = getCustomerStatus(c);
+            const promiseStatus = getPromiseDateStatus(c.promiseDate, remaining);
             const initial = getBengaliInitial(c.name);
             const avatarTone = getAvatarTone(c.name);
             const telHref = getTelHref(c.mobile);
@@ -237,10 +241,30 @@ export function LedgerTable({
                   </div>
 
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <span className="font-display-bn font-bold text-sm sm:text-base text-slate-900 group-hover:text-[#991B1B] truncate transition-colors">
                         {c.name}
                       </span>
+                      {promiseStatus && c.promiseDate && (
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold font-mono-num shrink-0 ${
+                            promiseStatus === 'overdue'
+                              ? 'bg-rose-100 text-[#991B1B] border border-rose-200'
+                              : promiseStatus === 'today'
+                              ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                              : 'bg-sky-50 text-sky-700 border border-sky-200'
+                          }`}
+                        >
+                          <CalendarClock className="w-2.5 h-2.5" />
+                          <span>
+                            {promiseStatus === 'overdue'
+                              ? `তারিখ পার (${formatIsoDateDisplay(c.promiseDate, fmt)})`
+                              : promiseStatus === 'today'
+                              ? 'আজ তাগাদা'
+                              : formatIsoDateDisplay(c.promiseDate, fmt)}
+                          </span>
+                        </span>
+                      )}
                     </div>
                     <div className="flex flex-wrap items-center gap-x-1.5 text-[11px] sm:text-xs text-slate-500 font-mono-num mt-0.5">
                       <span>নং {formatSerial(c.serialNo, fmt)}</span>
@@ -468,6 +492,19 @@ export function LedgerTable({
                         <span>{c.name}</span>
                         <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
                       </div>
+                      {c.promiseDate && remaining > 0 && (
+                        <div
+                          className={`text-[10px] font-bold font-mono-num mt-0.5 ${
+                            getPromiseDateStatus(c.promiseDate, remaining) === 'overdue'
+                              ? 'text-[#B91C1C]'
+                              : getPromiseDateStatus(c.promiseDate, remaining) === 'today'
+                              ? 'text-amber-700'
+                              : 'text-sky-700'
+                          }`}
+                        >
+                          তাগাদা: {formatIsoDateDisplay(c.promiseDate, fmt)}
+                        </div>
+                      )}
                       {c.notes && (
                         <div className="text-[11px] text-amber-700 font-medium mt-0.5">
                           {c.notes}

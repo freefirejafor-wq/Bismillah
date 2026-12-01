@@ -1,18 +1,26 @@
 import {
   BookOpen,
+  Boxes,
+  Building2,
+  Camera,
   ChevronRight,
   Crown,
   Download,
+  FileSpreadsheet,
   FileText,
   Inbox,
   Languages,
+  Lock,
   LogOut,
+  Receipt,
   ReceiptText,
   Settings,
   Tag,
+  Trash2,
+  TrendingDown,
   X,
 } from 'lucide-react';
-import type { HalkhataSession, ShopProfile } from '../types.ts';
+import type { ActiveTab, HalkhataSession, ShopProfile } from '../types.ts';
 import { formatNumberText } from '../utils/bengali.ts';
 import { PWAInstallButton } from './PWAInstallButton.tsx';
 
@@ -20,11 +28,18 @@ interface MenuDrawerProps {
   open: boolean;
   shop: ShopProfile;
   activeHalkhata: HalkhataSession;
+  trashCount?: number;
+  lowStockCount?: number;
+  pinEnabled?: boolean;
   onClose: () => void;
-  onNavigate: (tab: 'ledger' | 'insights' | 'pdf' | 'transactions') => void;
+  onNavigate: (tab: ActiveTab) => void;
   onOpenMarketRates: () => void;
   onOpenSettings: () => void;
+  onOpenScanner?: () => void;
+  onOpenTrash?: () => void;
+  onLockApp?: () => void;
   onExportCsv: () => void;
+  onExportJsonBackup?: () => void;
   onToggleNumeral: () => void;
   onSignOut: () => void;
 }
@@ -33,11 +48,18 @@ export function MenuDrawer({
   open,
   shop,
   activeHalkhata,
+  trashCount = 0,
+  lowStockCount = 0,
+  pinEnabled = false,
   onClose,
   onNavigate,
   onOpenMarketRates,
   onOpenSettings,
+  onOpenScanner,
+  onOpenTrash,
+  onLockApp,
   onExportCsv,
+  onExportJsonBackup,
   onToggleNumeral,
   onSignOut,
 }: MenuDrawerProps) {
@@ -45,7 +67,7 @@ export function MenuDrawer({
 
   const fmt = shop.numeralFormat;
 
-  const handleGo = (tab: 'ledger' | 'insights' | 'pdf' | 'transactions') => {
+  const handleGo = (tab: ActiveTab) => {
     onNavigate(tab);
     onClose();
   };
@@ -122,7 +144,7 @@ export function MenuDrawer({
         {/* Scrollable Frosted White Menu List */}
         <div className="flex-1 overflow-y-auto px-5 py-5 space-y-6">
           <div className="space-y-1">
-            <p className="text-xs font-bold text-[#991B1B] px-2 pb-1.5">হালখাতা হিসাব</p>
+            <p className="text-xs font-bold text-[#991B1B] px-2 pb-1.5">হালখাতা ও ব্যবসা পরিচালনা</p>
 
             <button
               type="button"
@@ -135,11 +157,54 @@ export function MenuDrawer({
 
             <button
               type="button"
+              onClick={() => handleGo('cashmemo')}
+              className="w-full px-3 py-2.5 rounded-2xl hover:bg-slate-100/90 flex items-center gap-3.5 text-sm font-semibold text-slate-800 cursor-pointer text-left transition-colors"
+            >
+              <Receipt className="w-4 h-4 text-[#B91C1C]" />
+              <span>নগদ মেমো ও ডেলিভারি চালান</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleGo('suppliers')}
+              className="w-full px-3 py-2.5 rounded-2xl hover:bg-slate-100/90 flex items-center gap-3.5 text-sm font-semibold text-slate-800 cursor-pointer text-left transition-colors"
+            >
+              <Building2 className="w-4 h-4 text-indigo-600" />
+              <span>মহাজন / সাপ্লায়ার খাতা</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleGo('expenses')}
+              className="w-full px-3 py-2.5 rounded-2xl hover:bg-slate-100/90 flex items-center gap-3.5 text-sm font-semibold text-slate-800 cursor-pointer text-left transition-colors"
+            >
+              <TrendingDown className="w-4 h-4 text-amber-600" />
+              <span>দোকানের খরচ ও ক্যাশবক্স</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleGo('stock')}
+              className="w-full px-3 py-2.5 rounded-2xl hover:bg-slate-100/90 flex items-center justify-between gap-2 text-sm font-semibold text-slate-800 cursor-pointer text-left transition-colors"
+            >
+              <span className="flex items-center gap-3.5">
+                <Boxes className="w-4 h-4 text-emerald-600" />
+                <span>গোডাউন স্টক ও মালামাল</span>
+              </span>
+              {lowStockCount > 0 && (
+                <span className="px-2 py-0.5 text-[10px] font-bold bg-rose-100 text-[#991B1B] rounded-full font-mono-num">
+                  {formatNumberText(lowStockCount, fmt)} কম
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={() => handleGo('insights')}
               className="w-full px-3 py-2.5 rounded-2xl hover:bg-slate-100/90 flex items-center gap-3.5 text-sm font-semibold text-slate-800 cursor-pointer text-left transition-colors"
             >
               <Inbox className="w-4 h-4 text-slate-500" />
-              <span>ক্যাশবক্স, মালামাল ও বিশ্লেষণ</span>
+              <span>বিশ্লেষণ ও গ্রুপ তাগাদা</span>
             </button>
 
             <button
@@ -162,7 +227,21 @@ export function MenuDrawer({
           </div>
 
           <div className="space-y-1">
-            <p className="text-xs font-bold text-[#991B1B] px-2 pb-1.5">অন্যান্য</p>
+            <p className="text-xs font-bold text-[#991B1B] px-2 pb-1.5">স্মার্ট টুলস ও নিরাপত্তা</p>
+
+            {onOpenScanner && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenScanner();
+                }}
+                className="w-full px-3 py-2.5 rounded-2xl hover:bg-rose-50/90 flex items-center gap-3.5 text-sm font-semibold text-slate-800 cursor-pointer text-left transition-colors"
+              >
+                <Camera className="w-4 h-4 text-[#B91C1C]" />
+                <span>AI খাতার ছবি স্ক্যান করুন</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -172,9 +251,44 @@ export function MenuDrawer({
               }}
               className="w-full px-3 py-2.5 rounded-2xl hover:bg-slate-100/90 flex items-center gap-3.5 text-sm font-semibold text-slate-800 cursor-pointer text-left transition-colors"
             >
-              <Tag className="w-4 h-4 text-[#B91C1C]" />
+              <Tag className="w-4 h-4 text-amber-600" />
               <span>আজকের বাজার দর (ডিফল্ট রেট)</span>
             </button>
+
+            {onOpenTrash && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenTrash();
+                }}
+                className="w-full px-3 py-2.5 rounded-2xl hover:bg-slate-100/90 flex items-center justify-between gap-2 text-sm font-semibold text-slate-800 cursor-pointer text-left transition-colors"
+              >
+                <span className="flex items-center gap-3.5">
+                  <Trash2 className="w-4 h-4 text-slate-500" />
+                  <span>রিসাইকেল বিন / ট্র্যাশ</span>
+                </span>
+                {trashCount > 0 && (
+                  <span className="px-2 py-0.5 text-[10px] font-bold bg-slate-200 text-slate-800 rounded-full font-mono-num">
+                    {formatNumberText(trashCount, fmt)}
+                  </span>
+                )}
+              </button>
+            )}
+
+            {pinEnabled && onLockApp && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onLockApp();
+                }}
+                className="w-full px-3 py-2.5 rounded-2xl hover:bg-slate-100/90 flex items-center gap-3.5 text-sm font-semibold text-slate-800 cursor-pointer text-left transition-colors"
+              >
+                <Lock className="w-4 h-4 text-[#991B1B]" />
+                <span>এখনই অ্যাপ লক করুন</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -184,9 +298,23 @@ export function MenuDrawer({
               }}
               className="w-full px-3 py-2.5 rounded-2xl hover:bg-slate-100/90 flex items-center gap-3.5 text-sm font-semibold text-slate-800 cursor-pointer text-left transition-colors"
             >
-              <Download className="w-4 h-4 text-slate-500" />
-              <span>Excel ব্যাকআপ ডাউনলোড</span>
+              <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
+              <span>Excel (CSV) ডাউনলোড</span>
             </button>
+
+            {onExportJsonBackup && (
+              <button
+                type="button"
+                onClick={() => {
+                  onExportJsonBackup();
+                  onClose();
+                }}
+                className="w-full px-3 py-2.5 rounded-2xl hover:bg-slate-100/90 flex items-center gap-3.5 text-sm font-semibold text-slate-800 cursor-pointer text-left transition-colors"
+              >
+                <Download className="w-4 h-4 text-sky-700" />
+                <span>সম্পূর্ণ ব্যাকআপ (JSON)</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -209,7 +337,7 @@ export function MenuDrawer({
               className="w-full px-3 py-2.5 rounded-2xl hover:bg-slate-100/90 flex items-center gap-3.5 text-sm font-semibold text-slate-800 cursor-pointer text-left transition-colors"
             >
               <Settings className="w-4 h-4 text-slate-500" />
-              <span>দোকান সেটিংস ও নতুন হালখাতা</span>
+              <span>দোকান সেটিংস, পিন ও নতুন হালখাতা</span>
             </button>
 
             <div className="px-2 pt-2">

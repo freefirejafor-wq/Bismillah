@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, BookOpen, Hash, MapPin, Phone, StickyNote, User } from 'lucide-react';
+import { ArrowLeft, BookOpen, CalendarClock, Hash, MapPin, Phone, StickyNote, User } from 'lucide-react';
 import type { Customer, NumeralFormat } from '../types.ts';
 import {
   getAvatarTone,
@@ -24,6 +24,7 @@ interface CustomerModalProps {
     cashPaid: number;
     bankPaid: number;
     notes: string;
+    promiseDate?: string;
   }) => Promise<void>;
 }
 
@@ -44,6 +45,7 @@ export function CustomerModal({
   const [cashPaid, setCashPaid] = useState('');
   const [bankPaid, setBankPaid] = useState('');
   const [notes, setNotes] = useState('');
+  const [promiseDate, setPromiseDate] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -60,6 +62,7 @@ export function CustomerModal({
       setCashPaid(String(customer.cashPaid));
       setBankPaid(String(customer.bankPaid));
       setNotes(customer.notes);
+      setPromiseDate(customer.promiseDate ?? '');
     } else {
       setSerialNo(String(nextSerialNo));
       setPageNo('');
@@ -70,6 +73,7 @@ export function CustomerModal({
       setCashPaid('0');
       setBankPaid('0');
       setNotes('');
+      setPromiseDate('');
     }
   }, [open, customer, nextSerialNo]);
 
@@ -100,6 +104,7 @@ export function CustomerModal({
         cashPaid: parsedCash,
         bankPaid: parsedBank,
         notes: notes.trim().slice(0, 300),
+        promiseDate: promiseDate.trim(),
       });
       onClose();
     } catch (err) {
@@ -268,6 +273,30 @@ export function CustomerModal({
               maxLength={300}
               className="w-full text-sm text-slate-900 placeholder:text-slate-400 bg-transparent focus:outline-none"
             />
+          </div>
+
+          <div className="space-y-1">
+            <label className="block text-[11px] font-bold text-slate-600 pl-1">
+              তাগাদার / টাকা দেওয়ার সম্ভাব্য তারিখ (ঐচ্ছিক)
+            </label>
+            <div className="flex items-center gap-3 px-4 py-2.5 glass-input rounded-2xl focus-within:border-[#B91C1C]">
+              <CalendarClock className="w-4 h-4 text-[#B91C1C] shrink-0" />
+              <input
+                type="date"
+                value={promiseDate}
+                onChange={(e) => setPromiseDate(e.target.value)}
+                className="w-full text-sm font-semibold text-slate-900 bg-transparent focus:outline-none font-mono-num"
+              />
+              {promiseDate && (
+                <button
+                  type="button"
+                  onClick={() => setPromiseDate('')}
+                  className="text-[11px] font-bold text-slate-500 hover:text-[#B91C1C] cursor-pointer shrink-0"
+                >
+                  মুছুন
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="pt-2">

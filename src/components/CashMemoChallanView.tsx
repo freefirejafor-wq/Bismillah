@@ -1,0 +1,611 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Download,
+  FileText,
+  Receipt,
+  Share2,
+  Trash2,
+  Truck,
+} from 'lucide-react';
+import { CONSTRUCTION_MATERIALS } from '../constants/materials.ts';
+import type {
+  CashMemo,
+  CashMemoDocType,
+  CashMemoItem,
+  CashMemoPaymentMethod,
+  Customer,
+  ShopProfile,
+} from '../types.ts';
+import {
+  formatAmount,
+  formatNumberText,
+  getTodayDateLabel,
+  getTodayIsoDate,
+  parseFlexibleNumber,
+  toEnDigits,
+} from '../utils/bengali.ts';
+
+interface RowState {
+  id: string;
+  customName: string;
+  quantity: string;
+  unit: string;
+  rate: string;
+  amount: string;
+  manualAmount: boolean;
+}
+
+function buildInitialRows(rates?: Record<string, number>): RowState[] {
+  return CONSTRUCTION_MATERIALS.map((m) => {
+    const r = rates?.[m.id];
+    return {
+      id: m.id,
+      customName: '',
+      quantity: '',
+      unit: m.defaultUnit,
+      rate: typeof r === 'number' && r > 0 ? String(r) : '',
+      amount: '',
+      manualAmount: false,
+    };
+  });
+}
+
+interface CashMemoChallanViewProps {
+  cashMemos: CashMemo[];
+  customers: Customer[];
+  shop: ShopProfile;
+  onCreateCashMemo: (payload: Omit<CashMemo, 'id' | 'ownerId' | 'createdAt'>) => Promise<CashMemo>;
+  onDeleteCashMemo: (memo: CashMemo) => Promise<void>;
+}
+
+export function CashMemoChallanView({
+  cashMemos,
+  customers,
+  shop,
+  onCreateCashMemo,
+  onDeleteCashMemo,
+}: CashMemoChallanViewProps) {
+  const fmt = shop.numeralFormat;
+
+  const [docType, setDocType] = useState<CashMemoDocType>('cash_memo');
+  const [customerName, setCustomerName] = useState('');
+  const [customerMobile, setCustomerMobile] = useState('');
+  const [customerAddress, setCustomerAddress] = useState('');
+  const [vehicleNo, setVehicleNo] = useState('');
+  const [driverName, setDriverName] = useState('');
+  const [driverMobile, setDriverMobile] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState<CashMemoPaymentMethod>('cash');
+  const [paidText, setPaidText] = useState('');
+  const [note, setNote] = useState('');
+  const [rows, setRows] = useState<RowState[]>(() => buildInitialRows(shop.materialRates));
+
+  const [saving, setSaving] = useState(false);
+  const [exportingId, setExportingId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  const nextMemoNo = useMemo(() => {
+    const prefix = docType === 'challan' ? 'CH' : 'CM';
+    const count = cashMemos.filter((m) => m.docType === docType).length + 1;
+    return `${prefix}-${String(count).padStart(3, '0')}`;
+  }, [cashMemos, docType]);
+
+  const updateRow = (
+    rowId: string,
+    field: 'quantity' | 'unit' | 'rate' | 'amount' | 'customName',
+    value: string
+  ) => {
+    setError(null);
+    setRows((prev) =>
+      prev.map((row) => {
+        if (row.id !== rowId) return row;
+        const next: RowState = { ...row, [field]: value };
+        if (field === 'quantity' || field === 'rate') {
+          const q = Number(toEnDigits(next.quantity).replace(/[^\d.]/g, ''));
+          const r = Number(toEnDigits(next.rate).replace(/[^\d.]/g, ''));
+          if (Number.isFinite(q) && q > 0 && Number.isFinite(r) && r > 0) {
+            next.amount = String(Math.round(q * r));
+            next.manualAmount = false;
+          } else if (!next.manualAmount) {
+            next.amount = '';
+          }
+        } else if (field === 'amount') {
+          next.manualAmount = value.trim() !== '';
+        }
+        return next;
+      })
+    );
+  };
+
+  const filledItems: CashMemoItem[] = useMemo(() => {
+    return rows
+      .map((r) => {
+        const amt = parseFlexibleNumber(r.amount);
+        const rateNum = parseFlexibleNumber(r.rate);
+        const label = r.id === 'অন্যান্য' ? r.customName.trim() || 'অন্যান্য' : r.id;
+        return {
+          material: label.slice(0, 40),
+          quantity: r.quantity.trim().slice(0, 30),
+          unit: r.unit.trim().slice(0, 20),
+          rate: rateNum,
+          amount: amt,
+        };
+      })
+      .filter((item) => item.amount > 0 || item.quantity !== '');
+  }, [rows]);
+
+  const totalAmount = useMemo(
+    () => filledItems.reduce((sum, item) => sum + item.amount, 0),
+    [filledItems]
+  );
+
+  const effectivePaid =
+    paymentMethod === 'due'
+      ? parseFlexibleNumber(paidText)
+      : paidText.trim() !== ''
+      ? parseFlexibleNumber(paidText)
+      : totalAmount;
+
+  const handleQuickSelectCustomer = (custId: string) => {
+    const found = customers.find((c) => c.id === custId);
+    if (!found) return;
+    setCustomerName(found.name);
+    setCustomerMobile(found.mobile);
+    setCustomerAddress(found.address);
+  };
+
+  const handleDownloadPdf = async (memo: CashMemo, share = false) => {
+    setExportingId(memo.id);
+    try {
+      const { generateCashMemoOrChallanPdf } = await import('../utils/pdfGenerator.ts');
+      const result = await generateCashMemoOrChallanPdf({ memo, shop });
+      if (share && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        const file = new File([result.blob], result.fileName, { type: 'application/pdf' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            files: [file],
+            title: `${shop.shopName} — ${memo.memoNo}`,
+          });
+        }
+      }
+      setTimeout(() => URL.revokeObjectURL(result.url), 10000);
+    } catch {
+      // Ignore user cancel
+    } finally {
+      setExportingId(null);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!customerName.trim()) {
+      setError('ক্রেতার নাম লিখুন।');
+      return;
+    }
+    if (filledItems.length === 0) {
+      setError('কমপক্ষে একটি মালামালের পরিমাণ বা টাকা লিখুন।');
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      const created = await onCreateCashMemo({
+        memoNo: nextMemoNo,
+        docType,
+        customerName: customerName.trim().slice(0, 120),
+        customerMobile: customerMobile.trim().slice(0, 30),
+        customerAddress: customerAddress.trim().slice(0, 160),
+        dateStr: getTodayDateLabel(fmt),
+        isoDate: getTodayIsoDate(),
+        vehicleNo: vehicleNo.trim().slice(0, 60),
+        driverName: driverName.trim().slice(0, 80),
+        driverMobile: driverMobile.trim().slice(0, 30),
+        paymentMethod,
+        items: filledItems,
+        totalAmount,
+        paidAmount: effectivePaid,
+        note: note.trim().slice(0, 250),
+      });
+
+      setSuccessMsg(
+        `${docType === 'challan' ? 'ডেলিভারি চালান' : 'ক্যাশ মেমো'} (${created.memoNo}) তৈরি হয়েছে এবং PDF ডাউনলোড হচ্ছে!`
+      );
+      setCustomerName('');
+      setCustomerMobile('');
+      setCustomerAddress('');
+      setVehicleNo('');
+      setDriverName('');
+      setDriverMobile('');
+      setPaidText('');
+      setNote('');
+      setRows(buildInitialRows(shop.materialRates));
+
+      await handleDownloadPdf(created, false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'সংরক্ষণ করা যায়নি।');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const todayCashSales = useMemo(() => {
+    const today = getTodayIsoDate();
+    return cashMemos.reduce(
+      (sum, m) => (m.isoDate === today && m.paymentMethod === 'cash' ? sum + m.paidAmount : sum),
+      0
+    );
+  }, [cashMemos]);
+
+  return (
+    <div className="space-y-4">
+      {/* Header Banner */}
+      <section className="glass-panel rounded-[28px] overflow-hidden">
+        <div className="px-5 py-4 bg-gradient-to-r from-[#991B1B] via-[#B91C1C] to-sky-900 text-white flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-full bg-white/15 border border-white/25 flex items-center justify-center">
+              {docType === 'challan' ? (
+                <Truck className="w-5 h-5 text-amber-300" />
+              ) : (
+                <Receipt className="w-5 h-5 text-amber-300" />
+              )}
+            </div>
+            <div>
+              <h2 className="font-display-bn text-base sm:text-lg font-bold">
+                নগদ ক্যাশ মেমো ও ডেলিভারি চালান
+              </h2>
+              <p className="text-[11px] text-rose-100/85">
+                সরাসরি নগদ বিক্রি বা গাড়ি-ড্রাইভারসহ ডেলিভারি চালান A4 PDF বানান
+              </p>
+            </div>
+          </div>
+          <div className="text-right">
+            <p className="text-[11px] text-rose-100/85">আজকের নগদ মেমো বিক্রি</p>
+            <p className="font-display-bn text-xl font-extrabold font-mono-num text-[#FCE89C]">
+              ৳ {formatAmount(todayCashSales, fmt)}
+            </p>
+          </div>
+        </div>
+
+        {/* Mode Toggle */}
+        <div className="p-4 bg-white/85 flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex items-center gap-1 p-1 bg-slate-100 border border-slate-200/80 rounded-full text-xs font-bold">
+            <button
+              type="button"
+              onClick={() => setDocType('cash_memo')}
+              className={`px-4 py-2 rounded-full cursor-pointer transition-all ${
+                docType === 'cash_memo' ? 'glass-btn-crimson text-white' : 'text-slate-700'
+              }`}
+            >
+              নগদ ক্যাশ মেমো
+            </button>
+            <button
+              type="button"
+              onClick={() => setDocType('challan')}
+              className={`px-4 py-2 rounded-full cursor-pointer transition-all ${
+                docType === 'challan' ? 'bg-sky-700 text-white shadow-sm' : 'text-slate-700'
+              }`}
+            >
+              ডেলিভারি চালান (ট্রাক/ভ্যান)
+            </button>
+          </div>
+          <span className="text-xs font-bold text-slate-600 font-mono-num">
+            {docType === 'challan' ? 'চালান নং:' : 'মেমো নং:'}{' '}
+            <strong className="text-[#991B1B]">{formatNumberText(nextMemoNo, fmt)}</strong>
+          </span>
+        </div>
+      </section>
+
+      {/* Builder Form */}
+      <form onSubmit={handleSubmit} className="glass-card rounded-[28px] p-5 space-y-4">
+        {error && (
+          <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-semibold text-[#991B1B]">
+            {error}
+          </div>
+        )}
+        {successMsg && (
+          <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-2xl text-xs font-semibold text-emerald-800">
+            {successMsg}
+          </div>
+        )}
+
+        {/* Quick pick from existing customers */}
+        {customers.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold text-slate-600">খাতার কাস্টমার থেকে বসান:</span>
+            <select
+              defaultValue=""
+              onChange={(e) => handleQuickSelectCustomer(e.target.value)}
+              className="px-3 py-1.5 text-xs font-semibold glass-input rounded-xl max-w-xs"
+            >
+              <option value="">-- নগদ / নতুন ক্রেতা --</option>
+              {customers.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} {c.address ? `(${c.address})` : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        {/* Buyer Info */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <input
+            type="text"
+            value={customerName}
+            onChange={(e) => setCustomerName(e.target.value)}
+            placeholder="ক্রেতার নাম *"
+            required
+            maxLength={120}
+            className="px-3.5 py-2.5 text-sm glass-input rounded-xl focus:outline-none focus:border-[#B91C1C]"
+          />
+          <input
+            type="text"
+            value={customerMobile}
+            onChange={(e) => setCustomerMobile(e.target.value)}
+            placeholder="ক্রেতার মোবাইল (ঐচ্ছিক)"
+            maxLength={30}
+            className="px-3.5 py-2.5 text-sm glass-input rounded-xl font-mono-num focus:outline-none focus:border-[#B91C1C]"
+          />
+          <input
+            type="text"
+            value={customerAddress}
+            onChange={(e) => setCustomerAddress(e.target.value)}
+            placeholder={docType === 'challan' ? 'ডেলিভারি সাইট / ঠিকানা' : 'ঠিকানা (ঐচ্ছিক)'}
+            maxLength={160}
+            className="px-3.5 py-2.5 text-sm glass-input rounded-xl focus:outline-none focus:border-[#B91C1C]"
+          />
+        </div>
+
+        {/* Transport & Driver Info (always visible for Challan, optional for Cash Memo) */}
+        <div className="p-3.5 rounded-2xl bg-sky-50/70 border border-sky-200/80 space-y-2.5">
+          <p className="text-xs font-bold text-sky-900 inline-flex items-center gap-1.5">
+            <Truck className="w-3.5 h-3.5" />
+            <span>গাড়ি ও ড্রাইভারের তথ্য ({docType === 'challan' ? 'চালানের জন্য' : 'ঐচ্ছিক'})</span>
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <input
+              type="text"
+              value={vehicleNo}
+              onChange={(e) => setVehicleNo(e.target.value)}
+              placeholder="ট্রাক / ট্রলি / ভ্যান নং"
+              maxLength={60}
+              className="px-3 py-2 text-xs sm:text-sm glass-input rounded-xl"
+            />
+            <input
+              type="text"
+              value={driverName}
+              onChange={(e) => setDriverName(e.target.value)}
+              placeholder="ড্রাইভারের নাম"
+              maxLength={80}
+              className="px-3 py-2 text-xs sm:text-sm glass-input rounded-xl"
+            />
+            <input
+              type="text"
+              value={driverMobile}
+              onChange={(e) => setDriverMobile(e.target.value)}
+              placeholder="ড্রাইভারের মোবাইল"
+              maxLength={30}
+              className="px-3 py-2 text-xs sm:text-sm glass-input rounded-xl font-mono-num"
+            />
+          </div>
+        </div>
+
+        {/* Materials Serial Table */}
+        <div className="border border-slate-200/90 rounded-2xl overflow-hidden bg-white/85">
+          <div className="grid grid-cols-[minmax(86px,1.15fr)_minmax(54px,0.85fr)_minmax(60px,0.9fr)_minmax(76px,1fr)] gap-1.5 px-3 py-2 bg-slate-100/90 border-b border-slate-200 text-[11px] font-bold text-slate-600">
+            <span>মালামাল</span>
+            <span className="text-center">পরিমাণ</span>
+            <span className="text-center">দর (৳)</span>
+            <span className="text-right pr-1">মোট (৳)</span>
+          </div>
+          <div className="divide-y divide-slate-200/70">
+            {CONSTRUCTION_MATERIALS.map((preset, idx) => {
+              const row = rows.find((r) => r.id === preset.id)!;
+              const active = parseFlexibleNumber(row.amount) > 0 || row.quantity.trim() !== '';
+              return (
+                <div
+                  key={preset.id}
+                  className={`px-3 py-2 ${active ? 'bg-rose-50/60' : ''}`}
+                >
+                  <div className="grid grid-cols-[minmax(86px,1.15fr)_minmax(54px,0.85fr)_minmax(60px,0.9fr)_minmax(76px,1fr)] gap-1.5 items-center">
+                    <div className="min-w-0">
+                      <span className="text-xs sm:text-sm font-bold text-slate-900 block truncate">
+                        {formatNumberText(idx + 1, fmt)}. {preset.label}
+                      </span>
+                      {preset.units.length > 1 ? (
+                        <select
+                          value={row.unit}
+                          onChange={(e) => updateRow(preset.id, 'unit', e.target.value)}
+                          className="text-[10px] text-slate-600 glass-input rounded px-1 py-0.5 mt-0.5"
+                        >
+                          {preset.units.map((u) => (
+                            <option key={u} value={u}>
+                              {u}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span className="text-[10px] text-slate-500">{row.unit}</span>
+                      )}
+                    </div>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={row.quantity}
+                      onChange={(e) => updateRow(preset.id, 'quantity', e.target.value)}
+                      placeholder="০"
+                      className="w-full h-9 px-1.5 text-xs sm:text-sm text-center glass-input rounded-xl font-mono-num"
+                    />
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={row.rate}
+                      onChange={(e) => updateRow(preset.id, 'rate', e.target.value)}
+                      placeholder="দর"
+                      className="w-full h-9 px-1.5 text-xs sm:text-sm text-center glass-input rounded-xl font-mono-num"
+                    />
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={row.amount}
+                      onChange={(e) => updateRow(preset.id, 'amount', e.target.value)}
+                      placeholder="০"
+                      className="w-full h-9 px-2 text-xs sm:text-sm text-right font-bold glass-input rounded-xl font-mono-num text-[#991B1B]"
+                    />
+                  </div>
+                  {preset.id === 'অন্যান্য' && active && (
+                    <input
+                      type="text"
+                      value={row.customName}
+                      onChange={(e) => updateRow(preset.id, 'customName', e.target.value)}
+                      placeholder="মালামালের নাম লিখুন (যেমন: পাথর, টিন...)"
+                      className="mt-1.5 w-full px-3 py-1.5 text-xs glass-input rounded-xl"
+                    />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-sm font-bold">
+            <span className="text-slate-700">সর্বমোট বিল:</span>
+            <span className="text-lg text-[#991B1B] font-mono-num">
+              ৳ {formatAmount(totalAmount, fmt)}
+            </span>
+          </div>
+        </div>
+
+        {/* Payment Method & Note */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">পরিশোধের ধরন</label>
+            <select
+              value={paymentMethod}
+              onChange={(e) => setPaymentMethod(e.target.value as CashMemoPaymentMethod)}
+              className="w-full px-3 py-2.5 text-sm font-semibold glass-input rounded-xl"
+            >
+              <option value="cash">নগদ পরিশোধ</option>
+              <option value="bank">ব্যাংক / বিকাশ</option>
+              <option value="due">বাকি চালান</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              জমা টাকা (ফাঁকা রাখলে পূর্ণ বিল)
+            </label>
+            <input
+              type="text"
+              inputMode="decimal"
+              value={paidText}
+              onChange={(e) => setPaidText(e.target.value)}
+              placeholder={String(totalAmount)}
+              className="w-full px-3.5 py-2.5 text-sm font-bold glass-input rounded-xl font-mono-num"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">মন্তব্য (ঐচ্ছিক)</label>
+            <input
+              type="text"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="ভাড়া ক্রেতা বহন করবে / বিশেষ নোট"
+              maxLength={250}
+              className="w-full px-3.5 py-2.5 text-sm glass-input rounded-xl"
+            />
+          </div>
+        </div>
+
+        <button
+          type="submit"
+          disabled={saving || filledItems.length === 0}
+          className="w-full py-3.5 text-sm sm:text-base font-bold text-white glass-btn-crimson disabled:opacity-45 rounded-full inline-flex items-center justify-center gap-2 cursor-pointer"
+        >
+          <FileText className="w-4 h-4" />
+          <span>
+            {saving
+              ? 'তৈরি হচ্ছে...'
+              : docType === 'challan'
+              ? 'ডেলিভারি চালান সেভ ও PDF ডাউনলোড'
+              : 'নগদ ক্যাশ মেমো সেভ ও PDF ডাউনলোড'}
+          </span>
+        </button>
+      </form>
+
+      {/* Saved Cash Memos & Challans List */}
+      <section className="glass-card rounded-[28px] overflow-hidden">
+        <div className="px-5 py-3.5 bg-slate-50/90 border-b border-slate-200/80 flex items-center justify-between">
+          <h3 className="font-display-bn text-base font-bold text-slate-900">
+            পূর্বের মেমো ও চালান ({formatNumberText(cashMemos.length, fmt)})
+          </h3>
+        </div>
+        {cashMemos.length === 0 ? (
+          <div className="p-8 text-center text-sm text-slate-500">
+            এখনো কোনো নগদ মেমো বা চালান তৈরি করা হয়নি।
+          </div>
+        ) : (
+          <div className="divide-y divide-slate-200/75">
+            {cashMemos.map((memo) => (
+              <div
+                key={memo.id}
+                className="px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50/70"
+              >
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                        memo.docType === 'challan'
+                          ? 'bg-sky-50 text-sky-800 border border-sky-200'
+                          : 'bg-rose-50 text-[#991B1B] border border-rose-200'
+                      }`}
+                    >
+                      {memo.docType === 'challan' ? 'চালান' : 'ক্যাশ মেমো'} · {memo.memoNo}
+                    </span>
+                    <span className="font-bold text-sm text-slate-900">{memo.customerName}</span>
+                  </div>
+                  <p className="text-xs text-slate-500 font-mono-num mt-0.5">
+                    {formatNumberText(memo.dateStr, fmt)} · {memo.items.map((i) => i.material).join(', ')}
+                    {memo.vehicleNo ? ` · গাড়ি: ${memo.vehicleNo}` : ''}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="font-bold text-sm text-slate-900 font-mono-num">
+                    ৳ {formatAmount(memo.totalAmount, fmt)}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={exportingId === memo.id}
+                    onClick={() => void handleDownloadPdf(memo, false)}
+                    title="PDF ডাউনলোড"
+                    className="px-3 py-1.5 text-xs font-bold text-white glass-btn-crimson rounded-full inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>PDF</span>
+                  </button>
+                  {typeof navigator !== 'undefined' && typeof navigator.share === 'function' && (
+                    <button
+                      type="button"
+                      disabled={exportingId === memo.id}
+                      onClick={() => void handleDownloadPdf(memo, true)}
+                      title="WhatsApp / শেয়ার"
+                      className="p-2 text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full cursor-pointer"
+                    >
+                      <Share2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void onDeleteCashMemo(memo)}
+                    title="মুছে ফেলুন"
+                    className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-full cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
