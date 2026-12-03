@@ -98,6 +98,8 @@ export interface TransactionSubmitPayload {
   quantity?: string;
   unit?: string;
   unitPrice?: number;
+  stockItemId?: string;
+  skipStockDeduct?: boolean;
 }
 
 export interface ScannedCustomerDraft {

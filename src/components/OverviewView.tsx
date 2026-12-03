@@ -195,6 +195,65 @@ export function OverviewView({
 
   return (
     <div className="space-y-4 sm:space-y-5">
+      {/* 1-Tap Simple Shop Shortcut Bar */}
+      <section className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <button
+          type="button"
+          onClick={() => onNavigate('ledger')}
+          className="glass-card rounded-2xl p-3.5 text-left hover:border-rose-300 transition-all cursor-pointer flex items-center gap-3"
+        >
+          <span className="w-10 h-10 rounded-xl bg-rose-100 text-[#991B1B] flex items-center justify-center shrink-0">
+            <Wallet className="w-5 h-5" />
+          </span>
+          <div className="min-w-0">
+            <p className="font-display-bn text-sm font-bold text-slate-900 truncate">বাকি ও জমা খাতা</p>
+            <p className="text-[11px] text-slate-500 truncate">মাল বিক্রি / তাগাদা</p>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate('cashmemo')}
+          className="glass-card rounded-2xl p-3.5 text-left hover:border-emerald-300 transition-all cursor-pointer flex items-center gap-3"
+        >
+          <span className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0">
+            <Receipt className="w-5 h-5" />
+          </span>
+          <div className="min-w-0">
+            <p className="font-display-bn text-sm font-bold text-slate-900 truncate">ক্যাশ মেমো ও চালান</p>
+            <p className="text-[11px] text-slate-500 truncate">ভাড়া-লেবার ও PDF</p>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate('stock')}
+          className="glass-card rounded-2xl p-3.5 text-left hover:border-sky-300 transition-all cursor-pointer flex items-center gap-3"
+        >
+          <span className="w-10 h-10 rounded-xl bg-sky-100 text-sky-800 flex items-center justify-center shrink-0">
+            <Boxes className="w-5 h-5" />
+          </span>
+          <div className="min-w-0">
+            <p className="font-display-bn text-sm font-bold text-slate-900 truncate">সিমেন্ট ও স্টক</p>
+            <p className="text-[11px] text-slate-500 truncate">কোম্পানি অনুযায়ী মজুদ</p>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate('expenses')}
+          className="glass-card rounded-2xl p-3.5 text-left hover:border-amber-300 transition-all cursor-pointer flex items-center gap-3"
+        >
+          <span className="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+            <TrendingDown className="w-5 h-5" />
+          </span>
+          <div className="min-w-0">
+            <p className="font-display-bn text-sm font-bold text-slate-900 truncate">খরচ ও স্টাফ হাজিরা</p>
+            <p className="text-[11px] text-slate-500 truncate">দৈনিক খরচ ও বেতন</p>
+          </div>
+        </button>
+      </section>
+
       {/* Executive Daily Cashbox / গল্লা রেজিস্টার Card */}
       <section className="glass-panel rounded-[28px] overflow-hidden">
         <div className="pro-brand-gradient px-5 py-4 text-white flex flex-wrap items-center justify-between gap-3">

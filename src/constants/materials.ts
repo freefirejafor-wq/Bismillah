@@ -15,6 +15,99 @@ export const CONSTRUCTION_MATERIALS: MaterialPreset[] = [
   { id: 'অন্যান্য', label: 'অন্যান্য', defaultUnit: 'পিস', units: ['পিস', 'বস্তা', 'গাড়ি', 'কেজি'] },
 ];
 
+export const CEMENT_BRAND_PRESETS: string[] = [
+  'শাহ সিমেন্ট',
+  'বসুন্ধরা সিমেন্ট',
+  'ফ্রেশ সিমেন্ট',
+  'সেভেন রিংস সিমেন্ট',
+  'প্রিমিয়ার সিমেন্ট',
+  'আকিজ সিমেন্ট',
+  'হোলসিম সিমেন্ট',
+  'স্ক্যান সিমেন্ট',
+  'ক্রাউন সিমেন্ট',
+  'টাইগার সিমেন্ট',
+];
+
+export const ROD_BRAND_PRESETS: string[] = [
+  'বিএসআরএম রড',
+  'একেএস রড',
+  'কেএসআরএম রড',
+  'জিপিএইচ রড',
+  'আরএসআরএম রড',
+];
+
+export const TRANSPORT_CHARGE_LABEL = 'গাড়ি ভাড়া';
+export const LABOR_CHARGE_LABEL = 'লেবার / মজুরি';
+
+export function isExtraChargeMaterial(materialName?: string): boolean {
+  const clean = (materialName || '').trim();
+  return (
+    clean === TRANSPORT_CHARGE_LABEL ||
+    clean === LABOR_CHARGE_LABEL ||
+    clean.startsWith('গাড়ি ভাড়া') ||
+    clean.startsWith('লেবার') ||
+    clean.startsWith('মজুরি')
+  );
+}
+
+export function isTransportChargeMaterial(materialName?: string): boolean {
+  const clean = (materialName || '').trim();
+  return clean === TRANSPORT_CHARGE_LABEL || clean.startsWith('গাড়ি ভাড়া');
+}
+
+export function buildBrandStockName(category: string, brandInput: string): string {
+  const cat = category.trim();
+  const brand = brandInput.trim();
+  if (!brand) return cat;
+  if (brand.includes(cat)) return brand.slice(0, 40);
+  const combined = `${brand} ${cat}`;
+  return combined.length <= 40 ? combined : `${cat} - ${brand}`.slice(0, 40);
+}
+
+export function matchesStockCategory(
+  stock: { materialId: string; label: string },
+  categoryId: string
+): boolean {
+  if (categoryId === 'অন্যান্য') return true;
+  const mat = stock.materialId.trim();
+  const lbl = stock.label.trim();
+  if (mat === categoryId || lbl === categoryId) return true;
+  if (mat.includes(categoryId) || lbl.includes(categoryId)) return true;
+  if (categoryId === 'সিমেন্ট') {
+    return CEMENT_BRAND_PRESETS.some((b) => lbl.includes(b) || mat.includes(b));
+  }
+  return false;
+}
+
+export function findMatchingStockItem<T extends { id: string; materialId: string; label: string }>(
+  stockItems: T[],
+  materialName?: string,
+  stockItemId?: string
+): T | undefined {
+  if (stockItemId) {
+    const byId = stockItems.find((s) => s.id === stockItemId);
+    if (byId) return byId;
+  }
+  const clean = (materialName || '').trim();
+  if (!clean) return undefined;
+  const exact = stockItems.find((s) => s.materialId === clean || s.label === clean);
+  if (exact) return exact;
+
+  // Handle formatted names like "সিমেন্ট (শাহ সিমেন্ট)" or "সিমেন্ট - শাহ সিমেন্ট"
+  const parenMatch = clean.match(/\(([^)]+)\)/);
+  if (parenMatch) {
+    const inner = parenMatch[1].trim();
+    const byInner = stockItems.find((s) => s.materialId === inner || s.label === inner);
+    if (byInner) return byInner;
+  }
+  if (clean.includes(' - ')) {
+    const afterDash = clean.split(' - ').slice(1).join(' - ').trim();
+    const byDash = stockItems.find((s) => s.materialId === afterDash || s.label === afterDash);
+    if (byDash) return byDash;
+  }
+  return undefined;
+}
+
 export function formatMaterialSummary(tx: {
   material?: string;
   quantity?: string;

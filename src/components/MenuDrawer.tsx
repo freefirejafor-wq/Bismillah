@@ -41,6 +41,7 @@ interface MenuDrawerProps {
   open: boolean;
   shop: ShopProfile;
   activeHalkhata: HalkhataSession;
+  userEmail?: string;
   trashCount?: number;
   lowStockCount?: number;
   pinEnabled?: boolean;
@@ -67,6 +68,7 @@ export function MenuDrawer({
   open,
   shop,
   activeHalkhata,
+  userEmail,
   trashCount = 0,
   lowStockCount = 0,
   pinEnabled = false,
@@ -463,7 +465,9 @@ export function MenuDrawer({
             <p className="font-display-bn text-sm font-bold text-slate-900 truncate">
               {shop.shopName}
             </p>
-            <p className="text-[11px] text-slate-500">স্মার্ট ডিজিটাল হালখাতা</p>
+            <p className="text-[11px] text-slate-500 truncate">
+              {userEmail || 'স্মার্ট ডিজিটাল হালখাতা'}
+            </p>
           </div>
           <button
             type="button"

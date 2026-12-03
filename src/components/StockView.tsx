@@ -2,13 +2,20 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Boxes,
+  CheckCircle2,
   Minus,
   PackagePlus,
   Plus,
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import { CONSTRUCTION_MATERIALS } from '../constants/materials.ts';
+import {
+  CEMENT_BRAND_PRESETS,
+  CONSTRUCTION_MATERIALS,
+  ROD_BRAND_PRESETS,
+  buildBrandStockName,
+  matchesStockCategory,
+} from '../constants/materials.ts';
 import type { ShopProfile, StockItem } from '../types.ts';
 import { formatAmount, formatNumberText, toEnDigits } from '../utils/bengali.ts';
 
@@ -16,7 +23,9 @@ interface StockViewProps {
   stockItems: StockItem[];
   shop: ShopProfile;
   stockCosts?: Record<string, number>;
+  stockSellRates?: Record<string, number>;
   onSaveStockCost?: (materialId: string, cost: number) => void;
+  onSaveStockSellRate?: (materialId: string, rate: number) => void;
   onUpsertStockItem: (payload: {
     id?: string;
     materialId: string;
@@ -30,6 +39,8 @@ interface StockViewProps {
   onInitDefaultStock: () => Promise<void>;
 }
 
+type StockFilterMode = 'all' | 'cement' | 'other' | 'low';
+
 function parseDecimal(val: string): number {
   const cleaned = toEnDigits(val).replace(/[^\d.]/g, '');
   const num = Number(cleaned);
@@ -40,7 +51,9 @@ export function StockView({
   stockItems,
   shop,
   stockCosts = {},
+  stockSellRates = {},
   onSaveStockCost,
+  onSaveStockSellRate,
   onUpsertStockItem,
   onAdjustStock,
   onDeleteStockItem,
@@ -48,12 +61,16 @@ export function StockView({
 }: StockViewProps) {
   const fmt = shop.numeralFormat;
 
+  const [filterMode, setFilterMode] = useState<StockFilterMode>('all');
   const [addingOpen, setAddingOpen] = useState(false);
-  const [materialId, setMaterialId] = useState<string>(CONSTRUCTION_MATERIALS[0].id);
+  const [materialId, setMaterialId] = useState<string>('সিমেন্ট');
+  const [brandName, setBrandName] = useState('');
   const [customLabel, setCustomLabel] = useState('');
-  const [unit, setUnit] = useState<string>(CONSTRUCTION_MATERIALS[0].defaultUnit);
+  const [unit, setUnit] = useState<string>('বস্তা');
   const [qtyText, setQtyText] = useState('');
-  const [minText, setMinText] = useState('10');
+  const [buyRateText, setBuyRateText] = useState('');
+  const [sellRateText, setSellRateText] = useState('');
+  const [minText, setMinText] = useState('25');
   const [saving, setSaving] = useState(false);
   const [initializing, setInitializing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -65,57 +82,118 @@ export function StockView({
   const [editingMinVal, setEditingMinVal] = useState('');
   const [editingCostId, setEditingCostId] = useState<string | null>(null);
   const [editingCostVal, setEditingCostVal] = useState('');
+  const [editingSellId, setEditingSellId] = useState<string | null>(null);
+  const [editingSellVal, setEditingSellVal] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  const getEffectiveSellRate = (item: StockItem): number => {
+    return (
+      stockSellRates[item.materialId] ||
+      stockSellRates[item.label] ||
+      shop.materialRates?.[item.materialId] ||
+      (matchesStockCategory(item, 'সিমেন্ট') ? shop.materialRates?.['সিমেন্ট'] || 0 : 0)
+    );
+  };
 
   const lowStockItems = useMemo(
     () => stockItems.filter((item) => item.quantity <= item.minThreshold),
     [stockItems]
   );
 
+  const cementStockItems = useMemo(
+    () => stockItems.filter((item) => matchesStockCategory(item, 'সিমেন্ট')),
+    [stockItems]
+  );
+
+  const totalCementBags = useMemo(
+    () => cementStockItems.reduce((sum, item) => sum + item.quantity, 0),
+    [cementStockItems]
+  );
+
+  const filteredStockItems = useMemo(() => {
+    if (filterMode === 'cement') return cementStockItems;
+    if (filterMode === 'other') {
+      return stockItems.filter((item) => !matchesStockCategory(item, 'সিমেন্ট'));
+    }
+    if (filterMode === 'low') return lowStockItems;
+    return stockItems;
+  }, [stockItems, cementStockItems, lowStockItems, filterMode]);
+
   const stockValuation = useMemo(() => {
     let sellTotal = 0;
     let buyTotal = 0;
     stockItems.forEach((item) => {
-      const sellRate = shop.materialRates?.[item.materialId] || 0;
+      const sellRate = getEffectiveSellRate(item);
       const buyRate = stockCosts[item.materialId] || 0;
       sellTotal += Math.round(item.quantity * sellRate);
       buyTotal += Math.round(item.quantity * buyRate);
     });
     return { sellTotal, buyTotal, estProfit: Math.max(0, sellTotal - buyTotal) };
-  }, [stockItems, shop.materialRates, stockCosts]);
+  }, [stockItems, shop.materialRates, stockCosts, stockSellRates]);
 
   const handleMaterialChange = (nextMatId: string) => {
     setMaterialId(nextMatId);
+    setBrandName('');
     const preset = CONSTRUCTION_MATERIALS.find((m) => m.id === nextMatId);
     if (preset) {
       setUnit(preset.defaultUnit);
     }
+    setMinText(nextMatId === 'সিমেন্ট' ? '25' : nextMatId === 'রড' ? '200' : '10');
+  };
+
+  const handleOpenCementBrandForm = (presetBrand?: string) => {
+    setMaterialId('সিমেন্ট');
+    setUnit('বস্তা');
+    setMinText('25');
+    if (presetBrand) {
+      setBrandName(presetBrand);
+    }
+    setAddingOpen(true);
   };
 
   const handleAddSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const label =
-      materialId === 'অন্যান্য' ? customLabel.trim() || 'অন্যান্য মালামাল' : materialId;
-    if (!label) {
-      setError('মালামালের নাম লিখুন।');
+    let finalLabel = '';
+    if (materialId === 'অন্যান্য') {
+      finalLabel = customLabel.trim() || 'অন্যান্য মালামাল';
+    } else if (brandName.trim()) {
+      finalLabel = buildBrandStockName(materialId, brandName);
+    } else {
+      finalLabel = materialId;
+    }
+
+    if (!finalLabel) {
+      setError('মালামালের নাম বা কোম্পানির নাম লিখুন।');
       return;
     }
+
+    const matKey = finalLabel.slice(0, 40);
     const quantity = parseDecimal(qtyText);
     const minThreshold = parseDecimal(minText);
+    const buyRate = parseDecimal(buyRateText);
+    const sellRate = parseDecimal(sellRateText);
 
     setSaving(true);
     setError(null);
     try {
       await onUpsertStockItem({
-        materialId: label.slice(0, 40),
-        label: label.slice(0, 60),
+        materialId: matKey,
+        label: finalLabel.slice(0, 60),
         unit: (unit.trim() || 'পিস').slice(0, 20),
         quantity,
         minThreshold,
       });
+      if (buyRate > 0 && onSaveStockCost) {
+        onSaveStockCost(matKey, buyRate);
+      }
+      if (sellRate > 0 && onSaveStockSellRate) {
+        onSaveStockSellRate(matKey, sellRate);
+      }
       setQtyText('');
+      setBrandName('');
       setCustomLabel('');
-      setMinText('10');
+      setBuyRateText('');
+      setSellRateText('');
       setAddingOpen(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'স্টক সংরক্ষণ করা যায়নি।');
@@ -166,47 +244,64 @@ export function StockView({
   };
 
   const selectedPreset = CONSTRUCTION_MATERIALS.find((m) => m.id === materialId);
+  const brandSuggestions =
+    materialId === 'সিমেন্ট'
+      ? CEMENT_BRAND_PRESETS
+      : materialId === 'রড'
+      ? ROD_BRAND_PRESETS
+      : [];
 
   return (
     <div className="space-y-4">
       {/* Top Summary Banner */}
       <section className="glass-panel rounded-[28px] overflow-hidden">
-        <div className="grid grid-cols-3 divide-x divide-slate-200/80 py-5 px-3 text-center">
-          <div className="px-2">
-            <p className="font-display-bn text-xl sm:text-3xl font-extrabold text-slate-900 font-mono-num">
+        <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200/80 py-4 px-3 text-center">
+          <div className="px-2 py-1.5">
+            <p className="font-display-bn text-xl sm:text-2xl font-extrabold text-slate-900 font-mono-num">
               {formatNumberText(stockItems.length, fmt)} টি
             </p>
-            <p className="mt-1 text-[11px] sm:text-sm font-semibold text-slate-600">
-              মোট মালামাল
+            <p className="mt-0.5 text-[11px] sm:text-xs font-semibold text-slate-600">
+              মোট স্টক আইটেম
             </p>
           </div>
-          <div className="px-2">
+          <div className="px-2 py-1.5">
+            <p className="font-display-bn text-xl sm:text-2xl font-extrabold text-sky-800 font-mono-num">
+              {formatNumberText(totalCementBags, fmt)} বস্তা
+            </p>
+            <p className="mt-0.5 text-[11px] sm:text-xs font-semibold text-slate-600">
+              মোট সিমেন্ট ({formatNumberText(cementStockItems.length, fmt)} কোম্পানি)
+            </p>
+          </div>
+          <div className="px-2 py-1.5">
             <p
-              className={`font-display-bn text-xl sm:text-3xl font-extrabold font-mono-num ${
+              className={`font-display-bn text-xl sm:text-2xl font-extrabold font-mono-num ${
                 lowStockItems.length > 0 ? 'text-[#B91C1C]' : 'text-emerald-700'
               }`}
             >
               {formatNumberText(lowStockItems.length, fmt)} টি
             </p>
-            <p className="mt-1 text-[11px] sm:text-sm font-semibold text-slate-600">
-              লো-স্টক
+            <p className="mt-0.5 text-[11px] sm:text-xs font-semibold text-slate-600">
+              লো-স্টক সতর্কতা
             </p>
           </div>
-          <div className="px-2">
-            <p className="font-display-bn text-xl sm:text-3xl font-extrabold text-emerald-700 font-mono-num">
-              ৳ {formatAmount(stockValuation.buyTotal || stockValuation.sellTotal, fmt)}
+          <div className="px-2 py-1.5">
+            <p className="font-display-bn text-xl sm:text-2xl font-extrabold text-emerald-700 font-mono-num">
+              ৳ {formatAmount(stockValuation.sellTotal || stockValuation.buyTotal, fmt)}
             </p>
-            <p className="mt-1 text-[11px] sm:text-sm font-semibold text-slate-600">
-              {stockValuation.buyTotal > 0 ? 'গোডাউন কেনা মূল্য' : 'আনুমানিক বিক্রি মূল্য'}
+            <p className="mt-0.5 text-[11px] sm:text-xs font-semibold text-slate-600">
+              {stockValuation.sellTotal > 0 ? 'মোট বিক্রয় মূল্য' : 'গোডাউন কেনা মূল্য'}
             </p>
           </div>
         </div>
 
         <div className="px-4 sm:px-5 py-3 bg-slate-50/85 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2.5">
-          <p className="text-[11px] sm:text-xs text-slate-600 leading-relaxed">
-            বাকি বা নগদ মেমোতে মাল বিক্রি করলে স্টক অটো কমে এবং মহাজন থেকে মাল কিনলে অটো বাড়ে।
-          </p>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 text-[11px] sm:text-xs text-emerald-800 font-semibold">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>
+              বাকি খাতা বা ক্যাশ মেমোতে কোম্পানি বেছে বিক্রি করলে গোডাউন থেকে স্টক অটো কমে যাবে।
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             {stockItems.length === 0 && (
               <button
                 type="button"
@@ -220,24 +315,53 @@ export function StockView({
             )}
             <button
               type="button"
-              onClick={() => setAddingOpen((v) => !v)}
+              onClick={() => handleOpenCementBrandForm()}
               className="px-4 py-2 text-xs sm:text-sm font-bold text-white glass-btn-crimson rounded-full inline-flex items-center gap-1.5 cursor-pointer"
             >
               <PackagePlus className="w-4 h-4" />
-              <span>নতুন মালামাল যোগ</span>
+              <span>নতুন কোম্পানি / মাল যোগ</span>
             </button>
           </div>
         </div>
       </section>
 
+      {/* Filter Pills */}
+      {stockItems.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex flex-wrap items-center gap-1 p-1 glass-card rounded-full text-xs font-bold">
+            {(
+              [
+                { id: 'all', label: `সব (${formatNumberText(stockItems.length, fmt)})` },
+                { id: 'cement', label: `সিমেন্ট ব্র্যান্ড (${formatNumberText(cementStockItems.length, fmt)})` },
+                { id: 'other', label: 'ইট / বালু / রড' },
+                { id: 'low', label: `কম স্টক (${formatNumberText(lowStockItems.length, fmt)})` },
+              ] as const
+            ).map((pill) => (
+              <button
+                key={pill.id}
+                type="button"
+                onClick={() => setFilterMode(pill.id)}
+                className={`px-3.5 py-1.5 rounded-full cursor-pointer transition-all ${
+                  filterMode === pill.id
+                    ? 'accent-pill-active shadow-xs'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                {pill.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Low Stock Alert Strip */}
       {lowStockItems.length > 0 && (
-        <section className="rounded-3xl bg-rose-50/90 border border-rose-200 px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-2.5">
+        <section className="rounded-3xl bg-rose-50/90 border border-rose-200 px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-start gap-2.5">
             <AlertTriangle className="w-5 h-5 text-[#B91C1C] shrink-0 mt-0.5" />
             <div>
               <p className="text-xs sm:text-sm font-bold text-[#991B1B]">
-                স্টক ফুরিয়ে আসছে ({formatNumberText(lowStockItems.length, fmt)}টি মালামাল)
+                স্টক ফুরিয়ে আসছে ({formatNumberText(lowStockItems.length, fmt)}টি আইটেম)
               </p>
               <p className="text-xs text-rose-900/80 mt-0.5">
                 {lowStockItems
@@ -249,16 +373,21 @@ export function StockView({
         </section>
       )}
 
-      {/* Add New Stock Item Form */}
+      {/* Add New Stock Item / Cement Brand Form */}
       {addingOpen && (
         <form
           onSubmit={handleAddSubmit}
           className="glass-card rounded-3xl p-5 space-y-4 border border-rose-200/80"
         >
           <div className="flex items-center justify-between">
-            <h3 className="font-display-bn text-base font-bold text-slate-900">
-              গোডাউনে নতুন মালামাল যোগ / আপডেট
-            </h3>
+            <div>
+              <h3 className="font-display-bn text-base font-bold text-slate-900">
+                গোডাউনে নতুন কোম্পানি বা মালামাল যোগ
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                যেকোনো কোম্পানির সিমেন্ট (যেমন শাহ, বসুন্ধরা, ফ্রেশ) আলাদা স্টক ও দরে রাখুন
+              </p>
+            </div>
             <button
               type="button"
               onClick={() => setAddingOpen(false)}
@@ -274,9 +403,9 @@ export function StockView({
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">মালামাল</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">মালামালের ধরন</label>
               <select
                 value={materialId}
                 onChange={(e) => handleMaterialChange(e.target.value)}
@@ -290,7 +419,7 @@ export function StockView({
               </select>
             </div>
 
-            {materialId === 'অন্যান্য' && (
+            {materialId === 'অন্যান্য' ? (
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
                   মালামালের নাম *
@@ -301,6 +430,26 @@ export function StockView({
                   onChange={(e) => setCustomLabel(e.target.value)}
                   placeholder="যেমন: পাথর, টিন, পাইপ"
                   maxLength={40}
+                  className="w-full px-3.5 py-2.5 text-sm glass-input rounded-xl focus:outline-none focus:border-[#B91C1C]"
+                />
+              </div>
+            ) : (
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  কোম্পানি / ব্র্যান্ডের নাম {materialId === 'সিমেন্ট' ? '(যেমন: শাহ, ফ্রেশ)' : '(ঐচ্ছিক)'}
+                </label>
+                <input
+                  type="text"
+                  value={brandName}
+                  onChange={(e) => setBrandName(e.target.value)}
+                  placeholder={
+                    materialId === 'সিমেন্ট'
+                      ? 'যেমন: শাহ সিমেন্ট / বসুন্ধরা'
+                      : materialId === 'রড'
+                      ? 'যেমন: বিএসআরএম / একেএস'
+                      : 'ফাঁকা রাখলে সাধারণ নাম থাকবে'
+                  }
+                  maxLength={35}
                   className="w-full px-3.5 py-2.5 text-sm glass-input rounded-xl focus:outline-none focus:border-[#B91C1C]"
                 />
               </div>
@@ -331,31 +480,85 @@ export function StockView({
                 />
               )}
             </div>
+          </div>
 
+          {brandSuggestions.length > 0 && (
+            <div className="space-y-1.5">
+              <p className="text-[11px] font-bold text-slate-500">
+                জনপ্রিয় {materialId} কোম্পানি (১ ট্যাপে বাছাই করুন):
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {brandSuggestions.map((b) => (
+                  <button
+                    key={b}
+                    type="button"
+                    onClick={() => setBrandName(b)}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer border transition-colors ${
+                      brandName === b
+                        ? 'bg-[#991B1B] text-white border-[#991B1B]'
+                        : 'bg-white text-slate-700 border-slate-200 hover:border-rose-300'
+                    }`}
+                  >
+                    {b}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                বর্তমান মজুদ (পরিমাণ)
+                বর্তমান মজুদ ({unit || 'বস্তা'})
               </label>
               <input
                 type="text"
                 inputMode="decimal"
                 value={qtyText}
                 onChange={(e) => setQtyText(e.target.value)}
-                placeholder="যেমন: 250"
+                placeholder="যেমন: ২০০"
                 className="w-full px-3.5 py-2.5 text-sm font-bold glass-input rounded-xl focus:outline-none focus:border-[#B91C1C] font-mono-num"
               />
             </div>
 
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                সর্বনিম্ন সতর্কতা সীমা
+                কেনা দর (৳ / {unit || 'একক'})
+              </label>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={buyRateText}
+                onChange={(e) => setBuyRateText(e.target.value)}
+                placeholder="যেমন: ৫২০"
+                className="w-full px-3.5 py-2.5 text-sm font-bold glass-input rounded-xl focus:outline-none focus:border-[#B91C1C] font-mono-num"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                বেচা দর (৳ / {unit || 'একক'})
+              </label>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={sellRateText}
+                onChange={(e) => setSellRateText(e.target.value)}
+                placeholder="যেমন: ৫৫০"
+                className="w-full px-3.5 py-2.5 text-sm font-bold glass-input rounded-xl focus:outline-none focus:border-emerald-600 font-mono-num"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                কম স্টক সতর্কতা (≤)
               </label>
               <input
                 type="text"
                 inputMode="decimal"
                 value={minText}
                 onChange={(e) => setMinText(e.target.value)}
-                placeholder="যেমন: 20"
+                placeholder="যেমন: ২৫"
                 className="w-full px-3.5 py-2.5 text-sm font-bold glass-input rounded-xl focus:outline-none focus:border-[#B91C1C] font-mono-num"
               />
             </div>
@@ -391,7 +594,7 @@ export function StockView({
               গোডাউনের স্টক তালিকা এখনো খালি
             </h3>
             <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto leading-relaxed">
-              এক ক্লিকে ইট, বালু, রড, সিমেন্ট, কনক্রিট ও রিং-এর স্টক চালু করুন, অথবা নিজস্ব মালামাল যোগ করুন।
+              এক ক্লিকে ইট, বালু, রড, সিমেন্ট, কনক্রিট ও রিং-এর স্টক চালু করুন, অথবা আলাদা আলাদা সিমেন্ট কোম্পানি যোগ করুন।
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
@@ -406,37 +609,41 @@ export function StockView({
             </button>
             <button
               type="button"
-              onClick={() => setAddingOpen(true)}
+              onClick={() => handleOpenCementBrandForm()}
               className="px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-800 glass-btn-frosted rounded-full inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-4 h-4 text-[#991B1B]" />
-              <span>আলাদা মালামাল যোগ</span>
+              <span>সিমেন্ট কোম্পানি যোগ</span>
             </button>
           </div>
         </section>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-          {stockItems.map((item) => {
+          {filteredStockItems.map((item) => {
             const isLow = item.quantity <= item.minThreshold;
-            const unitRate = shop.materialRates?.[item.materialId];
-            const estValue =
-              typeof unitRate === 'number' && unitRate > 0
-                ? Math.round(item.quantity * unitRate)
-                : 0;
+            const isCement = matchesStockCategory(item, 'সিমেন্ট');
+            const buyRate = stockCosts[item.materialId] || 0;
+            const sellRate = getEffectiveSellRate(item);
+            const estValue = sellRate > 0 ? Math.round(item.quantity * sellRate) : 0;
 
             return (
               <div
                 key={item.id}
-                className={`glass-card rounded-3xl p-4 sm:p-5 space-y-3.5 border transition-colors ${
+                className={`glass-card rounded-3xl p-4 sm:p-5 space-y-3 border transition-colors ${
                   isLow ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200/80'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <h3 className="font-display-bn text-base sm:text-lg font-bold text-slate-900 truncate">
                         {item.label}
                       </h3>
+                      {isCement && (
+                        <span className="px-2 py-0.5 text-[10px] font-bold bg-sky-100 text-sky-900 rounded-full shrink-0">
+                          সিমেন্ট
+                        </span>
+                      )}
                       {isLow && (
                         <span className="px-2 py-0.5 text-[10px] font-bold bg-[#B91C1C] text-white rounded-full shrink-0">
                           স্টক কম
@@ -444,13 +651,15 @@ export function StockView({
                       )}
                     </div>
                     {estValue > 0 && (
-                      <p className="text-[11px] text-slate-500 font-mono-num mt-0.5">
-                        বিক্রি মূল্য: ৳ {formatAmount(estValue, fmt)}
+                      <p className="text-[11px] text-slate-600 font-mono-num mt-0.5">
+                        মোট বিক্রয় মূল্য: ৳ {formatAmount(estValue, fmt)}
                       </p>
                     )}
-                    {onSaveStockCost && (
-                      <div className="mt-1">
-                        {editingCostId === item.id ? (
+
+                    {/* Inline Buy & Sell Rates */}
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono-num">
+                      {onSaveStockCost &&
+                        (editingCostId === item.id ? (
                           <div className="flex items-center gap-1">
                             <input
                               type="text"
@@ -458,13 +667,48 @@ export function StockView({
                               value={editingCostVal}
                               onChange={(e) => setEditingCostVal(e.target.value)}
                               placeholder="কেনা দর"
-                              className="w-20 px-2 py-0.5 text-[11px] glass-input rounded-lg font-mono-num"
+                              className="w-20 px-2 py-0.5 text-[11px] glass-input rounded-lg"
                             />
                             <button
                               type="button"
                               onClick={() => {
                                 onSaveStockCost(item.materialId, parseDecimal(editingCostVal));
                                 setEditingCostId(null);
+                              }}
+                              className="px-2 py-0.5 text-[10px] font-bold bg-indigo-600 text-white rounded-lg cursor-pointer"
+                            >
+                              সেভ
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingCostId(item.id);
+                              setEditingCostVal(String(buyRate || ''));
+                            }}
+                            className="font-semibold text-indigo-700 hover:underline cursor-pointer"
+                          >
+                            {buyRate > 0 ? `কেনা: ৳${formatAmount(buyRate, fmt)}` : '+ কেনা দর'}
+                          </button>
+                        ))}
+
+                      {onSaveStockSellRate &&
+                        (editingSellId === item.id ? (
+                          <div className="flex items-center gap-1">
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              value={editingSellVal}
+                              onChange={(e) => setEditingSellVal(e.target.value)}
+                              placeholder="বেচা দর"
+                              className="w-20 px-2 py-0.5 text-[11px] glass-input rounded-lg"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onSaveStockSellRate(item.materialId, parseDecimal(editingSellVal));
+                                setEditingSellId(null);
                               }}
                               className="px-2 py-0.5 text-[10px] font-bold bg-emerald-600 text-white rounded-lg cursor-pointer"
                             >
@@ -475,22 +719,15 @@ export function StockView({
                           <button
                             type="button"
                             onClick={() => {
-                              setEditingCostId(item.id);
-                              setEditingCostVal(String(stockCosts[item.materialId] || ''));
+                              setEditingSellId(item.id);
+                              setEditingSellVal(String(sellRate || ''));
                             }}
-                            className="text-[11px] font-semibold text-indigo-700 hover:underline cursor-pointer font-mono-num"
+                            className="font-semibold text-emerald-700 hover:underline cursor-pointer"
                           >
-                            {stockCosts[item.materialId] > 0
-                              ? `কেনা দর: ৳${formatAmount(stockCosts[item.materialId], fmt)}${
-                                  unitRate && unitRate > stockCosts[item.materialId]
-                                    ? ` · লাভ +৳${formatAmount(unitRate - stockCosts[item.materialId], fmt)}`
-                                    : ''
-                                }`
-                              : '+ কেনা দর সেট করুন'}
+                            {sellRate > 0 ? `বেচা: ৳${formatAmount(sellRate, fmt)}` : '+ বেচা দর'}
                           </button>
-                        )}
-                      </div>
-                    )}
+                        ))}
+                    </div>
                   </div>
 
                   {confirmDeleteId === item.id ? (
@@ -533,6 +770,11 @@ export function StockView({
                       {formatNumberText(item.quantity, fmt)}
                     </span>
                     <span className="ml-1.5 text-xs font-bold text-slate-600">{item.unit}</span>
+                    {buyRate > 0 && sellRate > buyRate && (
+                      <p className="text-[10px] font-bold text-emerald-700 mt-0.5 font-mono-num">
+                        প্রতি {item.unit} লাভ: +৳{formatAmount(sellRate - buyRate, fmt)}
+                      </p>
+                    )}
                   </div>
 
                   {editingMinId === item.id ? (
@@ -575,7 +817,7 @@ export function StockView({
                       autoFocus
                       value={adjustAmount}
                       onChange={(e) => setAdjustAmount(e.target.value)}
-                      placeholder={adjustMode === 'add' ? 'কত যোগ করবেন?' : 'কত বাদ দেবেন?'}
+                      placeholder={adjustMode === 'add' ? 'নতুন মাল কত এল?' : 'কত বাদ দেবেন?'}
                       className="flex-1 px-3 py-2 text-xs font-bold glass-input rounded-xl font-mono-num focus:outline-none focus:border-[#B91C1C]"
                     />
                     <button
@@ -583,7 +825,9 @@ export function StockView({
                       disabled={saving}
                       onClick={() => void handleQuickAdjustSubmit(item)}
                       className={`px-3 py-2 text-xs font-bold text-white rounded-xl cursor-pointer ${
-                        adjustMode === 'add' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-[#B91C1C] hover:bg-[#991B1B]'
+                        adjustMode === 'add'
+                          ? 'bg-emerald-600 hover:bg-emerald-700'
+                          : 'bg-[#B91C1C] hover:bg-[#991B1B]'
                       }`}
                     >
                       {adjustMode === 'add' ? 'যোগ' : 'বাদ'}
@@ -611,7 +855,7 @@ export function StockView({
                       className="py-2 px-3 rounded-full text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 inline-flex items-center justify-center gap-1 cursor-pointer transition-colors"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      <span>স্টক যোগ</span>
+                      <span>মাল এসেছে (+)</span>
                     </button>
                     <button
                       type="button"
@@ -623,7 +867,7 @@ export function StockView({
                       className="py-2 px-3 rounded-full text-xs font-bold text-[#991B1B] bg-rose-50 hover:bg-rose-100 border border-rose-200 inline-flex items-center justify-center gap-1 cursor-pointer transition-colors"
                     >
                       <Minus className="w-3.5 h-3.5" />
-                      <span>স্টক বাদ</span>
+                      <span>স্টক বাদ (-)</span>
                     </button>
                   </div>
                 )}

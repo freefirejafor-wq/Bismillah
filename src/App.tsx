@@ -55,7 +55,11 @@ import { PaymentModal } from './components/PaymentModal.tsx';
 import { PWAInstallButton } from './components/PWAInstallButton.tsx';
 import { QuickActionModal } from './components/QuickActionModal.tsx';
 import { SidebarNav } from './components/SidebarNav.tsx';
-import { CONSTRUCTION_MATERIALS } from './constants/materials.ts';
+import {
+  CONSTRUCTION_MATERIALS,
+  findMatchingStockItem,
+  isExtraChargeMaterial,
+} from './constants/materials.ts';
 import { auth, db, handleFirestoreError, OperationType } from './firebase.ts';
 import type {
   ActiveTab,
@@ -261,6 +265,7 @@ export default function App() {
   const [staffMembers, setStaffMembers] = useState<StaffMember[]>([]);
   const [staffLogs, setStaffLogs] = useState<StaffAttendanceLog[]>([]);
   const [stockCosts, setStockCosts] = useState<Record<string, number>>({});
+  const [stockSellRates, setStockSellRates] = useState<Record<string, number>>({});
   const [creditLimits, setCreditLimits] = useState<Record<string, number>>({});
   const [paymentAccounts, setPaymentAccounts] = useState<ShopPaymentAccounts>({
     bkash: '',
@@ -354,6 +359,7 @@ export default function App() {
     setStaffMembers(loadLocalList<StaffMember>(uid, 'staffMembers'));
     setStaffLogs(loadLocalList<StaffAttendanceLog>(uid, 'staffLogs'));
     setStockCosts(loadLocalMap<number>(uid, 'stockCosts'));
+    setStockSellRates(loadLocalMap<number>(uid, 'stockSellRates'));
     setCreditLimits(loadLocalMap<number>(uid, 'creditLimits'));
     const savedPay = loadLocalMap<string>(uid, 'paymentAccounts');
     setPaymentAccounts({
@@ -726,21 +732,25 @@ export default function App() {
     const unsubOrders = onSnapshot(
       query(collection(db, 'shops', uid, 'orders'), where('ownerId', '==', uid)),
       (snap) => {
-        if (snap.empty && !isMigrated('orders')) {
+        if (snap.empty && !snap.metadata.fromCache && !isMigrated('orders')) {
           const local = loadLocalList<MaterialOrder>(uid, 'orders');
-          markMigrated('orders');
           if (local.length > 0) {
-            local.forEach((item) => {
-              const { id, ...rest } = item;
-              void setDoc(
-                doc(db, 'shops', uid, 'orders', id),
-                stripUndefined({ ownerId: uid, ...rest })
-              ).catch(() => {});
-            });
+            void Promise.all(
+              local.map((item) => {
+                const { id, ...rest } = item;
+                return setDoc(
+                  doc(db, 'shops', uid, 'orders', id),
+                  stripUndefined({ ownerId: uid, ...rest })
+                );
+              })
+            )
+              .then(() => markMigrated('orders'))
+              .catch(() => {});
             return;
           }
+          markMigrated('orders');
         }
-        markMigrated('orders');
+        if (!snap.empty) markMigrated('orders');
         const list: MaterialOrder[] = snap.docs
           .map((d) => ({ id: d.id, ...(d.data() as Omit<MaterialOrder, 'id'>) }))
           .sort((a, b) => b.createdIsoDate.localeCompare(a.createdIsoDate));
@@ -757,21 +767,25 @@ export default function App() {
     const unsubQuotations = onSnapshot(
       query(collection(db, 'shops', uid, 'quotations'), where('ownerId', '==', uid)),
       (snap) => {
-        if (snap.empty && !isMigrated('quotations')) {
+        if (snap.empty && !snap.metadata.fromCache && !isMigrated('quotations')) {
           const local = loadLocalList<Quotation>(uid, 'quotations');
-          markMigrated('quotations');
           if (local.length > 0) {
-            local.forEach((item) => {
-              const { id, ...rest } = item;
-              void setDoc(
-                doc(db, 'shops', uid, 'quotations', id),
-                stripUndefined({ ownerId: uid, ...rest })
-              ).catch(() => {});
-            });
+            void Promise.all(
+              local.map((item) => {
+                const { id, ...rest } = item;
+                return setDoc(
+                  doc(db, 'shops', uid, 'quotations', id),
+                  stripUndefined({ ownerId: uid, ...rest })
+                );
+              })
+            )
+              .then(() => markMigrated('quotations'))
+              .catch(() => {});
             return;
           }
+          markMigrated('quotations');
         }
-        markMigrated('quotations');
+        if (!snap.empty) markMigrated('quotations');
         const list: Quotation[] = snap.docs
           .map((d) => ({ id: d.id, ...(d.data() as Omit<Quotation, 'id'>) }))
           .sort((a, b) => b.isoDate.localeCompare(a.isoDate));
@@ -788,21 +802,25 @@ export default function App() {
     const unsubStaffMembers = onSnapshot(
       query(collection(db, 'shops', uid, 'staffMembers'), where('ownerId', '==', uid)),
       (snap) => {
-        if (snap.empty && !isMigrated('staffMembers')) {
+        if (snap.empty && !snap.metadata.fromCache && !isMigrated('staffMembers')) {
           const local = loadLocalList<StaffMember>(uid, 'staffMembers');
-          markMigrated('staffMembers');
           if (local.length > 0) {
-            local.forEach((item) => {
-              const { id, ...rest } = item;
-              void setDoc(
-                doc(db, 'shops', uid, 'staffMembers', id),
-                stripUndefined({ ownerId: uid, ...rest })
-              ).catch(() => {});
-            });
+            void Promise.all(
+              local.map((item) => {
+                const { id, ...rest } = item;
+                return setDoc(
+                  doc(db, 'shops', uid, 'staffMembers', id),
+                  stripUndefined({ ownerId: uid, ...rest })
+                );
+              })
+            )
+              .then(() => markMigrated('staffMembers'))
+              .catch(() => {});
             return;
           }
+          markMigrated('staffMembers');
         }
-        markMigrated('staffMembers');
+        if (!snap.empty) markMigrated('staffMembers');
         const list: StaffMember[] = snap.docs.map((d) => ({
           id: d.id,
           ...(d.data() as Omit<StaffMember, 'id'>),
@@ -820,21 +838,25 @@ export default function App() {
     const unsubStaffLogs = onSnapshot(
       query(collection(db, 'shops', uid, 'staffLogs'), where('ownerId', '==', uid)),
       (snap) => {
-        if (snap.empty && !isMigrated('staffLogs')) {
+        if (snap.empty && !snap.metadata.fromCache && !isMigrated('staffLogs')) {
           const local = loadLocalList<StaffAttendanceLog>(uid, 'staffLogs');
-          markMigrated('staffLogs');
           if (local.length > 0) {
-            local.forEach((item) => {
-              const { id, ...rest } = item;
-              void setDoc(
-                doc(db, 'shops', uid, 'staffLogs', id),
-                stripUndefined({ ownerId: uid, ...rest })
-              ).catch(() => {});
-            });
+            void Promise.all(
+              local.map((item) => {
+                const { id, ...rest } = item;
+                return setDoc(
+                  doc(db, 'shops', uid, 'staffLogs', id),
+                  stripUndefined({ ownerId: uid, ...rest })
+                );
+              })
+            )
+              .then(() => markMigrated('staffLogs'))
+              .catch(() => {});
             return;
           }
+          markMigrated('staffLogs');
         }
-        markMigrated('staffLogs');
+        if (!snap.empty) markMigrated('staffLogs');
         const list: StaffAttendanceLog[] = snap.docs
           .map((d) => ({ id: d.id, ...(d.data() as Omit<StaffAttendanceLog, 'id'>) }))
           .sort((a, b) => b.isoDate.localeCompare(a.isoDate));
@@ -868,21 +890,25 @@ export default function App() {
             markMigrated(key);
             setter(cloud);
             saveLocalMap(uid, key, cloud);
-          } else if (!isMigrated(key)) {
+          } else if (!snap.metadata.fromCache && !isMigrated(key)) {
             const local = loadLocalMap<T>(uid, key);
-            markMigrated(key);
             if (Object.keys(local).length > 0) {
               void setDoc(doc(db, 'shops', uid, 'settings', key), {
                 ownerId: uid,
                 data: local,
                 updatedAt: serverTimestamp(),
-              }).catch(() => {});
+              })
+                .then(() => markMigrated(key))
+                .catch(() => {});
+            } else {
+              markMigrated(key);
             }
           }
         };
 
         syncMap<number>('cashRegister', setCashRegisterMap);
         syncMap<number>('stockCosts', setStockCosts);
+        syncMap<number>('stockSellRates', setStockSellRates);
         syncMap<number>('creditLimits', setCreditLimits);
         const cloudPay = docsMap.get('paymentAccounts') as Partial<ShopPaymentAccounts> | undefined;
         if (cloudPay) {
@@ -895,15 +921,18 @@ export default function App() {
           };
           setPaymentAccounts(normalized);
           saveLocalMap(uid, 'paymentAccounts', { ...normalized });
-        } else if (!isMigrated('paymentAccounts')) {
+        } else if (!snap.metadata.fromCache && !isMigrated('paymentAccounts')) {
           const localPay = loadLocalMap<string>(uid, 'paymentAccounts');
-          markMigrated('paymentAccounts');
           if (localPay.bkash || localPay.nagad || localPay.rocket || localPay.bankDetails) {
             void setDoc(doc(db, 'shops', uid, 'settings', 'paymentAccounts'), {
               ownerId: uid,
               data: localPay,
               updatedAt: serverTimestamp(),
-            }).catch(() => {});
+            })
+              .then(() => markMigrated('paymentAccounts'))
+              .catch(() => {});
+          } else {
+            markMigrated('paymentAccounts');
           }
         }
       },
@@ -1314,15 +1343,13 @@ export default function App() {
   const applyStockDeltaByMaterial = async (
     materialName: string | undefined,
     qtyStr: string | undefined,
-    direction: 1 | -1
+    direction: 1 | -1,
+    stockItemId?: string
   ) => {
-    if (!materialName || !qtyStr || stockItems.length === 0) return;
+    if (!qtyStr || stockItems.length === 0 || isExtraChargeMaterial(materialName)) return;
     const num = Number(toEnDigits(qtyStr).replace(/[^\d.]/g, ''));
     if (!Number.isFinite(num) || num <= 0) return;
-    const cleanMat = materialName.trim();
-    const matched = stockItems.find(
-      (s) => s.materialId === cleanMat || s.label === cleanMat
-    );
+    const matched = findMatchingStockItem(stockItems, materialName, stockItemId);
     if (!matched) return;
     await handleAdjustStock(matched, direction * num);
   };
@@ -1512,6 +1539,8 @@ export default function App() {
     quantity,
     unit,
     unitPrice,
+    stockItemId,
+    skipStockDeduct,
   }: TransactionSubmitPayload) => {
     const path = `shops/${user.uid}/halkhatas/${activeHalkhata.id}`;
     try {
@@ -1567,8 +1596,8 @@ export default function App() {
 
       await batch.commit();
 
-      if (type === 'due_added' && material && quantity) {
-        await applyStockDeltaByMaterial(material, quantity, -1);
+      if (type === 'due_added' && !skipStockDeduct && (material || stockItemId) && quantity) {
+        await applyStockDeltaByMaterial(material, quantity, -1, stockItemId);
       }
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, path);
@@ -1648,8 +1677,8 @@ export default function App() {
       await batch.commit();
 
       for (const item of payloads) {
-        if (item.type === 'due_added' && item.material && item.quantity) {
-          await applyStockDeltaByMaterial(item.material, item.quantity, -1);
+        if (item.type === 'due_added' && !item.skipStockDeduct && (item.material || item.stockItemId) && item.quantity) {
+          await applyStockDeltaByMaterial(item.material, item.quantity, -1, item.stockItemId);
         }
       }
     } catch (err) {
@@ -2218,6 +2247,7 @@ export default function App() {
       staffMembers,
       staffLogs,
       stockCosts,
+      stockSellRates,
       creditLimits,
       paymentAccounts,
     };
@@ -2362,6 +2392,11 @@ export default function App() {
       const next = parsed.stockCosts as Record<string, number>;
       setStockCosts(next);
       saveLocalMap(user.uid, 'stockCosts', next);
+    }
+    if (parsed.stockSellRates && typeof parsed.stockSellRates === 'object') {
+      const next = parsed.stockSellRates as Record<string, number>;
+      setStockSellRates(next);
+      saveLocalMap(user.uid, 'stockSellRates', next);
     }
     if (parsed.creditLimits && typeof parsed.creditLimits === 'object') {
       const next = parsed.creditLimits as Record<string, number>;
@@ -2785,6 +2820,13 @@ export default function App() {
     setStockCosts(next);
     saveLocalMap(user.uid, 'stockCosts', next);
     void saveCloudSettingMap('stockCosts', next);
+  };
+
+  const handleSaveStockSellRate = (materialId: string, rate: number) => {
+    const next = { ...stockSellRates, [materialId]: rate };
+    setStockSellRates(next);
+    saveLocalMap(user.uid, 'stockSellRates', next);
+    void saveCloudSettingMap('stockSellRates', next);
   };
 
   const handleUpdateCreditLimit = (customerId: string, limit: number) => {
@@ -3551,6 +3593,8 @@ export default function App() {
               <CashMemoChallanView
                 cashMemos={cashMemos}
                 customers={customersWithDates}
+                stockItems={stockItems}
+                stockSellRates={stockSellRates}
                 shop={shop}
                 isClosed={isClosed}
                 onCreateCashMemo={handleCreateCashMemo}
@@ -3563,7 +3607,9 @@ export default function App() {
                 stockItems={stockItems}
                 shop={shop}
                 stockCosts={stockCosts}
+                stockSellRates={stockSellRates}
                 onSaveStockCost={handleSaveStockCost}
+                onSaveStockSellRate={handleSaveStockSellRate}
                 onUpsertStockItem={handleUpsertStockItem}
                 onAdjustStock={handleAdjustStock}
                 onDeleteStockItem={handleDeleteStockItem}
@@ -3677,6 +3723,7 @@ export default function App() {
         themeAccent={uiPrefs.themeAccent}
         colorMode={uiPrefs.colorMode}
         hideBalances={uiPrefs.hideBalances}
+        userEmail={user.email ?? ''}
         onClose={() => setMenuDrawerOpen(false)}
         onNavigate={(tab) => setActiveTab(tab)}
         onOpenMarketRates={() => setMarketRatesOpen(true)}
@@ -3713,6 +3760,8 @@ export default function App() {
             transactions={transactions}
             shop={shop}
             halkhata={activeHalkhata}
+            stockItems={stockItems}
+            stockSellRates={stockSellRates}
             isClosed={isClosed}
             creditLimit={creditLimits[selectedCustomerId] ?? 0}
             onUpdateCreditLimit={handleUpdateCreditLimit}

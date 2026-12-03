@@ -7,8 +7,14 @@ import {
   Share2,
   Trash2,
   Truck,
+  Users,
 } from 'lucide-react';
-import { CONSTRUCTION_MATERIALS } from '../constants/materials.ts';
+import {
+  CONSTRUCTION_MATERIALS,
+  LABOR_CHARGE_LABEL,
+  TRANSPORT_CHARGE_LABEL,
+  matchesStockCategory,
+} from '../constants/materials.ts';
 import type {
   CashMemo,
   CashMemoDocType,
@@ -16,6 +22,7 @@ import type {
   CashMemoPaymentMethod,
   Customer,
   ShopProfile,
+  StockItem,
 } from '../types.ts';
 import {
   formatAmount,
@@ -28,6 +35,7 @@ import {
 
 interface RowState {
   id: string;
+  stockItemId: string;
   customName: string;
   quantity: string;
   unit: string;
@@ -41,6 +49,7 @@ function buildInitialRows(rates?: Record<string, number>): RowState[] {
     const r = rates?.[m.id];
     return {
       id: m.id,
+      stockItemId: '',
       customName: '',
       quantity: '',
       unit: m.defaultUnit,
@@ -54,6 +63,8 @@ function buildInitialRows(rates?: Record<string, number>): RowState[] {
 interface CashMemoChallanViewProps {
   cashMemos: CashMemo[];
   customers: Customer[];
+  stockItems?: StockItem[];
+  stockSellRates?: Record<string, number>;
   shop: ShopProfile;
   isClosed?: boolean;
   onCreateCashMemo: (
@@ -66,6 +77,8 @@ interface CashMemoChallanViewProps {
 export function CashMemoChallanView({
   cashMemos,
   customers,
+  stockItems = [],
+  stockSellRates = {},
   shop,
   isClosed = false,
   onCreateCashMemo,
@@ -84,6 +97,8 @@ export function CashMemoChallanView({
   const [driverMobile, setDriverMobile] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<CashMemoPaymentMethod>('cash');
   const [paidText, setPaidText] = useState('');
+  const [transportChargeText, setTransportChargeText] = useState('');
+  const [laborChargeText, setLaborChargeText] = useState('');
   const [note, setNote] = useState('');
   const [rows, setRows] = useState<RowState[]>(() => buildInitialRows(shop.materialRates));
 
@@ -100,7 +115,7 @@ export function CashMemoChallanView({
 
   const updateRow = (
     rowId: string,
-    field: 'quantity' | 'unit' | 'rate' | 'amount' | 'customName',
+    field: 'quantity' | 'unit' | 'rate' | 'amount' | 'customName' | 'stockItemId',
     value: string
   ) => {
     setError(null);
@@ -108,13 +123,33 @@ export function CashMemoChallanView({
       prev.map((row) => {
         if (row.id !== rowId) return row;
         const next: RowState = { ...row, [field]: value };
-        if (field === 'quantity' || field === 'rate') {
+        if (field === 'stockItemId') {
+          const pickedStock = stockItems.find((s) => s.id === value);
+          if (pickedStock) {
+            next.unit = pickedStock.unit;
+            const brandSellRate =
+              stockSellRates[pickedStock.materialId] ||
+              stockSellRates[pickedStock.label] ||
+              shop.materialRates?.[pickedStock.materialId] ||
+              shop.materialRates?.[rowId];
+            if (typeof brandSellRate === 'number' && brandSellRate > 0) {
+              next.rate = String(brandSellRate);
+              next.manualAmount = false;
+            }
+          } else {
+            const preset = CONSTRUCTION_MATERIALS.find((m) => m.id === rowId);
+            const fallbackRate = shop.materialRates?.[rowId];
+            if (preset) next.unit = preset.defaultUnit;
+            next.rate = typeof fallbackRate === 'number' && fallbackRate > 0 ? String(fallbackRate) : '';
+          }
+        }
+        if (field === 'quantity' || field === 'rate' || field === 'stockItemId') {
           const q = Number(toEnDigits(next.quantity).replace(/[^\d.]/g, ''));
           const r = Number(toEnDigits(next.rate).replace(/[^\d.]/g, ''));
           if (Number.isFinite(q) && q > 0 && Number.isFinite(r) && r > 0) {
             next.amount = String(Math.round(q * r));
             next.manualAmount = false;
-          } else if (!next.manualAmount) {
+          } else if (!next.manualAmount && field !== 'stockItemId') {
             next.amount = '';
           }
         } else if (field === 'amount') {
@@ -125,12 +160,19 @@ export function CashMemoChallanView({
     );
   };
 
-  const filledItems: CashMemoItem[] = useMemo(() => {
+  const materialItems: CashMemoItem[] = useMemo(() => {
     return rows
       .map((r) => {
+        const pickedStock = r.stockItemId
+          ? stockItems.find((s) => s.id === r.stockItemId)
+          : undefined;
         const amt = parseFlexibleNumber(r.amount);
         const rateNum = parseFlexibleNumber(r.rate);
-        const label = r.id === 'অন্যান্য' ? r.customName.trim() || 'অন্যান্য' : r.id;
+        const label = pickedStock
+          ? pickedStock.label
+          : r.id === 'অন্যান্য'
+          ? r.customName.trim() || 'অন্যান্য'
+          : r.id;
         return {
           material: label.slice(0, 40),
           quantity: r.quantity.trim().slice(0, 30),
@@ -140,7 +182,38 @@ export function CashMemoChallanView({
         };
       })
       .filter((item) => item.amount > 0 || item.quantity !== '');
-  }, [rows]);
+  }, [rows, stockItems]);
+
+  const transportCharge = parseFlexibleNumber(transportChargeText);
+  const laborCharge = parseFlexibleNumber(laborChargeText);
+
+  const filledItems: CashMemoItem[] = useMemo(() => {
+    const extras: CashMemoItem[] = [];
+    if (transportCharge > 0) {
+      extras.push({
+        material: TRANSPORT_CHARGE_LABEL,
+        quantity: vehicleNo.trim() ? vehicleNo.trim().slice(0, 24) : '১ ট্রিপ',
+        unit: '',
+        rate: transportCharge,
+        amount: transportCharge,
+      });
+    }
+    if (laborCharge > 0) {
+      extras.push({
+        material: LABOR_CHARGE_LABEL,
+        quantity: '—',
+        unit: '',
+        rate: laborCharge,
+        amount: laborCharge,
+      });
+    }
+    return [...materialItems, ...extras].slice(0, 20);
+  }, [materialItems, transportCharge, laborCharge, vehicleNo]);
+
+  const materialsSubtotal = useMemo(
+    () => materialItems.reduce((sum, item) => sum + item.amount, 0),
+    [materialItems]
+  );
 
   const totalAmount = useMemo(
     () => filledItems.reduce((sum, item) => sum + item.amount, 0),
@@ -240,6 +313,8 @@ export function CashMemoChallanView({
       setDriverName('');
       setDriverMobile('');
       setPaidText('');
+      setTransportChargeText('');
+      setLaborChargeText('');
       setNote('');
       setRows(buildInitialRows(shop.materialRates));
 
@@ -425,6 +500,16 @@ export function CashMemoChallanView({
             {CONSTRUCTION_MATERIALS.map((preset, idx) => {
               const row = rows.find((r) => r.id === preset.id)!;
               const active = parseFlexibleNumber(row.amount) > 0 || row.quantity.trim() !== '';
+              const categoryStocks = stockItems.filter((s) =>
+                matchesStockCategory(s, preset.id)
+              );
+              const pickedStock = row.stockItemId
+                ? stockItems.find((s) => s.id === row.stockItemId)
+                : categoryStocks.length === 1 &&
+                  (categoryStocks[0].materialId === preset.id || categoryStocks[0].label === preset.id)
+                ? categoryStocks[0]
+                : undefined;
+
               return (
                 <div
                   key={preset.id}
@@ -435,21 +520,28 @@ export function CashMemoChallanView({
                       <span className="text-xs sm:text-sm font-bold text-slate-900 block truncate">
                         {formatNumberText(idx + 1, fmt)}. {preset.label}
                       </span>
-                      {preset.units.length > 1 ? (
-                        <select
-                          value={row.unit}
-                          onChange={(e) => updateRow(preset.id, 'unit', e.target.value)}
-                          className="text-[10px] text-slate-600 glass-input rounded px-1 py-0.5 mt-0.5"
-                        >
-                          {preset.units.map((u) => (
-                            <option key={u} value={u}>
-                              {u}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <span className="text-[10px] text-slate-500">{row.unit}</span>
-                      )}
+                      <div className="flex flex-wrap items-center gap-1 mt-0.5">
+                        {preset.units.length > 1 ? (
+                          <select
+                            value={row.unit}
+                            onChange={(e) => updateRow(preset.id, 'unit', e.target.value)}
+                            className="text-[10px] text-slate-600 glass-input rounded px-1 py-0.5"
+                          >
+                            {preset.units.map((u) => (
+                              <option key={u} value={u}>
+                                {u}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <span className="text-[10px] text-slate-500">{row.unit}</span>
+                        )}
+                        {pickedStock && (
+                          <span className="text-[10px] font-mono-num font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
+                            স্টক: {formatNumberText(pickedStock.quantity, fmt)}
+                          </span>
+                        )}
+                      </div>
                     </div>
                     <input
                       type="text"
@@ -476,7 +568,32 @@ export function CashMemoChallanView({
                       className="w-full h-9 px-2 text-xs sm:text-sm text-right font-bold glass-input rounded-xl font-mono-num text-[#991B1B]"
                     />
                   </div>
-                  {preset.id === 'অন্যান্য' && active && (
+                  {categoryStocks.length > 0 &&
+                    (preset.id === 'সিমেন্ট' || categoryStocks.length > 1 || row.stockItemId) && (
+                      <div className="mt-1.5">
+                        <select
+                          value={row.stockItemId}
+                          onChange={(e) => updateRow(preset.id, 'stockItemId', e.target.value)}
+                          className="w-full sm:w-auto max-w-full px-2.5 py-1 text-[11px] font-bold text-sky-900 bg-sky-50/90 border border-sky-200 rounded-xl focus:outline-none focus:border-[#B91C1C]"
+                        >
+                          <option value="">সাধারণ {preset.label} (কোম্পানি বাছুন)</option>
+                          {categoryStocks.map((stk) => {
+                            const sRate =
+                              stockSellRates[stk.materialId] ||
+                              stockSellRates[stk.label] ||
+                              shop.materialRates?.[stk.materialId] ||
+                              0;
+                            return (
+                              <option key={stk.id} value={stk.id}>
+                                {stk.label} — স্টক {formatNumberText(stk.quantity, fmt)} {stk.unit}
+                                {sRate > 0 ? ` · দর ৳${formatAmount(sRate, fmt)}` : ''}
+                              </option>
+                            );
+                          })}
+                        </select>
+                      </div>
+                    )}
+                  {preset.id === 'অন্যান্য' && active && !row.stockItemId && (
                     <input
                       type="text"
                       value={row.customName}
@@ -489,8 +606,46 @@ export function CashMemoChallanView({
               );
             })}
           </div>
-          <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-sm font-bold">
-            <span className="text-slate-700">সর্বমোট বিল:</span>
+
+          {/* Dedicated Extra Charges: গাড়ি ভাড়া & লেবার / মজুরি */}
+          <div className="p-3 bg-sky-50/55 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label className="flex items-center gap-1 text-[11px] font-bold text-sky-900 mb-1">
+                <Truck className="w-3.5 h-3.5 text-sky-700" />
+                <span>গাড়ি ভাড়া (৳)</span>
+              </label>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={transportChargeText}
+                onChange={(e) => setTransportChargeText(e.target.value)}
+                placeholder="যেমন: ৮০০"
+                className="w-full h-9 px-3 text-xs sm:text-sm font-bold glass-input rounded-xl font-mono-num"
+              />
+            </div>
+            <div>
+              <label className="flex items-center gap-1 text-[11px] font-bold text-indigo-900 mb-1">
+                <Users className="w-3.5 h-3.5 text-indigo-700" />
+                <span>লেবার / মজুরি (৳)</span>
+              </label>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={laborChargeText}
+                onChange={(e) => setLaborChargeText(e.target.value)}
+                placeholder="যেমন: ৩০০"
+                className="w-full h-9 px-3 text-xs sm:text-sm font-bold glass-input rounded-xl font-mono-num"
+              />
+            </div>
+          </div>
+
+          <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-sm font-bold">
+            <span className="text-xs sm:text-sm text-slate-700">
+              মালামাল ৳{formatAmount(materialsSubtotal, fmt)}
+              {(transportCharge > 0 || laborCharge > 0) &&
+                ` + ভাড়া/লেবার ৳${formatAmount(transportCharge + laborCharge, fmt)}`}
+              {' · '}সর্বমোট বিল:
+            </span>
             <span className="text-lg text-[#991B1B] font-mono-num">
               ৳ {formatAmount(totalAmount, fmt)}
             </span>

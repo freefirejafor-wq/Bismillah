@@ -11,13 +11,22 @@ import {
   Phone,
   Tag,
   Trash2,
+  Truck,
+  Users,
 } from 'lucide-react';
-import { CONSTRUCTION_MATERIALS, formatMaterialSummary } from '../constants/materials.ts';
+import {
+  CONSTRUCTION_MATERIALS,
+  LABOR_CHARGE_LABEL,
+  TRANSPORT_CHARGE_LABEL,
+  formatMaterialSummary,
+  matchesStockCategory,
+} from '../constants/materials.ts';
 import type {
   Customer,
   HalkhataSession,
   NumeralFormat,
   ShopProfile,
+  StockItem,
   Transaction,
   TransactionSubmitPayload,
   TransactionType,
@@ -44,6 +53,8 @@ interface CustomerDetailModalProps {
   transactions: Transaction[];
   shop: ShopProfile;
   halkhata: HalkhataSession;
+  stockItems?: StockItem[];
+  stockSellRates?: Record<string, number>;
   isClosed: boolean;
   creditLimit?: number;
   onUpdateCreditLimit?: (customerId: string, limit: number) => void;
@@ -59,6 +70,7 @@ interface CustomerDetailModalProps {
 
 interface MaterialRowState {
   id: string;
+  stockItemId: string;
   customName: string;
   quantity: string;
   unit: string;
@@ -72,6 +84,7 @@ function createInitialMaterialRows(materialRates?: Record<string, number>): Mate
     const defaultRate = materialRates?.[mat.id];
     return {
       id: mat.id,
+      stockItemId: '',
       customName: '',
       quantity: '',
       unit: mat.defaultUnit,
@@ -87,6 +100,8 @@ export function CustomerDetailModal({
   transactions,
   shop,
   halkhata,
+  stockItems = [],
+  stockSellRates = {},
   isClosed,
   creditLimit = 0,
   onUpdateCreditLimit,
@@ -106,6 +121,9 @@ export function CustomerDetailModal({
   const [paymentChannel, setPaymentChannel] = useState<'cash' | 'bank'>('cash');
   const [dilamText, setDilamText] = useState('');
   const [pelamText, setPelamText] = useState('');
+  const [transportChargeText, setTransportChargeText] = useState('');
+  const [laborChargeText, setLaborChargeText] = useState('');
+  const [deductStockOnSale, setDeductStockOnSale] = useState(true);
 
   // Straight serial construction materials state (ইট → বালু → রড → সিমেন্ট → কনক্রিট → রিং → অন্যান্য)
   const [materialRows, setMaterialRows] = useState<MaterialRowState[]>(() =>
@@ -132,6 +150,8 @@ export function CustomerDetailModal({
     setPaymentChannel('cash');
     setDilamText('');
     setPelamText('');
+    setTransportChargeText('');
+    setLaborChargeText('');
     setMaterialRows(createInitialMaterialRows(shop.materialRates));
     setDateStr(getTodayDateLabel(fmt));
     setNote('');
@@ -203,7 +223,7 @@ export function CustomerDetailModal({
 
   const updateMaterialRow = (
     rowId: string,
-    field: 'quantity' | 'unit' | 'rate' | 'amount' | 'customName',
+    field: 'quantity' | 'unit' | 'rate' | 'amount' | 'customName' | 'stockItemId',
     value: string
   ) => {
     setActiveSide('dilam');
@@ -216,13 +236,34 @@ export function CustomerDetailModal({
         if (row.id !== rowId) return row;
         const next: MaterialRowState = { ...row, [field]: value };
 
-        if (field === 'quantity' || field === 'rate') {
+        if (field === 'stockItemId') {
+          const pickedStock = stockItems.find((s) => s.id === value);
+          if (pickedStock) {
+            next.unit = pickedStock.unit;
+            const brandSellRate =
+              stockSellRates[pickedStock.materialId] ||
+              stockSellRates[pickedStock.label] ||
+              shop.materialRates?.[pickedStock.materialId] ||
+              shop.materialRates?.[rowId];
+            if (typeof brandSellRate === 'number' && brandSellRate > 0) {
+              next.rate = String(brandSellRate);
+              next.manualAmount = false;
+            }
+          } else {
+            const preset = CONSTRUCTION_MATERIALS.find((m) => m.id === rowId);
+            const fallbackRate = shop.materialRates?.[rowId];
+            if (preset) next.unit = preset.defaultUnit;
+            next.rate = typeof fallbackRate === 'number' && fallbackRate > 0 ? String(fallbackRate) : '';
+          }
+        }
+
+        if (field === 'quantity' || field === 'rate' || field === 'stockItemId') {
           const qNum = Number(toEnDigits(next.quantity).replace(/[^\d.]/g, ''));
           const rNum = Number(toEnDigits(next.rate).replace(/[^\d.]/g, ''));
           if (Number.isFinite(qNum) && qNum > 0 && Number.isFinite(rNum) && rNum > 0) {
             next.amount = String(Math.round(qNum * rNum));
             next.manualAmount = false;
-          } else if (!next.manualAmount) {
+          } else if (!next.manualAmount && field !== 'stockItemId') {
             next.amount = '';
           }
         } else if (field === 'amount') {
@@ -237,44 +278,58 @@ export function CustomerDetailModal({
   const resetMaterialRows = () => {
     setMaterialRows(createInitialMaterialRows(shop.materialRates));
     setDilamText('');
+    setTransportChargeText('');
+    setLaborChargeText('');
     setError(null);
   };
 
   const filledMaterialRows = materialRows
-    .map((row) => ({
-      ...row,
-      parsedAmount: parseFlexibleNumber(row.amount),
-      parsedRate: parseFlexibleNumber(row.rate),
-      displayName: (row.id === 'অন্যান্য'
-        ? row.customName.trim() || 'অন্যান্য'
-        : row.id
-      ).slice(0, 40),
-    }))
+    .map((row) => {
+      const pickedStock = row.stockItemId
+        ? stockItems.find((s) => s.id === row.stockItemId)
+        : undefined;
+      const resolvedName = pickedStock
+        ? pickedStock.label.slice(0, 40)
+        : (row.id === 'অন্যান্য' ? row.customName.trim() || 'অন্যান্য' : row.id).slice(0, 40);
+      return {
+        ...row,
+        pickedStock,
+        parsedAmount: parseFlexibleNumber(row.amount),
+        parsedRate: parseFlexibleNumber(row.rate),
+        displayName: resolvedName,
+      };
+    })
     .filter((row) => row.parsedAmount > 0);
 
   const incompleteMaterialRows = materialRows.filter(
     (row) => row.quantity.trim() !== '' && parseFlexibleNumber(row.amount) <= 0
   );
 
-  const hasAnyRowInput = materialRows.some(
-    (row) =>
-      row.quantity.trim() !== '' ||
-      row.amount.trim() !== '' ||
-      row.customName.trim() !== ''
-  );
+  const hasAnyRowInput =
+    materialRows.some(
+      (row) =>
+        row.quantity.trim() !== '' ||
+        row.amount.trim() !== '' ||
+        row.customName.trim() !== '' ||
+        row.stockItemId !== ''
+    ) ||
+    transportChargeText.trim() !== '' ||
+    laborChargeText.trim() !== '';
 
   const hasSavedRates = Object.values(shop.materialRates ?? {}).some(
     (v) => typeof v === 'number' && v > 0
   );
 
   const materialsTotal = filledMaterialRows.reduce((sum, r) => sum + r.parsedAmount, 0);
+  const transportAmount = parseFlexibleNumber(transportChargeText);
+  const laborAmount = parseFlexibleNumber(laborChargeText);
+  const extraChargesTotal = transportAmount + laborAmount;
+  const directDilamAmount = parseFlexibleNumber(dilamText);
 
   const entryType: TransactionType = activeSide === 'dilam' ? 'due_added' : paymentChannel;
   const parsedAmount =
     activeSide === 'dilam'
-      ? filledMaterialRows.length > 0
-        ? materialsTotal
-        : parseFlexibleNumber(dilamText)
+      ? (filledMaterialRows.length > 0 ? materialsTotal : directDilamAmount) + extraChargesTotal
       : parseFlexibleNumber(pelamText);
 
   const currentRemaining = getRemainingBalance(customer);
@@ -284,14 +339,14 @@ export function CustomerDetailModal({
     entryType === 'due_added' ? customer.totalDue + parsedAmount : customer.totalDue;
   const nextRemaining = Math.max(0, nextTotalDue - nextCashPaid - nextBankPaid);
 
-  const selectedMaterialsSummaryLabel =
-    filledMaterialRows.length === 1
-      ? filledMaterialRows[0].displayName
-      : filledMaterialRows.length > 1
-      ? `${formatNumberText(filledMaterialRows.length, fmt)}টি মালামাল (${filledMaterialRows
-          .map((r) => r.displayName)
-          .join(', ')})`
-      : 'নতুন বাকি';
+  const selectedMaterialsSummaryLabel = (() => {
+    const names = filledMaterialRows.map((r) => r.displayName);
+    if (transportAmount > 0) names.push(TRANSPORT_CHARGE_LABEL);
+    if (laborAmount > 0) names.push(LABOR_CHARGE_LABEL);
+    if (names.length === 1) return names[0];
+    if (names.length > 1) return `${formatNumberText(names.length, fmt)}টি খাত (${names.join(', ')})`;
+    return 'নতুন বাকি';
+  })();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -316,35 +371,73 @@ export function CustomerDetailModal({
       const finalDateStr = (dateStr.trim() || getTodayDateLabel(fmt)).slice(0, 40);
       const userNote = note.trim();
 
-      if (activeSide === 'dilam' && filledMaterialRows.length > 0) {
-        const payloads: TransactionSubmitPayload[] = filledMaterialRows.map((row) => {
-          const cleanQty = row.quantity.trim().slice(0, 30);
-          const cleanUnit = cleanQty ? row.unit.trim().slice(0, 20) : '';
-          const cleanRate = row.parsedRate > 0 ? row.parsedRate : 0;
+      if (activeSide === 'dilam' && (filledMaterialRows.length > 0 || extraChargesTotal > 0)) {
+        const payloads: TransactionSubmitPayload[] = [];
 
-          const autoDetail = formatMaterialSummary({
-            material: row.displayName,
-            quantity: cleanQty,
-            unit: cleanUnit,
-            unitPrice: cleanRate,
+        if (filledMaterialRows.length > 0) {
+          filledMaterialRows.forEach((row) => {
+            const cleanQty = row.quantity.trim().slice(0, 30);
+            const cleanUnit = cleanQty ? row.unit.trim().slice(0, 20) : '';
+            const cleanRate = row.parsedRate > 0 ? row.parsedRate : 0;
+
+            const autoDetail = formatMaterialSummary({
+              material: row.displayName,
+              quantity: cleanQty,
+              unit: cleanUnit,
+              unitPrice: cleanRate,
+            });
+            const combinedNote =
+              userNote && autoDetail
+                ? `${autoDetail} — ${userNote}`.slice(0, 200)
+                : (userNote || autoDetail).slice(0, 200);
+
+            payloads.push({
+              customer,
+              type: 'due_added',
+              amount: row.parsedAmount,
+              dateStr: finalDateStr,
+              note: combinedNote,
+              material: row.displayName,
+              quantity: cleanQty || undefined,
+              unit: cleanUnit || undefined,
+              unitPrice: cleanRate > 0 ? cleanRate : undefined,
+              stockItemId: row.pickedStock?.id,
+              skipStockDeduct: !deductStockOnSale,
+            });
           });
-          const combinedNote =
-            userNote && autoDetail
-              ? `${autoDetail} — ${userNote}`.slice(0, 200)
-              : (userNote || autoDetail).slice(0, 200);
-
-          return {
+        } else if (directDilamAmount > 0) {
+          payloads.push({
             customer,
             type: 'due_added',
-            amount: row.parsedAmount,
+            amount: directDilamAmount,
             dateStr: finalDateStr,
-            note: combinedNote,
-            material: row.displayName,
-            quantity: cleanQty || undefined,
-            unit: cleanUnit || undefined,
-            unitPrice: cleanRate > 0 ? cleanRate : undefined,
-          };
-        });
+            note: userNote.slice(0, 200),
+          });
+        }
+
+        if (transportAmount > 0) {
+          payloads.push({
+            customer,
+            type: 'due_added',
+            amount: transportAmount,
+            dateStr: finalDateStr,
+            note: userNote ? `${TRANSPORT_CHARGE_LABEL} — ${userNote}`.slice(0, 200) : TRANSPORT_CHARGE_LABEL,
+            material: TRANSPORT_CHARGE_LABEL,
+            skipStockDeduct: true,
+          });
+        }
+
+        if (laborAmount > 0) {
+          payloads.push({
+            customer,
+            type: 'due_added',
+            amount: laborAmount,
+            dateStr: finalDateStr,
+            note: userNote ? `${LABOR_CHARGE_LABEL} — ${userNote}`.slice(0, 200) : LABOR_CHARGE_LABEL,
+            material: LABOR_CHARGE_LABEL,
+            skipStockDeduct: true,
+          });
+        }
 
         if (onSubmitTransactions) {
           await onSubmitTransactions(payloads);
@@ -354,9 +447,13 @@ export function CustomerDetailModal({
           }
         }
 
-        const labelList = filledMaterialRows.map((r) => r.displayName).join(', ');
+        const labelList = [
+          ...filledMaterialRows.map((r) => r.displayName),
+          ...(transportAmount > 0 ? [TRANSPORT_CHARGE_LABEL] : []),
+          ...(laborAmount > 0 ? [LABOR_CHARGE_LABEL] : []),
+        ].join(', ');
         setFeedback(
-          `${formatAmount(parsedAmount, fmt)} ৳ (${labelList} দিলাম) আগের হিসাবের সাথে যোগ হয়েছে।`
+          `${formatAmount(parsedAmount, fmt)} ৳ (${labelList || 'বাকি'} দিলাম) আগের হিসাবের সাথে যোগ হয়েছে।`
         );
       } else {
         await onSubmitTransaction({
@@ -395,6 +492,8 @@ export function CustomerDetailModal({
 
       setDilamText('');
       setPelamText('');
+      setTransportChargeText('');
+      setLaborChargeText('');
       setMaterialRows(createInitialMaterialRows(shop.materialRates));
       setNote('');
     } catch (err) {
@@ -874,8 +973,19 @@ export function CustomerDetailModal({
                       const rowAmount = parseFlexibleNumber(row.amount);
                       const isActiveRow = rowAmount > 0;
                       const isIncomplete = row.quantity.trim() !== '' && rowAmount <= 0;
+                      const categoryStocks = stockItems.filter((s) =>
+                        matchesStockCategory(s, preset.id)
+                      );
+                      const pickedStock = row.stockItemId
+                        ? stockItems.find((s) => s.id === row.stockItemId)
+                        : categoryStocks.length === 1 &&
+                          (categoryStocks[0].materialId === preset.id ||
+                            categoryStocks[0].label === preset.id)
+                        ? categoryStocks[0]
+                        : undefined;
                       const showCustomNameInput =
                         preset.id === 'অন্যান্য' &&
+                        !row.stockItemId &&
                         (row.quantity.trim() !== '' ||
                           row.amount.trim() !== '' ||
                           row.customName.trim() !== '');
@@ -892,7 +1002,7 @@ export function CustomerDetailModal({
                           }`}
                         >
                           <div className="grid grid-cols-[minmax(84px,1.15fr)_minmax(54px,0.85fr)_minmax(60px,0.9fr)_minmax(74px,1fr)] gap-1.5 items-center">
-                            {/* Serial + Name + Unit */}
+                            {/* Serial + Name + Unit + Brand Selector */}
                             <div className="min-w-0">
                               <div className="flex items-baseline gap-1">
                                 <span
@@ -910,7 +1020,7 @@ export function CustomerDetailModal({
                                   {preset.label}
                                 </span>
                               </div>
-                              <div className="pl-3.5 mt-0.5">
+                              <div className="pl-3.5 mt-0.5 flex flex-wrap items-center gap-1">
                                 {preset.units.length > 1 ? (
                                   <select
                                     value={row.unit}
@@ -929,6 +1039,17 @@ export function CustomerDetailModal({
                                 ) : (
                                   <span className="text-[10px] sm:text-[11px] text-slate-500">
                                     {row.unit}
+                                  </span>
+                                )}
+                                {pickedStock && (
+                                  <span
+                                    className={`text-[10px] font-mono-num font-bold px-1.5 py-0.5 rounded-md ${
+                                      pickedStock.quantity <= pickedStock.minThreshold
+                                        ? 'bg-amber-100 text-amber-800'
+                                        : 'bg-emerald-50 text-emerald-700'
+                                    }`}
+                                  >
+                                    স্টক: {formatNumberText(pickedStock.quantity, fmt)}
                                   </span>
                                 )}
                               </div>
@@ -989,6 +1110,36 @@ export function CustomerDetailModal({
                             />
                           </div>
 
+                          {/* Multi-Company / Warehouse Stock Selector (especially for Cement brands!) */}
+                          {categoryStocks.length > 0 &&
+                            (preset.id === 'সিমেন্ট' || categoryStocks.length > 1 || row.stockItemId) && (
+                              <div className="mt-1.5 pl-3.5">
+                                <select
+                                  value={row.stockItemId}
+                                  onChange={(e) =>
+                                    updateMaterialRow(preset.id, 'stockItemId', e.target.value)
+                                  }
+                                  aria-label={`${preset.label} কোম্পানি বা স্টক নির্বাচন`}
+                                  className="w-full sm:w-auto max-w-full px-2.5 py-1 text-[11px] font-bold text-sky-900 bg-sky-50/90 border border-sky-200 rounded-xl focus:outline-none focus:border-[#B91C1C]"
+                                >
+                                  <option value="">সাধারণ {preset.label} (ব্র্যান্ড বাছুন)</option>
+                                  {categoryStocks.map((stk) => {
+                                    const sRate =
+                                      stockSellRates[stk.materialId] ||
+                                      stockSellRates[stk.label] ||
+                                      shop.materialRates?.[stk.materialId] ||
+                                      0;
+                                    return (
+                                      <option key={stk.id} value={stk.id}>
+                                        {stk.label} — স্টক {formatNumberText(stk.quantity, fmt)} {stk.unit}
+                                        {sRate > 0 ? ` · দর ৳${formatAmount(sRate, fmt)}` : ''}
+                                      </option>
+                                    );
+                                  })}
+                                </select>
+                              </div>
+                            )}
+
                           {showCustomNameInput && (
                             <div className="mt-2 pl-3.5">
                               <input
@@ -1008,14 +1159,75 @@ export function CustomerDetailModal({
                     })}
                   </div>
 
+                  {/* Extra Charges: গাড়ি ভাড়া & লেবার / মজুরি + Stock Auto-Deduct */}
+                  <div className="p-3 bg-sky-50/55 border-t border-slate-200/80 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-slate-700">
+                        অতিরিক্ত চার্জ (মোট বিলের সাথে যোগ হবে)
+                      </span>
+                      {stockItems.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setDeductStockOnSale((v) => !v)}
+                          className={`px-2.5 py-1 rounded-full text-[10px] font-bold cursor-pointer border transition-colors ${
+                            deductStockOnSale
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                              : 'bg-slate-100 text-slate-600 border-slate-300'
+                          }`}
+                        >
+                          {deductStockOnSale ? '✓ গোডাউন স্টক অটো কমবে' : 'স্টক কমাবেন না'}
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="flex items-center gap-1 text-[11px] font-bold text-sky-900 mb-1">
+                          <Truck className="w-3.5 h-3.5 text-sky-700" />
+                          <span>গাড়ি ভাড়া (৳)</span>
+                        </label>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          value={transportChargeText}
+                          onChange={(e) => {
+                            setActiveSide('dilam');
+                            setPelamText('');
+                            setTransportChargeText(e.target.value);
+                          }}
+                          placeholder="যেমন: ৫০০"
+                          className="w-full h-9 px-3 text-xs sm:text-sm font-bold glass-input rounded-xl focus:outline-none focus:border-sky-600 font-mono-num"
+                        />
+                      </div>
+                      <div>
+                        <label className="flex items-center gap-1 text-[11px] font-bold text-indigo-900 mb-1">
+                          <Users className="w-3.5 h-3.5 text-indigo-700" />
+                          <span>লেবার / মজুরি (৳)</span>
+                        </label>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          value={laborChargeText}
+                          onChange={(e) => {
+                            setActiveSide('dilam');
+                            setPelamText('');
+                            setLaborChargeText(e.target.value);
+                          }}
+                          placeholder="যেমন: ৩০০"
+                          className="w-full h-9 px-3 text-xs sm:text-sm font-bold glass-input rounded-xl focus:outline-none focus:border-indigo-600 font-mono-num"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
                   {/* Summary Footer Bar */}
-                  {filledMaterialRows.length > 0 && (
-                    <div className="px-3.5 py-2.5 bg-rose-50 border-t border-rose-200 flex items-center justify-between gap-2 text-xs">
+                  {(filledMaterialRows.length > 0 || extraChargesTotal > 0) && (
+                    <div className="px-3.5 py-2.5 bg-rose-50 border-t border-rose-200 flex flex-wrap items-center justify-between gap-2 text-xs">
                       <span className="font-semibold text-slate-700">
-                        মোট {formatNumberText(filledMaterialRows.length, fmt)}টি মালামাল যোগ হচ্ছে
+                        মাল {formatNumberText(filledMaterialRows.length, fmt)}টি (৳{formatAmount(materialsTotal, fmt)})
+                        {extraChargesTotal > 0 && ` + ভাড়া/লেবার ৳${formatAmount(extraChargesTotal, fmt)}`}
                       </span>
                       <span className="font-bold text-[#991B1B] font-mono-num text-sm">
-                        সর্বমোট: ৳ {formatAmount(materialsTotal, fmt)}
+                        সর্বমোট: ৳ {formatAmount(parsedAmount, fmt)}
                       </span>
                     </div>
                   )}
@@ -1159,8 +1371,8 @@ export function CustomerDetailModal({
                 {saving
                   ? 'সংরক্ষণ হচ্ছে...'
                   : activeSide === 'dilam'
-                  ? filledMaterialRows.length > 1
-                    ? `নিশ্চিত করুন (${formatNumberText(filledMaterialRows.length, fmt)}টি মালামাল আগের হিসাবের সাথে যোগ)`
+                  ? filledMaterialRows.length > 1 || extraChargesTotal > 0
+                    ? `নিশ্চিত করুন (${formatAmount(parsedAmount, fmt)} ৳ আগের হিসাবের সাথে যোগ)`
                     : filledMaterialRows.length === 1
                     ? `নিশ্চিত করুন (${filledMaterialRows[0].displayName} আগের হিসাবের সাথে যোগ)`
                     : 'নিশ্চিত করুন (আগের টাকার সাথে যোগ)'
