@@ -1,6 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
-import { CONSTRUCTION_MATERIALS, formatMaterialSummary } from '../constants/materials.ts';
+import {
+  CONSTRUCTION_MATERIALS,
+  formatMaterialSummary,
+  getUnitOptionsForMaterial,
+} from '../constants/materials.ts';
 import type {
   Customer,
   NumeralFormat,
@@ -21,6 +25,7 @@ interface PaymentModalProps {
   customer: Customer | null;
   numeralFormat: NumeralFormat;
   materialRates?: Record<string, number>;
+  materialUnits?: Record<string, string>;
   onClose: () => void;
   onSubmit: (payload: TransactionSubmitPayload) => Promise<void>;
   onSubmitBatch?: (payloads: TransactionSubmitPayload[]) => Promise<void>;
@@ -36,14 +41,18 @@ interface MaterialRowState {
   manualAmount: boolean;
 }
 
-function createInitialMaterialRows(materialRates?: Record<string, number>): MaterialRowState[] {
+function createInitialMaterialRows(
+  materialRates?: Record<string, number>,
+  materialUnits?: Record<string, string>
+): MaterialRowState[] {
   return CONSTRUCTION_MATERIALS.map((mat) => {
     const defaultRate = materialRates?.[mat.id];
+    const defaultUnit = materialUnits?.[mat.id] || mat.defaultUnit;
     return {
       id: mat.id,
       customName: '',
       quantity: '',
-      unit: mat.defaultUnit,
+      unit: defaultUnit,
       rate: typeof defaultRate === 'number' && defaultRate > 0 ? String(defaultRate) : '',
       amount: '',
       manualAmount: false,
@@ -56,13 +65,19 @@ export function PaymentModal({
   customer,
   numeralFormat,
   materialRates,
+  materialUnits,
   onClose,
   onSubmit,
   onSubmitBatch,
 }: PaymentModalProps) {
   const [type, setType] = useState<TransactionType>('cash');
   const [materialRows, setMaterialRows] = useState<MaterialRowState[]>(() =>
-    createInitialMaterialRows(materialRates)
+    createInitialMaterialRows(materialRates, materialUnits)
+  );
+  const [returnMaterial, setReturnMaterial] = useState<string>(CONSTRUCTION_MATERIALS[0].id);
+  const [returnQty, setReturnQty] = useState('');
+  const [returnUnit, setReturnUnit] = useState<string>(
+    materialUnits?.[CONSTRUCTION_MATERIALS[0].id] || CONSTRUCTION_MATERIALS[0].defaultUnit
   );
   const [amountText, setAmountText] = useState('');
   const [dateStr, setDateStr] = useState('');
@@ -73,12 +88,17 @@ export function PaymentModal({
   useEffect(() => {
     if (!open || !customer) return;
     setType('cash');
-    setMaterialRows(createInitialMaterialRows(materialRates));
+    setMaterialRows(createInitialMaterialRows(materialRates, materialUnits));
+    setReturnMaterial(CONSTRUCTION_MATERIALS[0].id);
+    setReturnQty('');
+    setReturnUnit(
+      materialUnits?.[CONSTRUCTION_MATERIALS[0].id] || CONSTRUCTION_MATERIALS[0].defaultUnit
+    );
     setAmountText('');
     setDateStr(getTodayDateLabel(numeralFormat));
     setNote('');
     setError(null);
-  }, [open, customer, numeralFormat, materialRates]);
+  }, [open, customer, numeralFormat, materialRates, materialUnits]);
 
   if (!open || !customer) return null;
 
@@ -144,8 +164,14 @@ export function PaymentModal({
 
   const nextCash = type === 'cash' ? customer.cashPaid + parsedAmount : customer.cashPaid;
   const nextBank = type === 'bank' ? customer.bankPaid + parsedAmount : customer.bankPaid;
-  const nextDue = type === 'due_added' ? customer.totalDue + parsedAmount : customer.totalDue;
+  const nextDue =
+    type === 'due_added'
+      ? customer.totalDue + parsedAmount
+      : type === 'return' || type === 'discount'
+      ? Math.max(0, customer.totalDue - parsedAmount)
+      : customer.totalDue;
   const previewRemaining = Math.max(0, nextDue - nextCash - nextBank);
+  const previewAdvance = Math.max(0, nextCash + nextBank - nextDue);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -205,12 +231,27 @@ export function PaymentModal({
           }
         }
       } else {
+        const cleanReturnQty = type === 'return' ? returnQty.trim().slice(0, 30) : '';
         await onSubmit({
           customer,
           type,
           amount: parsedAmount,
           dateStr: finalDateStr,
-          note: userNote.slice(0, 200),
+          note: (
+            userNote ||
+            (type === 'return'
+              ? `মাল ফেরত (${returnMaterial}${cleanReturnQty ? ` ${cleanReturnQty} ${returnUnit}` : ''})`
+              : type === 'discount'
+              ? 'হিসাব ছাড় / মওকুফ'
+              : '')
+          ).slice(0, 200),
+          ...(type === 'return' && cleanReturnQty
+            ? {
+                material: returnMaterial,
+                quantity: cleanReturnQty,
+                unit: returnUnit,
+              }
+            : {}),
         });
       }
 
@@ -276,11 +317,11 @@ export function PaymentModal({
             <label className="block text-xs font-semibold text-slate-700 mb-2">
               লেনদেনের ধরন (আগের হিসাবের সাথে স্বয়ংক্রিয়ভাবে যোগ হবে)
             </label>
-            <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 border border-slate-200/80 rounded-full">
+            <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5 p-1 bg-slate-100 border border-slate-200/80 rounded-2xl">
               <button
                 type="button"
                 onClick={() => setType('cash')}
-                className={`py-2 px-2 text-xs font-bold rounded-full transition-all cursor-pointer whitespace-nowrap ${
+                className={`py-2 px-2 text-xs font-bold rounded-xl transition-all cursor-pointer whitespace-nowrap ${
                   type === 'cash'
                     ? 'bg-emerald-600 text-white shadow-sm'
                     : 'text-slate-600 hover:text-slate-900'
@@ -291,7 +332,7 @@ export function PaymentModal({
               <button
                 type="button"
                 onClick={() => setType('bank')}
-                className={`py-2 px-2 text-xs font-bold rounded-full transition-all cursor-pointer whitespace-nowrap ${
+                className={`py-2 px-2 text-xs font-bold rounded-xl transition-all cursor-pointer whitespace-nowrap ${
                   type === 'bank'
                     ? 'bg-sky-600 text-white shadow-sm'
                     : 'text-slate-600 hover:text-slate-900'
@@ -302,16 +343,87 @@ export function PaymentModal({
               <button
                 type="button"
                 onClick={() => setType('due_added')}
-                className={`py-2 px-2 text-xs font-bold rounded-full transition-all cursor-pointer whitespace-nowrap ${
+                className={`py-2 px-2 text-xs font-bold rounded-xl transition-all cursor-pointer whitespace-nowrap ${
                   type === 'due_added'
                     ? 'glass-btn-crimson text-white'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                + মালামাল বাকি
+                + মাল বাকি
+              </button>
+              <button
+                type="button"
+                onClick={() => setType('return')}
+                className={`py-2 px-2 text-xs font-bold rounded-xl transition-all cursor-pointer whitespace-nowrap ${
+                  type === 'return'
+                    ? 'bg-amber-600 text-white shadow-sm'
+                    : 'text-amber-700 hover:text-amber-900'
+                }`}
+              >
+                মাল ফেরত
+              </button>
+              <button
+                type="button"
+                onClick={() => setType('discount')}
+                className={`py-2 px-2 text-xs font-bold rounded-xl transition-all cursor-pointer whitespace-nowrap ${
+                  type === 'discount'
+                    ? 'bg-purple-600 text-white shadow-sm'
+                    : 'text-purple-700 hover:text-purple-900'
+                }`}
+              >
+                ছাড়/মওকুফ
               </button>
             </div>
           </div>
+
+          {type === 'return' && (
+            <div className="grid grid-cols-3 gap-2 p-3 rounded-2xl bg-amber-50/80 border border-amber-200">
+              <div>
+                <label className="block text-[10px] font-bold text-amber-900 mb-1">ফেরত মালামাল</label>
+                <select
+                  value={returnMaterial}
+                  onChange={(e) => {
+                    const id = e.target.value;
+                    setReturnMaterial(id);
+                    const preset = CONSTRUCTION_MATERIALS.find((m) => m.id === id);
+                    setReturnUnit(materialUnits?.[id] || preset?.defaultUnit || 'পিস');
+                  }}
+                  className="w-full px-2 py-2 text-xs font-bold glass-input rounded-xl focus:outline-none"
+                >
+                  {CONSTRUCTION_MATERIALS.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-amber-900 mb-1">পরিমাণ (স্টকে ফিরবে)</label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={returnQty}
+                  onChange={(e) => setReturnQty(e.target.value)}
+                  placeholder="যেমন: ৫"
+                  className="w-full px-2.5 py-2 text-xs glass-input rounded-xl font-mono-num focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-amber-900 mb-1">একক</label>
+                <select
+                  value={returnUnit}
+                  onChange={(e) => setReturnUnit(e.target.value)}
+                  className="w-full px-2 py-2 text-xs font-semibold glass-input rounded-xl focus:outline-none"
+                >
+                  {getUnitOptionsForMaterial(returnMaterial, returnUnit).map((u) => (
+                    <option key={u} value={u}>
+                      {u}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
 
           {type === 'due_added' && (
             <div className="border border-slate-200/90 rounded-2xl overflow-hidden bg-white/80">
@@ -326,7 +438,7 @@ export function PaymentModal({
                   <button
                     type="button"
                     onClick={() => {
-                      setMaterialRows(createInitialMaterialRows(materialRates));
+                      setMaterialRows(createInitialMaterialRows(materialRates, materialUnits));
                       setAmountText('');
                       setError(null);
                     }}
@@ -386,24 +498,20 @@ export function PaymentModal({
                             </span>
                           </div>
                           <div className="pl-3.5 mt-0.5">
-                            {preset.units.length > 1 ? (
-                              <select
-                                value={row.unit}
-                                onChange={(e) =>
-                                  updateMaterialRow(preset.id, 'unit', e.target.value)
-                                }
-                                aria-label={`${preset.label} একক`}
-                                className="text-[10px] font-medium text-slate-700 glass-input rounded-md px-1 py-0.5 focus:outline-none focus:border-[#B91C1C]"
-                              >
-                                {preset.units.map((u) => (
-                                  <option key={u} value={u}>
-                                    {u}
-                                  </option>
-                                ))}
-                              </select>
-                            ) : (
-                              <span className="text-[10px] text-slate-500">{row.unit}</span>
-                            )}
+                            <select
+                              value={row.unit}
+                              onChange={(e) =>
+                                updateMaterialRow(preset.id, 'unit', e.target.value)
+                              }
+                              aria-label={`${preset.label} একক`}
+                              className="text-[10px] font-medium text-slate-700 glass-input rounded-md px-1 py-0.5 focus:outline-none focus:border-[#B91C1C]"
+                            >
+                              {getUnitOptionsForMaterial(preset.id, row.unit).map((u) => (
+                                <option key={u} value={u}>
+                                  {u}
+                                </option>
+                              ))}
+                            </select>
                           </div>
                         </div>
 
@@ -490,7 +598,13 @@ export function PaymentModal({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                {type === 'due_added' ? 'নতুন বাকি টাকা' : 'নতুন জমার টাকা'}
+                {type === 'due_added'
+                  ? 'নতুন বাকি টাকা'
+                  : type === 'return'
+                  ? 'ফেরত মালের মূল্য (৳)'
+                  : type === 'discount'
+                  ? 'ছাড় / মওকুফ টাকা (৳)'
+                  : 'নতুন জমার টাকা'}
               </label>
               <input
                 type="text"
@@ -570,11 +684,34 @@ export function PaymentModal({
                   = মোট পাওনা <strong className="text-slate-900">{formatAmount(nextDue, numeralFormat)} ৳</strong>
                 </span>
               )}
+              {(type === 'return' || type === 'discount') && (
+                <span>
+                  আগের পাওনা {formatAmount(customer.totalDue, numeralFormat)} −{' '}
+                  {type === 'return' ? 'মাল ফেরত' : 'ছাড়'}{' '}
+                  <strong className={type === 'return' ? 'text-amber-700' : 'text-purple-700'}>
+                    {formatAmount(parsedAmount, numeralFormat)}
+                  </strong>{' '}
+                  = নিট পাওনা <strong className="text-slate-900">{formatAmount(nextDue, numeralFormat)} ৳</strong>
+                </span>
+              )}
             </div>
             <div className="flex items-center justify-between pt-1 border-t border-slate-200/80">
-              <span className="font-medium text-slate-600">এই এন্ট্রির পর অবশিষ্ট বাকি:</span>
-              <span className="text-base font-bold text-slate-900 font-mono-num">
-                ৳ {formatAmount(previewRemaining, numeralFormat)}
+              <span className="font-medium text-slate-600">
+                {previewAdvance > 0 ? 'এই এন্ট্রির পর অগ্রিম জমা:' : 'এই এন্ট্রির পর অবশিষ্ট বাকি:'}
+              </span>
+              <span
+                className={`text-base font-bold font-mono-num ${
+                  previewAdvance > 0
+                    ? 'text-sky-700'
+                    : previewRemaining === 0
+                    ? 'text-emerald-700'
+                    : 'text-slate-900'
+                }`}
+              >
+                ৳ {formatAmount(previewAdvance > 0 ? previewAdvance : previewRemaining, numeralFormat)}
+                {previewRemaining === 0 && previewAdvance === 0 && parsedAmount > 0
+                  ? ' (✓ পরিশোধ)'
+                  : ''}
               </span>
             </div>
           </div>
@@ -593,6 +730,10 @@ export function PaymentModal({
               className={`px-5 py-2.5 text-sm font-bold text-white disabled:opacity-45 rounded-full cursor-pointer transition-all ${
                 type === 'due_added'
                   ? 'glass-btn-crimson'
+                  : type === 'return'
+                  ? 'bg-amber-600 hover:bg-amber-700 shadow-lg'
+                  : type === 'discount'
+                  ? 'bg-purple-600 hover:bg-purple-700 shadow-lg'
                   : 'bg-emerald-600 hover:bg-emerald-700 shadow-lg'
               }`}
             >

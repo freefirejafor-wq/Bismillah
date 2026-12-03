@@ -3,16 +3,19 @@ import {
   Download,
   FileText,
   MessageCircle,
+  Pencil,
   Receipt,
   Share2,
   Trash2,
   Truck,
   Users,
+  X,
 } from 'lucide-react';
 import {
   CONSTRUCTION_MATERIALS,
   LABOR_CHARGE_LABEL,
   TRANSPORT_CHARGE_LABEL,
+  getUnitOptionsForMaterial,
   matchesStockCategory,
 } from '../constants/materials.ts';
 import type {
@@ -27,8 +30,10 @@ import type {
 import {
   formatAmount,
   formatNumberText,
+  getNextSeqNo,
   getTodayDateLabel,
   getTodayIsoDate,
+  isTodayDateStr,
   parseFlexibleNumber,
   toEnDigits,
 } from '../utils/bengali.ts';
@@ -44,7 +49,10 @@ interface RowState {
   manualAmount: boolean;
 }
 
-function buildInitialRows(rates?: Record<string, number>): RowState[] {
+function buildInitialRows(
+  rates?: Record<string, number>,
+  materialUnits?: Record<string, string>
+): RowState[] {
   return CONSTRUCTION_MATERIALS.map((m) => {
     const r = rates?.[m.id];
     return {
@@ -52,7 +60,7 @@ function buildInitialRows(rates?: Record<string, number>): RowState[] {
       stockItemId: '',
       customName: '',
       quantity: '',
-      unit: m.defaultUnit,
+      unit: materialUnits?.[m.id] || m.defaultUnit,
       rate: typeof r === 'number' && r > 0 ? String(r) : '',
       amount: '',
       manualAmount: false,
@@ -65,11 +73,16 @@ interface CashMemoChallanViewProps {
   customers: Customer[];
   stockItems?: StockItem[];
   stockSellRates?: Record<string, number>;
+  materialUnits?: Record<string, string>;
   shop: ShopProfile;
   isClosed?: boolean;
   onCreateCashMemo: (
     payload: Omit<CashMemo, 'id' | 'ownerId' | 'createdAt'>,
     options?: { customerId?: string; syncDueToLedger?: boolean }
+  ) => Promise<CashMemo>;
+  onEditCashMemo?: (
+    oldMemo: CashMemo,
+    updatedPayload: Omit<CashMemo, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>
   ) => Promise<CashMemo>;
   onDeleteCashMemo: (memo: CashMemo) => Promise<void>;
 }
@@ -79,9 +92,11 @@ export function CashMemoChallanView({
   customers,
   stockItems = [],
   stockSellRates = {},
+  materialUnits = {},
   shop,
   isClosed = false,
   onCreateCashMemo,
+  onEditCashMemo,
   onDeleteCashMemo,
 }: CashMemoChallanViewProps) {
   const fmt = shop.numeralFormat;
@@ -92,6 +107,7 @@ export function CashMemoChallanView({
   const [customerName, setCustomerName] = useState('');
   const [customerMobile, setCustomerMobile] = useState('');
   const [customerAddress, setCustomerAddress] = useState('');
+  const [siteName, setSiteName] = useState('');
   const [vehicleNo, setVehicleNo] = useState('');
   const [driverName, setDriverName] = useState('');
   const [driverMobile, setDriverMobile] = useState('');
@@ -100,18 +116,25 @@ export function CashMemoChallanView({
   const [transportChargeText, setTransportChargeText] = useState('');
   const [laborChargeText, setLaborChargeText] = useState('');
   const [note, setNote] = useState('');
-  const [rows, setRows] = useState<RowState[]>(() => buildInitialRows(shop.materialRates));
+  const [rows, setRows] = useState<RowState[]>(() =>
+    buildInitialRows(shop.materialRates, materialUnits)
+  );
 
+  const [editingMemo, setEditingMemo] = useState<CashMemo | null>(null);
+  const [confirmDeleteMemoId, setConfirmDeleteMemoId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [exportingId, setExportingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   const nextMemoNo = useMemo(() => {
+    if (editingMemo) return editingMemo.memoNo;
     const prefix = docType === 'challan' ? 'CH' : 'CM';
-    const count = cashMemos.filter((m) => m.docType === docType).length + 1;
-    return `${prefix}-${String(count).padStart(3, '0')}`;
-  }, [cashMemos, docType]);
+    return getNextSeqNo(
+      cashMemos.filter((m) => m.docType === docType).map((m) => m.memoNo),
+      prefix
+    );
+  }, [cashMemos, docType, editingMemo]);
 
   const updateRow = (
     rowId: string,
@@ -139,7 +162,7 @@ export function CashMemoChallanView({
           } else {
             const preset = CONSTRUCTION_MATERIALS.find((m) => m.id === rowId);
             const fallbackRate = shop.materialRates?.[rowId];
-            if (preset) next.unit = preset.defaultUnit;
+            if (preset) next.unit = materialUnits?.[rowId] || preset.defaultUnit;
             next.rate = typeof fallbackRate === 'number' && fallbackRate > 0 ? String(fallbackRate) : '';
           }
         }
@@ -179,6 +202,7 @@ export function CashMemoChallanView({
           unit: r.unit.trim().slice(0, 20),
           rate: rateNum,
           amount: amt,
+          ...(pickedStock?.id ? { stockItemId: pickedStock.id } : {}),
         };
       })
       .filter((item) => item.amount > 0 || item.quantity !== '');
@@ -236,6 +260,79 @@ export function CashMemoChallanView({
     setCustomerName(found.name);
     setCustomerMobile(found.mobile);
     setCustomerAddress(found.address);
+    setSiteName(found.siteName || '');
+  };
+
+  const resetBuilderForm = () => {
+    setEditingMemo(null);
+    setSelectedCustomerId('');
+    setCustomerName('');
+    setCustomerMobile('');
+    setCustomerAddress('');
+    setSiteName('');
+    setVehicleNo('');
+    setDriverName('');
+    setDriverMobile('');
+    setPaidText('');
+    setTransportChargeText('');
+    setLaborChargeText('');
+    setNote('');
+    setRows(buildInitialRows(shop.materialRates, materialUnits));
+  };
+
+  const startEditMemo = (memo: CashMemo) => {
+    setEditingMemo(memo);
+    setDocType(memo.docType);
+    setSelectedCustomerId(memo.linkedCustomerId || '');
+    setCustomerName(memo.customerName);
+    setCustomerMobile(memo.customerMobile);
+    setCustomerAddress(memo.customerAddress);
+    setSiteName(memo.siteName || '');
+    setVehicleNo(memo.vehicleNo);
+    setDriverName(memo.driverName);
+    setDriverMobile(memo.driverMobile);
+    setPaymentMethod(memo.paymentMethod);
+    setPaidText(String(memo.paidAmount));
+    setNote(memo.note);
+    setError(null);
+    setSuccessMsg(null);
+
+    const tItem = memo.items.find((i) => i.material === TRANSPORT_CHARGE_LABEL);
+    const lItem = memo.items.find((i) => i.material === LABOR_CHARGE_LABEL);
+    setTransportChargeText(tItem && tItem.amount > 0 ? String(tItem.amount) : '');
+    setLaborChargeText(lItem && lItem.amount > 0 ? String(lItem.amount) : '');
+
+    const nextRows = buildInitialRows(shop.materialRates, materialUnits);
+    const matItems = memo.items.filter(
+      (i) => i.material !== TRANSPORT_CHARGE_LABEL && i.material !== LABOR_CHARGE_LABEL
+    );
+    matItems.forEach((item) => {
+      const stk = item.stockItemId
+        ? stockItems.find((s) => s.id === item.stockItemId)
+        : stockItems.find((s) => s.label === item.material);
+      const targetRowId =
+        stk?.materialId ||
+        CONSTRUCTION_MATERIALS.find((m) => m.id === item.material)?.id ||
+        'অন্যান্য';
+      const idx = nextRows.findIndex((r) => r.id === targetRowId);
+      const fallbackIdx = idx >= 0 ? idx : nextRows.findIndex((r) => r.id === 'অন্যান্য');
+      if (fallbackIdx >= 0) {
+        const target = nextRows[fallbackIdx];
+        nextRows[fallbackIdx] = {
+          ...target,
+          stockItemId: stk?.id || item.stockItemId || '',
+          customName:
+            target.id === 'অন্যান্য' && !stk ? item.material : target.customName,
+          quantity: item.quantity,
+          unit: item.unit || target.unit,
+          rate: item.rate > 0 ? String(item.rate) : target.rate,
+          amount: item.amount > 0 ? String(item.amount) : '',
+          manualAmount: item.amount > 0,
+        };
+      }
+    });
+    setRows(nextRows);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleDownloadPdf = async (memo: CashMemo, share = false) => {
@@ -274,51 +371,48 @@ export function CashMemoChallanView({
     setError(null);
     setSuccessMsg(null);
     try {
-      const created = await onCreateCashMemo(
-        {
-          memoNo: nextMemoNo,
-          docType,
-          customerName: customerName.trim().slice(0, 120),
-          customerMobile: customerMobile.trim().slice(0, 30),
-          customerAddress: customerAddress.trim().slice(0, 160),
-          dateStr: getTodayDateLabel(fmt),
-          isoDate: getTodayIsoDate(),
-          vehicleNo: vehicleNo.trim().slice(0, 60),
-          driverName: driverName.trim().slice(0, 80),
-          driverMobile: driverMobile.trim().slice(0, 30),
-          paymentMethod,
-          items: filledItems,
-          totalAmount,
-          paidAmount: effectivePaid,
-          note: note.trim().slice(0, 250),
-        },
-        {
+      const basePayload = {
+        memoNo: editingMemo ? editingMemo.memoNo : nextMemoNo,
+        docType,
+        customerName: customerName.trim().slice(0, 120),
+        customerMobile: customerMobile.trim().slice(0, 30),
+        customerAddress: customerAddress.trim().slice(0, 160),
+        ...(siteName.trim() ? { siteName: siteName.trim().slice(0, 100) } : {}),
+        dateStr: editingMemo ? editingMemo.dateStr : getTodayDateLabel(fmt),
+        isoDate: editingMemo ? editingMemo.isoDate : getTodayIsoDate(),
+        vehicleNo: vehicleNo.trim().slice(0, 60),
+        driverName: driverName.trim().slice(0, 80),
+        driverMobile: driverMobile.trim().slice(0, 30),
+        paymentMethod,
+        items: filledItems,
+        totalAmount,
+        paidAmount: effectivePaid,
+        note: note.trim().slice(0, 250),
+      };
+
+      if (editingMemo && onEditCashMemo) {
+        const updated = await onEditCashMemo(editingMemo, basePayload);
+        setSuccessMsg(
+          `${docType === 'challan' ? 'ডেলিভারি চালান' : 'ক্যাশ মেমো'} (${updated.memoNo}) আপডেট হয়েছে!`
+        );
+        resetBuilderForm();
+      } else {
+        const created = await onCreateCashMemo(basePayload, {
           customerId: selectedCustomerId || undefined,
-          syncDueToLedger: Boolean(selectedCustomerId && !isClosed && syncDueToLedger && remainingDue > 0),
-        }
-      );
-
-      setSuccessMsg(
-        `${docType === 'challan' ? 'ডেলিভারি চালান' : 'ক্যাশ মেমো'} (${created.memoNo}) তৈরি হয়েছে${
-          selectedCustomerId && !isClosed && syncDueToLedger && remainingDue > 0
-            ? ' ও বাকি টাকা কাস্টমারের খাতায় যুক্ত হয়েছে'
-            : ''
-        }!`
-      );
-      setSelectedCustomerId('');
-      setCustomerName('');
-      setCustomerMobile('');
-      setCustomerAddress('');
-      setVehicleNo('');
-      setDriverName('');
-      setDriverMobile('');
-      setPaidText('');
-      setTransportChargeText('');
-      setLaborChargeText('');
-      setNote('');
-      setRows(buildInitialRows(shop.materialRates));
-
-      await handleDownloadPdf(created, false);
+          syncDueToLedger: Boolean(
+            selectedCustomerId && !isClosed && syncDueToLedger && remainingDue > 0
+          ),
+        });
+        setSuccessMsg(
+          `${docType === 'challan' ? 'ডেলিভারি চালান' : 'ক্যাশ মেমো'} (${created.memoNo}) তৈরি হয়েছে${
+            selectedCustomerId && !isClosed && syncDueToLedger && remainingDue > 0
+              ? ' ও বাকি টাকা কাস্টমারের খাতায় যুক্ত হয়েছে'
+              : ''
+          }!`
+        );
+        resetBuilderForm();
+        await handleDownloadPdf(created, false);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'সংরক্ষণ করা যায়নি।');
     } finally {
@@ -328,10 +422,14 @@ export function CashMemoChallanView({
 
   const todayCashSales = useMemo(() => {
     const today = getTodayIsoDate();
-    return cashMemos.reduce(
-      (sum, m) => (m.isoDate === today && m.paymentMethod === 'cash' ? sum + m.paidAmount : sum),
-      0
-    );
+    return cashMemos.reduce((sum, m) => {
+      if (m.isoDate !== today && !isTodayDateStr(m.dateStr)) return sum;
+      const paid = typeof m.paidAmount === 'number' ? m.paidAmount : m.totalAmount;
+      if (m.paymentMethod === 'cash' || (m.paymentMethod === 'due' && paid > 0)) {
+        return sum + paid;
+      }
+      return sum;
+    }, 0);
   }, [cashMemos]);
 
   return (
@@ -395,6 +493,21 @@ export function CashMemoChallanView({
 
       {/* Builder Form */}
       <form onSubmit={handleSubmit} className="glass-card rounded-[28px] p-5 space-y-4">
+        {editingMemo && (
+          <div className="p-3 bg-amber-50/90 border border-amber-200 rounded-2xl flex items-center justify-between gap-2 text-xs font-bold text-amber-950">
+            <span>
+              সম্পাদনা চলছে: {editingMemo.memoNo} ({editingMemo.customerName})
+            </span>
+            <button
+              type="button"
+              onClick={resetBuilderForm}
+              className="px-2.5 py-1 rounded-full bg-white border border-amber-300 text-amber-900 inline-flex items-center gap-1 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>বাতিল</span>
+            </button>
+          </div>
+        )}
         {error && (
           <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-semibold text-[#991B1B]">
             {error}
@@ -426,7 +539,7 @@ export function CashMemoChallanView({
         )}
 
         {/* Buyer Info */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <input
             type="text"
             value={customerName}
@@ -450,6 +563,14 @@ export function CashMemoChallanView({
             onChange={(e) => setCustomerAddress(e.target.value)}
             placeholder={docType === 'challan' ? 'ডেলিভারি সাইট / ঠিকানা' : 'ঠিকানা (ঐচ্ছিক)'}
             maxLength={160}
+            className="px-3.5 py-2.5 text-sm glass-input rounded-xl focus:outline-none focus:border-[#B91C1C]"
+          />
+          <input
+            type="text"
+            value={siteName}
+            onChange={(e) => setSiteName(e.target.value)}
+            placeholder="প্রজেক্ট / সাইট (ঐচ্ছিক)"
+            maxLength={100}
             className="px-3.5 py-2.5 text-sm glass-input rounded-xl focus:outline-none focus:border-[#B91C1C]"
           />
         </div>
@@ -521,21 +642,18 @@ export function CashMemoChallanView({
                         {formatNumberText(idx + 1, fmt)}. {preset.label}
                       </span>
                       <div className="flex flex-wrap items-center gap-1 mt-0.5">
-                        {preset.units.length > 1 ? (
-                          <select
-                            value={row.unit}
-                            onChange={(e) => updateRow(preset.id, 'unit', e.target.value)}
-                            className="text-[10px] text-slate-600 glass-input rounded px-1 py-0.5"
-                          >
-                            {preset.units.map((u) => (
-                              <option key={u} value={u}>
-                                {u}
-                              </option>
-                            ))}
-                          </select>
-                        ) : (
-                          <span className="text-[10px] text-slate-500">{row.unit}</span>
-                        )}
+                        <select
+                          value={row.unit}
+                          onChange={(e) => updateRow(preset.id, 'unit', e.target.value)}
+                          aria-label={`${preset.label} একক`}
+                          className="text-[10px] text-slate-600 glass-input rounded px-1 py-0.5 focus:outline-none focus:border-[#B91C1C]"
+                        >
+                          {getUnitOptionsForMaterial(preset.id, row.unit).map((u) => (
+                            <option key={u} value={u}>
+                              {u}
+                            </option>
+                          ))}
+                        </select>
                         {pickedStock && (
                           <span className="text-[10px] font-mono-num font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
                             স্টক: {formatNumberText(pickedStock.quantity, fmt)}
@@ -714,7 +832,9 @@ export function CashMemoChallanView({
           <FileText className="w-4 h-4" />
           <span>
             {saving
-              ? 'তৈরি হচ্ছে...'
+              ? 'সংরক্ষণ হচ্ছে...'
+              : editingMemo
+              ? `পরিবর্তন সেভ করুন (${editingMemo.memoNo})`
               : docType === 'challan'
               ? 'ডেলিভারি চালান সেভ ও PDF ডাউনলোড'
               : 'নগদ ক্যাশ মেমো সেভ ও PDF ডাউনলোড'}
@@ -752,6 +872,11 @@ export function CashMemoChallanView({
                       {memo.docType === 'challan' ? 'চালান' : 'ক্যাশ মেমো'} · {memo.memoNo}
                     </span>
                     <span className="font-bold text-sm text-slate-900">{memo.customerName}</span>
+                    {memo.siteName && (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200">
+                        সাইট: {memo.siteName}
+                      </span>
+                    )}
                   </div>
                   <p className="text-xs text-slate-500 font-mono-num mt-0.5">
                     {formatNumberText(memo.dateStr, fmt)} · {memo.items.map((i) => i.material).join(', ')}
@@ -772,6 +897,16 @@ export function CashMemoChallanView({
                     <Download className="w-3.5 h-3.5" />
                     <span>PDF</span>
                   </button>
+                  {onEditCashMemo && (
+                    <button
+                      type="button"
+                      onClick={() => startEditMemo(memo)}
+                      title="সম্পাদনা করুন"
+                      className="p-2 text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-full cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                   {memo.customerMobile && toEnDigits(memo.customerMobile).replace(/\D/g, '').length >= 10 && (
                     <a
                       href={`https://wa.me/${(() => {
@@ -799,14 +934,36 @@ export function CashMemoChallanView({
                       <Share2 className="w-3.5 h-3.5" />
                     </button>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => void onDeleteCashMemo(memo)}
-                    title="মুছে ফেলুন"
-                    className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-full cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  {confirmDeleteMemoId === memo.id ? (
+                    <div className="flex items-center gap-1 bg-rose-50 border border-rose-200 rounded-full px-2 py-0.5">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setConfirmDeleteMemoId(null);
+                          await onDeleteCashMemo(memo);
+                        }}
+                        className="px-2 py-0.5 text-[11px] font-bold text-white bg-[#B91C1C] rounded-full cursor-pointer"
+                      >
+                        মুছুন
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteMemoId(null)}
+                        className="px-1.5 py-0.5 text-[11px] font-bold text-slate-600 cursor-pointer"
+                      >
+                        না
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteMemoId(memo.id)}
+                      title="মুছে ফেলুন"
+                      className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-full cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
               </div>
             ))}

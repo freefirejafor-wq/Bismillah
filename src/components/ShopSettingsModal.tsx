@@ -539,7 +539,7 @@ export function ShopSettingsModal({
                   onChange={(e) => setCarryForward(e.target.checked)}
                   className="rounded border-slate-300 accent-[#B91C1C]"
                 />
-                <span>বর্তমান হালখাতার যাদের টাকা বাকি আছে, তাদের বকেয়া নতুন খাতায় নিয়ে যান</span>
+                <span>বর্তমান হালখাতার যাদের বকেয়া বাকি বা অগ্রিম জের আছে, তাদের হিসাব নতুন খাতায় নিয়ে যান</span>
               </label>
               <button
                 type="button"

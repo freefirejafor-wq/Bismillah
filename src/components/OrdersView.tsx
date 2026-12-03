@@ -11,7 +11,10 @@ import {
   Trash2,
   Truck,
 } from 'lucide-react';
-import { CONSTRUCTION_MATERIALS } from '../constants/materials.ts';
+import {
+  CONSTRUCTION_MATERIALS,
+  getUnitOptionsForMaterial,
+} from '../constants/materials.ts';
 import type {
   CashMemo,
   CashMemoItem,
@@ -26,6 +29,7 @@ import {
   formatAmount,
   formatIsoDateDisplay,
   formatNumberText,
+  getNextSeqNo,
   getTodayDateLabel,
   getTodayIsoDate,
   parseFlexibleNumber,
@@ -42,14 +46,17 @@ interface OrderRowDraft {
   manualAmount: boolean;
 }
 
-function buildOrderRows(rates?: Record<string, number>): OrderRowDraft[] {
+function buildOrderRows(
+  rates?: Record<string, number>,
+  units?: Record<string, string>
+): OrderRowDraft[] {
   return CONSTRUCTION_MATERIALS.map((m) => {
     const r = rates?.[m.id];
     return {
       id: m.id,
       customName: '',
       quantity: '',
-      unit: m.defaultUnit,
+      unit: units?.[m.id] || m.defaultUnit,
       rate: typeof r === 'number' && r > 0 ? String(r) : '',
       amount: '',
       manualAmount: false,
@@ -70,6 +77,7 @@ interface OrdersViewProps {
   suppliers: Supplier[];
   stockItems: StockItem[];
   shop: ShopProfile;
+  materialUnits?: Record<string, string>;
   isClosed: boolean;
   onAddOrder: (order: Omit<MaterialOrder, 'id'>) => void;
   onUpdateOrderStatus: (orderId: string, status: MaterialOrderStatus, convertedMemoNo?: string) => void;
@@ -86,6 +94,7 @@ export function OrdersView({
   suppliers,
   stockItems,
   shop,
+  materialUnits,
   isClosed,
   onAddOrder,
   onUpdateOrderStatus,
@@ -108,9 +117,12 @@ export function OrdersView({
   const [advanceText, setAdvanceText] = useState('');
   const [vehicleInfo, setVehicleInfo] = useState('');
   const [note, setNote] = useState('');
-  const [rows, setRows] = useState<OrderRowDraft[]>(() => buildOrderRows(shop.materialRates));
+  const [rows, setRows] = useState<OrderRowDraft[]>(() =>
+    buildOrderRows(shop.materialRates, materialUnits)
+  );
   const [error, setError] = useState<string | null>(null);
   const [convertingId, setConvertingId] = useState<string | null>(null);
+  const [confirmDeleteOrderId, setConfirmDeleteOrderId] = useState<string | null>(null);
 
   // Supplier PO State
   const [selectedSupplierId, setSelectedSupplierId] = useState('');
@@ -125,8 +137,8 @@ export function OrdersView({
   );
 
   const nextOrderNo = useMemo(
-    () => `ORD-${String(orders.length + 1).padStart(3, '0')}`,
-    [orders.length]
+    () => getNextSeqNo(orders.map((o) => o.orderNo), 'ORD'),
+    [orders]
   );
 
   const updateRow = (
@@ -231,7 +243,7 @@ export function OrdersView({
     setAdvanceText('');
     setVehicleInfo('');
     setNote('');
-    setRows(buildOrderRows(shop.materialRates));
+    setRows(buildOrderRows(shop.materialRates, materialUnits));
     setFormOpen(false);
   };
 
@@ -475,7 +487,18 @@ export function OrdersView({
                             <span className="text-xs sm:text-sm font-bold text-slate-900 block truncate">
                               {preset.label}
                             </span>
-                            <span className="text-[10px] text-slate-500">{row.unit}</span>
+                            <select
+                              value={row.unit}
+                              onChange={(e) => updateRow(preset.id, 'unit', e.target.value)}
+                              aria-label={`${preset.label} একক`}
+                              className="mt-0.5 text-[10px] font-medium text-slate-700 glass-input rounded-md px-1 py-0.5 focus:outline-none focus:border-[#B91C1C]"
+                            >
+                              {getUnitOptionsForMaterial(preset.id, row.unit).map((u) => (
+                                <option key={u} value={u}>
+                                  {u}
+                                </option>
+                              ))}
+                            </select>
                           </div>
                           <input
                             type="text"
@@ -684,14 +707,36 @@ export function OrdersView({
                               <MessageCircle className="w-3.5 h-3.5" />
                             </a>
                           )}
-                          <button
-                            type="button"
-                            onClick={() => onDeleteOrder(order.id)}
-                            className="p-2 rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
-                            title="মুছে ফেলুন"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          {confirmDeleteOrderId === order.id ? (
+                            <div className="flex items-center gap-1 bg-rose-50 border border-rose-200 rounded-full px-2 py-0.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setConfirmDeleteOrderId(null);
+                                  onDeleteOrder(order.id);
+                                }}
+                                className="px-2 py-0.5 text-[11px] font-bold text-white bg-[#B91C1C] rounded-full cursor-pointer"
+                              >
+                                মুছুন
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteOrderId(null)}
+                                className="px-1.5 py-0.5 text-[11px] font-bold text-slate-600 cursor-pointer"
+                              >
+                                না
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteOrderId(order.id)}
+                              className="p-2 rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                              title="মুছে ফেলুন"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -772,17 +817,21 @@ export function OrdersView({
                   placeholder="পরিমাণ"
                   className="px-3 py-2 text-xs sm:text-sm glass-input rounded-xl font-mono-num"
                 />
-                <input
-                  type="text"
+                <select
                   value={row.unit}
                   onChange={(e) =>
                     setPoRows((prev) =>
                       prev.map((r, i) => (i === idx ? { ...r, unit: e.target.value } : r))
                     )
                   }
-                  placeholder="একক (বস্তা/টন)"
-                  className="px-3 py-2 text-xs sm:text-sm glass-input rounded-xl"
-                />
+                  className="px-2.5 py-2 text-xs sm:text-sm font-semibold glass-input rounded-xl"
+                >
+                  {getUnitOptionsForMaterial(row.material, row.unit).map((u) => (
+                    <option key={u} value={u}>
+                      {u}
+                    </option>
+                  ))}
+                </select>
                 <button
                   type="button"
                   onClick={() => setPoRows((prev) => prev.filter((_, i) => i !== idx))}

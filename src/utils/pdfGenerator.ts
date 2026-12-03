@@ -13,6 +13,7 @@ import {
   formatAmount,
   formatNumberText,
   formatSerial,
+  getAdvanceBalance,
   getRemainingBalance,
   getTodayDateLabel,
 } from './bengali.ts';
@@ -719,14 +720,19 @@ export async function generateCustomerReceiptPdf(options: {
   // Chronological oldest-first order
   const orderedTxs = [...customerTransactions].reverse();
   const dueTxs = orderedTxs.filter((t) => t.type === 'due_added');
+  const returnTxs = orderedTxs.filter((t) => t.type === 'return');
+  const discountTxs = orderedTxs.filter((t) => t.type === 'discount');
   const paymentTxs = orderedTxs.filter((t) => t.type === 'cash' || t.type === 'bank');
 
   const loggedDueTotal = dueTxs.reduce((sum, t) => sum + t.amount, 0);
+  const returnTotal = returnTxs.reduce((sum, t) => sum + t.amount, 0);
+  const discountTotal = discountTxs.reduce((sum, t) => sum + t.amount, 0);
+  const netLoggedDue = Math.max(0, loggedDueTotal - returnTotal - discountTotal);
   const extraChargeTotal = dueTxs
     .filter((t) => isExtraChargeMaterial(t.material))
     .reduce((sum, t) => sum + t.amount, 0);
   const materialsOnlyTotal = Math.max(0, loggedDueTotal - extraChargeTotal);
-  const openingDue = Math.max(0, customer.totalDue - loggedDueTotal);
+  const openingDue = Math.max(0, customer.totalDue - netLoggedDue);
 
   interface MemoRow {
     description: string;
@@ -1169,6 +1175,17 @@ export async function generateCustomerReceiptPdf(options: {
         footLines.push({
           text: `মালের দাম: ৳${formatAmount(materialsOnlyTotal, fmt)}  +  গাড়ি ভাড়া ও লেবার: ৳${formatAmount(extraChargeTotal, fmt)}  =  বর্তমান বিল: ৳${formatAmount(loggedDueTotal, fmt)}`,
           color: SKY,
+          bold: true,
+        });
+      }
+      if (returnTotal > 0 || discountTotal > 0) {
+        const adjParts = [
+          returnTotal > 0 ? `মাল ফেরত −৳${formatAmount(returnTotal, fmt)}` : '',
+          discountTotal > 0 ? `ছাড়/মওকুফ −৳${formatAmount(discountTotal, fmt)}` : '',
+        ].filter(Boolean);
+        footLines.push({
+          text: `হিসাব সমন্বয়: ${adjParts.join('  ·  ')}`,
+          color: CRIMSON,
           bold: true,
         });
       }
@@ -1911,4 +1928,500 @@ export async function generateCashMemoOrChallanPdf(options: {
 
   return { blob, url, fileName };
 }
+
+export interface MonthlyProfitLossReportData {
+  month: string; // YYYY-MM
+  dueSales: number;
+  memoSales: number;
+  returnsTotal: number;
+  discountsTotal: number;
+  netRevenue: number;
+  estimatedCogs: number;
+  grossProfit: number;
+  operatingExpenses: number;
+  staffPayrollExtra: number;
+  totalExpenses: number;
+  netProfit: number;
+  cashCollected: number;
+  bankCollected: number;
+  supplierPurchases: number;
+  supplierPaid: number;
+  expenseCategories: Array<{ category: string; amount: number }>;
+}
+
+export async function generateMonthlyProfitLossPdf(options: {
+  shop: ShopProfile;
+  report: MonthlyProfitLossReportData;
+}): Promise<GeneratedPdfResult> {
+  await ensurePdfFontsLoaded();
+
+  const { shop, report } = options;
+  const fmt = shop.numeralFormat;
+
+  const PAGE_W = 1654;
+  const PAGE_H = 2339;
+  const MX = 64;
+  const CW = PAGE_W - MX * 2;
+
+  const CRIMSON = '#991b1b';
+  const EMERALD = '#047857';
+  const SKY = '#075985';
+  const INDIGO = '#312e81';
+  const AMBER = '#b45309';
+  const INK_DEEP = '#0f172a';
+
+  const canvas = document.createElement('canvas');
+  canvas.width = PAGE_W;
+  canvas.height = PAGE_H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('ক্যানভাস চালু করা যায়নি।');
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, PAGE_W, PAGE_H);
+
+  // Header Banner
+  const BANNER_H = 230;
+  drawRoundedBox(ctx, MX, 56, CW, BANNER_H, 24, '#fff1f2', CRIMSON, 3);
+  ctx.fillStyle = CRIMSON;
+  ctx.fillRect(MX, 56, CW, 14);
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = CRIMSON;
+  ctx.font = `800 58px ${BN_DISPLAY_FONT}`;
+  ctx.fillText(fitText(ctx, shop.shopName, CW - 80), PAGE_W / 2, 86);
+
+  ctx.fillStyle = '#1e293b';
+  ctx.font = `600 24px ${BN_FONT}`;
+  ctx.fillText(
+    fitText(
+      ctx,
+      [shop.shopAddress, shop.shopPhone ? `মোবাইল: ${formatNumberText(shop.shopPhone, fmt)}` : '']
+        .filter(Boolean)
+        .join('  ·  '),
+      CW - 80
+    ),
+    PAGE_W / 2,
+    158
+  );
+
+  drawRoundedBox(ctx, PAGE_W / 2 - 260, 206, 520, 52, 26, CRIMSON);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `700 25px ${BN_FONT}`;
+  ctx.textBaseline = 'middle';
+  ctx.fillText(
+    `মাসিক নিট লাভ-ক্ষতি রিপোর্ট · ${formatNumberText(report.month, fmt)}`,
+    PAGE_W / 2,
+    233
+  );
+
+  // 4 Top Summary Cards
+  const CARD_Y = 318;
+  const CARD_GAP = 18;
+  const CARD_W = (CW - CARD_GAP * 3) / 4;
+  const CARD_H = 160;
+  const cards = [
+    {
+      label: 'নিট বিক্রি (রাজস্ব)',
+      val: `৳ ${formatAmount(report.netRevenue, fmt)}`,
+      bg: '#f0f9ff',
+      border: SKY,
+      color: SKY,
+    },
+    {
+      label: 'আনুমানিক ক্রয়মূল্য',
+      val: `৳ ${formatAmount(report.estimatedCogs, fmt)}`,
+      bg: '#eef2ff',
+      border: INDIGO,
+      color: INDIGO,
+    },
+    {
+      label: 'দোকান খরচ ও বেতন',
+      val: `৳ ${formatAmount(report.totalExpenses, fmt)}`,
+      bg: '#fffbeb',
+      border: AMBER,
+      color: AMBER,
+    },
+    {
+      label: report.netProfit >= 0 ? 'মাসিক নিট লাভ' : 'মাসিক নিট ক্ষতি',
+      val: `৳ ${formatAmount(Math.abs(report.netProfit), fmt)}`,
+      bg: report.netProfit >= 0 ? '#ecfdf5' : '#fff1f2',
+      border: report.netProfit >= 0 ? EMERALD : CRIMSON,
+      color: report.netProfit >= 0 ? EMERALD : CRIMSON,
+    },
+  ];
+
+  cards.forEach((c, idx) => {
+    const cx = MX + idx * (CARD_W + CARD_GAP);
+    drawRoundedBox(ctx, cx, CARD_Y, CARD_W, CARD_H, 20, c.bg, c.border, 2.4);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#334155';
+    ctx.font = `700 22px ${BN_FONT}`;
+    ctx.fillText(c.label, cx + CARD_W / 2, CARD_Y + 28);
+    ctx.fillStyle = c.color;
+    ctx.font = `800 34px ${BN_DISPLAY_FONT}`;
+    ctx.fillText(fitText(ctx, c.val, CARD_W - 24), cx + CARD_W / 2, CARD_Y + 84);
+  });
+
+  // Income & Profit Ledger Section
+  let y = CARD_Y + CARD_H + 34;
+  drawRoundedBox(ctx, MX, y, CW, 58, 14, INDIGO);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `700 25px ${BN_FONT}`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('১. বিক্রি ও গ্রস লাভের বিবরণ', MX + 24, y + 30);
+  y += 70;
+
+  const incomeRows: Array<{ label: string; value: string; color: string; bold?: boolean }> = [
+    { label: 'বাকিতে মালামাল বিক্রি (হালখাতা)', value: `+ ৳ ${formatAmount(report.dueSales, fmt)}`, color: INK_DEEP },
+    { label: 'নগদ ক্যাশ মেমো ও চালান বিক্রি', value: `+ ৳ ${formatAmount(report.memoSales, fmt)}`, color: INK_DEEP },
+    { label: 'বাদ: কাস্টমার মাল ফেরত', value: `− ৳ ${formatAmount(report.returnsTotal, fmt)}`, color: CRIMSON },
+    { label: 'বাদ: ছাড় / মওকুফ', value: `− ৳ ${formatAmount(report.discountsTotal, fmt)}`, color: CRIMSON },
+    { label: 'মোট নিট বিক্রি', value: `৳ ${formatAmount(report.netRevenue, fmt)}`, color: SKY, bold: true },
+    { label: 'বাদ: বিক্রিত মালের আনুমানিক ক্রয়মূল্য (COGS)', value: `− ৳ ${formatAmount(report.estimatedCogs, fmt)}`, color: INDIGO },
+    { label: 'মোট গ্রস লাভ (খরচ বাদ দেওয়ার আগে)', value: `৳ ${formatAmount(report.grossProfit, fmt)}`, color: EMERALD, bold: true },
+  ];
+
+  const ROW_H = 62;
+  drawRoundedBox(ctx, MX, y, CW, incomeRows.length * ROW_H, 16, '#ffffff', '#cbd5e1', 2);
+  incomeRows.forEach((row, idx) => {
+    const ry = y + idx * ROW_H;
+    if (row.bold) {
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(MX + 3, ry + 2, CW - 6, ROW_H - 4);
+    }
+    if (idx > 0) {
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(MX + 16, ry);
+      ctx.lineTo(MX + CW - 16, ry);
+      ctx.stroke();
+    }
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = row.bold ? INK_DEEP : '#334155';
+    ctx.font = `${row.bold ? '700' : '600'} 23px ${BN_FONT}`;
+    ctx.fillText(row.label, MX + 26, ry + ROW_H / 2 + 1);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = row.color;
+    ctx.font = `${row.bold ? '800' : '700'} 24px ${BN_FONT}`;
+    ctx.fillText(row.value, MX + CW - 26, ry + ROW_H / 2 + 1);
+  });
+
+  y += incomeRows.length * ROW_H + 34;
+
+  // Expenses & Payroll Section
+  drawRoundedBox(ctx, MX, y, CW, 58, 14, CRIMSON);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `700 25px ${BN_FONT}`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('২. খাতভিত্তিক দোকান খরচ, বেতন ও নিট লাভ', MX + 24, y + 30);
+  y += 70;
+
+  const expRows: Array<{ label: string; value: string; color: string; bold?: boolean }> = [
+    ...report.expenseCategories.slice(0, 6).map((c) => ({
+      label: `খরচ: ${c.category}`,
+      value: `− ৳ ${formatAmount(c.amount, fmt)}`,
+      color: '#475569',
+    })),
+    ...(report.staffPayrollExtra > 0
+      ? [
+          {
+            label: 'স্টাফ বেতন ও হাজিরা (খরচে অসংযুক্ত)',
+            value: `− ৳ ${formatAmount(report.staffPayrollExtra, fmt)}`,
+            color: AMBER,
+          },
+        ]
+      : []),
+    { label: 'মোট দোকান খরচ ও বেতন', value: `− ৳ ${formatAmount(report.totalExpenses, fmt)}`, color: CRIMSON, bold: true },
+    {
+      label: report.netProfit >= 0 ? 'মাস শেষে নিট লাভ' : 'মাস শেষে নিট ক্ষতি',
+      value: `৳ ${formatAmount(Math.abs(report.netProfit), fmt)}`,
+      color: report.netProfit >= 0 ? EMERALD : CRIMSON,
+      bold: true,
+    },
+  ];
+
+  drawRoundedBox(ctx, MX, y, CW, expRows.length * ROW_H, 16, '#ffffff', '#cbd5e1', 2);
+  expRows.forEach((row, idx) => {
+    const ry = y + idx * ROW_H;
+    if (row.bold) {
+      ctx.fillStyle = idx === expRows.length - 1 ? (report.netProfit >= 0 ? '#ecfdf5' : '#fff1f2') : '#f8fafc';
+      ctx.fillRect(MX + 3, ry + 2, CW - 6, ROW_H - 4);
+    }
+    if (idx > 0) {
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(MX + 16, ry);
+      ctx.lineTo(MX + CW - 16, ry);
+      ctx.stroke();
+    }
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = row.bold ? INK_DEEP : '#334155';
+    ctx.font = `${row.bold ? '700' : '600'} 23px ${BN_FONT}`;
+    ctx.fillText(row.label, MX + 26, ry + ROW_H / 2 + 1);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = row.color;
+    ctx.font = `${row.bold ? '800' : '700'} 24px ${BN_FONT}`;
+    ctx.fillText(row.value, MX + CW - 26, ry + ROW_H / 2 + 1);
+  });
+
+  // Cashflow & Supplier Footer Strip
+  const FOOT_Y = PAGE_H - 280;
+  drawRoundedBox(ctx, MX, FOOT_Y, CW, 120, 18, '#f8fafc', '#94a3b8', 2);
+  ctx.textBaseline = 'top';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = INK_DEEP;
+  ctx.font = `700 22px ${BN_FONT}`;
+  ctx.fillText(
+    `এই মাসে নগদ আদায়: ৳ ${formatAmount(report.cashCollected, fmt)}   ·   ব্যাংক/বিকাশ আদায়: ৳ ${formatAmount(report.bankCollected, fmt)}`,
+    MX + 28,
+    FOOT_Y + 24
+  );
+  ctx.fillStyle = '#475569';
+  ctx.font = `600 21px ${BN_FONT}`;
+  ctx.fillText(
+    `মহাজন মাল ক্রয়: ৳ ${formatAmount(report.supplierPurchases, fmt)}   ·   মহাজন পরিশোধ: ৳ ${formatAmount(report.supplierPaid, fmt)}`,
+    MX + 28,
+    FOOT_Y + 68
+  );
+
+  // Signature Footer
+  ctx.fillStyle = '#065f46';
+  ctx.font = `700 22px ${BN_FONT}`;
+  ctx.textAlign = 'left';
+  ctx.fillText(shop.shopName, MX, PAGE_H - 76);
+  ctx.fillStyle = '#475569';
+  ctx.textAlign = 'right';
+  ctx.fillText(`প্রিন্ট তারিখ: ${getTodayDateLabel(fmt)}`, PAGE_W - MX, PAGE_H - 76);
+
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pdfW = pdf.internal.pageSize.getWidth();
+  const pdfH = pdf.internal.pageSize.getHeight();
+  pdf.addImage(canvas.toDataURL('image/jpeg', 0.86), 'JPEG', 0, 0, pdfW, pdfH);
+
+  const blob = pdf.output('blob');
+  const fileName = `Profit_Loss_${report.month}.pdf`;
+  const url = triggerPdfDownload(blob, fileName);
+  return { blob, url, fileName };
+}
+
+export async function generateHalkhataInvitePdf(options: {
+  shop: ShopProfile;
+  halkhata: HalkhataSession;
+  eventDate: string;
+  eventTime: string;
+  venue: string;
+  greetingNote?: string;
+  customer?: Customer | null;
+}): Promise<GeneratedPdfResult> {
+  await ensurePdfFontsLoaded();
+
+  const { shop, halkhata, eventDate, eventTime, venue, greetingNote, customer } = options;
+  const fmt = shop.numeralFormat;
+
+  const PAGE_W = 1654;
+  const PAGE_H = 2339;
+  const CRIMSON = '#991b1b';
+  const GOLD = '#d97706';
+  const EMERALD = '#065f46';
+  const INK_DEEP = '#0f172a';
+
+  const canvas = document.createElement('canvas');
+  canvas.width = PAGE_W;
+  canvas.height = PAGE_H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('ক্যানভাস চালু করা যায়নি।');
+
+  // Cream festive card paper
+  ctx.fillStyle = '#fffdf7';
+  ctx.fillRect(0, 0, PAGE_W, PAGE_H);
+
+  // Double festive crimson & gold border
+  drawRoundedBox(ctx, 56, 56, PAGE_W - 112, PAGE_H - 112, 34, '#fffdf7', CRIMSON, 6);
+  drawRoundedBox(ctx, 82, 82, PAGE_W - 164, PAGE_H - 164, 24, undefined, GOLD, 3);
+
+  // Bismillah & Top Invitation Pill
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = EMERALD;
+  ctx.font = `700 30px ${BN_FONT}`;
+  ctx.fillText('বিসমিল্লাহির রাহমানির রাহিম', PAGE_W / 2, 140);
+
+  drawRoundedBox(ctx, PAGE_W / 2 - 300, 206, 600, 68, 34, CRIMSON);
+  ctx.fillStyle = '#fde68a';
+  ctx.font = `800 34px ${BN_DISPLAY_FONT}`;
+  ctx.textBaseline = 'middle';
+  ctx.fillText('শুভ হালখাতা দাওয়াত কার্ড', PAGE_W / 2, 241);
+
+  // Shop Title Block
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = CRIMSON;
+  ctx.font = `800 72px ${BN_DISPLAY_FONT}`;
+  ctx.fillText(fitText(ctx, shop.shopName, PAGE_W - 260), PAGE_W / 2, 316);
+
+  if (shop.shopTagline?.trim()) {
+    ctx.fillStyle = '#334155';
+    ctx.font = `600 28px ${BN_FONT}`;
+    ctx.fillText(fitText(ctx, shop.shopTagline.trim(), PAGE_W - 260), PAGE_W / 2, 408);
+  }
+
+  ctx.fillStyle = INK_DEEP;
+  ctx.font = `700 27px ${BN_FONT}`;
+  ctx.fillText(
+    fitText(ctx, venue || shop.shopAddress || shop.shopName, PAGE_W - 260),
+    PAGE_W / 2,
+    462
+  );
+
+  // Decorative emblem
+  drawMaterialsEmblem(ctx, PAGE_W / 2 - 200, 520, 400, 96, 0.9);
+
+  // Divider line
+  ctx.strokeStyle = GOLD;
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(220, 646);
+  ctx.lineTo(PAGE_W - 220, 646);
+  ctx.stroke();
+
+  // Recipient Box
+  let y = 690;
+  drawRoundedBox(ctx, 150, y, PAGE_W - 300, 128, 22, '#fef2f2', CRIMSON, 2.5);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = CRIMSON;
+  ctx.font = `700 26px ${BN_FONT}`;
+  ctx.fillText(
+    customer ? 'পরম শ্রদ্ধেয় / প্রিয়,' : 'প্রিয় সম্মানিত ক্রেতা ও শুভানুধ্যায়ী,',
+    PAGE_W / 2,
+    y + 20
+  );
+  ctx.fillStyle = INK_DEEP;
+  ctx.font = `800 38px ${BN_DISPLAY_FONT}`;
+  ctx.fillText(
+    fitText(
+      ctx,
+      customer
+        ? `${customer.name}${customer.address ? ` (${customer.address})` : ''}`
+        : `${formatNumberText(halkhata.title, fmt)} উপলক্ষে আন্তরিক শুভেচ্ছা`,
+      PAGE_W - 360
+    ),
+    PAGE_W / 2,
+    y + 64
+  );
+
+  // Main Formal Invitation Text
+  y += 174;
+  ctx.fillStyle = '#1e293b';
+  ctx.font = `600 30px ${BN_FONT}`;
+  const bodyLines = [
+    'আসসালামু আলাইকুম। আপনার ব্যবসা ও পরিবারের কল্যাণ কামনা করছি।',
+    `আনন্দের সাথে জানানো যাচ্ছে যে, "${shop.shopName}"-এর ${formatNumberText(halkhata.title, fmt)}`,
+    'উপলক্ষে শুভ হালখাতা ও মিষ্টিমুখ অনুষ্ঠানের আয়োজন করা হয়েছে।',
+    'উক্ত অনুষ্ঠানে আপনার সদয় উপস্থিতি ও পুরাতন হিসাব নবায়নের জন্য',
+    'সবিনয় সাদর আমন্ত্রণ রইলো।',
+  ];
+  bodyLines.forEach((line, idx) => {
+    ctx.fillText(line, PAGE_W / 2, y + idx * 54);
+  });
+
+  // Event Schedule Gold Card
+  y += bodyLines.length * 54 + 44;
+  drawRoundedBox(ctx, 170, y, PAGE_W - 340, 250, 26, '#fffbeb', GOLD, 3);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = CRIMSON;
+  ctx.font = `800 30px ${BN_FONT}`;
+  ctx.fillText(`তারিখ:  ${formatNumberText(eventDate || halkhata.dateLabel, fmt)}`, 230, y + 36);
+  ctx.fillStyle = EMERALD;
+  ctx.font = `700 28px ${BN_FONT}`;
+  ctx.fillText(`সময়:  ${formatNumberText(eventTime || 'সকাল ১০টা থেকে রাত ৯টা', fmt)}`, 230, y + 102);
+  ctx.fillStyle = INK_DEEP;
+  ctx.font = `700 27px ${BN_FONT}`;
+  ctx.fillText(
+    fitText(ctx, `স্থান:  ${venue || shop.shopAddress || shop.shopName}`, PAGE_W - 460),
+    230,
+    y + 168
+  );
+
+  y += 286;
+
+  // Customer Current Balance Strip (if customer chosen)
+  if (customer) {
+    const remaining = getRemainingBalance(customer);
+    const advance = getAdvanceBalance(customer);
+    const paid = customer.cashPaid + customer.bankPaid;
+    drawRoundedBox(ctx, 170, y, PAGE_W - 340, 130, 22, '#f8fafc', '#475569', 2);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#334155';
+    ctx.font = `700 24px ${BN_FONT}`;
+    ctx.fillText(
+      `চলতি হিসাব সারাংশ (নং ${formatSerial(customer.serialNo, fmt)})`,
+      PAGE_W / 2,
+      y + 20
+    );
+    ctx.fillStyle = remaining > 0 ? CRIMSON : EMERALD;
+    ctx.font = `800 30px ${BN_FONT}`;
+    ctx.fillText(
+      remaining > 0
+        ? `মোট পাওনা: ৳${formatAmount(customer.totalDue, fmt)}  ·  জমা: ৳${formatAmount(paid, fmt)}  ·  অবশিষ্ট বাকি: ৳${formatAmount(remaining, fmt)}`
+        : advance > 0
+        ? `বকেয়া পরিশোধিত  ·  আপনার অগ্রিম জমা: ৳${formatAmount(advance, fmt)}`
+        : `সকল হিসাব সম্পূর্ণ পরিশোধিত (ধন্যবাদ ✓)`,
+      PAGE_W / 2,
+      y + 68
+    );
+    y += 166;
+  }
+
+  // Optional Greeting Note
+  if (greetingNote?.trim()) {
+    drawRoundedBox(ctx, 170, y, PAGE_W - 340, 110, 20, '#ecfdf5', EMERALD, 2);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = EMERALD;
+    ctx.font = `700 26px ${BN_FONT}`;
+    ctx.fillText(fitText(ctx, greetingNote.trim(), PAGE_W - 400), PAGE_W / 2, y + 56);
+  }
+
+  // Closing Signature Block
+  const SIG_Y = PAGE_H - 250;
+  ctx.textBaseline = 'top';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = CRIMSON;
+  ctx.font = `700 28px ${BN_FONT}`;
+  ctx.fillText('বিনীত নিবেদক / সৌজন্যে,', PAGE_W / 2, SIG_Y);
+
+  ctx.fillStyle = INK_DEEP;
+  ctx.font = `800 36px ${BN_DISPLAY_FONT}`;
+  ctx.fillText(shop.shopProprietor || shop.shopName, PAGE_W / 2, SIG_Y + 46);
+
+  if (shop.shopPhone) {
+    ctx.fillStyle = EMERALD;
+    ctx.font = `700 27px ${BN_FONT}`;
+    ctx.fillText(`যোগাযোগ: ${formatNumberText(shop.shopPhone, fmt)}`, PAGE_W / 2, SIG_Y + 98);
+  }
+
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pdfW = pdf.internal.pageSize.getWidth();
+  const pdfH = pdf.internal.pageSize.getHeight();
+  pdf.addImage(canvas.toDataURL('image/jpeg', 0.88), 'JPEG', 0, 0, pdfW, pdfH);
+
+  const blob = pdf.output('blob');
+  const safeName = customer
+    ? customer.name.replace(/[^\w\u0980-\u09FF.-]+/g, '_').slice(0, 30)
+    : 'All';
+  const fileName = `Halkhata_Invite_${safeName}.pdf`;
+  const url = triggerPdfDownload(blob, fileName);
+  return { blob, url, fileName };
+}
+
 

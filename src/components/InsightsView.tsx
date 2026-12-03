@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ArrowDownLeft,
   ArrowRight,
@@ -7,6 +7,7 @@ import {
   Boxes,
   Building2,
   ChevronRight,
+  Download,
   FileText,
   Landmark,
   MapPin,
@@ -15,6 +16,7 @@ import {
   Package,
   Phone,
   TrendingDown,
+  TrendingUp,
   Wallet,
 } from 'lucide-react';
 import { CONSTRUCTION_MATERIALS } from '../constants/materials.ts';
@@ -26,14 +28,19 @@ import type {
   Expense,
   HalkhataSession,
   ShopProfile,
+  StaffAttendanceLog,
   StockItem,
   Supplier,
+  SupplierTransaction,
   Transaction,
 } from '../types.ts';
 import {
   buildSmsReminderUrl,
   buildWhatsAppReminderUrl,
+  computeDailyCashSummary,
+  computeMonthlyProfitLossReport,
   formatAmount,
+  formatMaskedAmount,
   formatNumberText,
   getAvatarTone,
   getBengaliInitial,
@@ -42,7 +49,6 @@ import {
   getTelHref,
   getTodayDateLabel,
   getTodayIsoDate,
-  isTodayDateStr,
   parseDateStrToIso,
 } from '../utils/bengali.ts';
 
@@ -51,8 +57,13 @@ interface InsightsViewProps {
   transactions: Transaction[];
   expenses?: Expense[];
   suppliers?: Supplier[];
+  supplierTransactions?: SupplierTransaction[];
   cashMemos?: CashMemo[];
   stockItems?: StockItem[];
+  stockCosts?: Record<string, number>;
+  stockSellRates?: Record<string, number>;
+  staffLogs?: StaffAttendanceLog[];
+  openingCash?: number;
   shop: ShopProfile;
   halkhata: HalkhataSession;
   isClosed: boolean;
@@ -70,8 +81,13 @@ export function InsightsView({
   transactions,
   expenses = [],
   suppliers = [],
+  supplierTransactions = [],
   cashMemos = [],
   stockItems = [],
+  stockCosts = {},
+  stockSellRates = {},
+  staffLogs = [],
+  openingCash = 0,
   shop,
   halkhata,
   isClosed,
@@ -86,20 +102,50 @@ export function InsightsView({
   const fmt = shop.numeralFormat;
   const todayLabel = getTodayDateLabel(fmt);
   const todayIso = getTodayIsoDate();
+  const [pnlMonth, setPnlMonth] = useState<string>(() => todayIso.slice(0, 7));
+  const [exportingPnl, setExportingPnl] = useState(false);
+  const [pnlPdfError, setPnlPdfError] = useState<string | null>(null);
 
-  const todaySummary = useMemo(() => {
-    return transactions.reduce(
-      (acc, tx) => {
-        if (!isTodayDateStr(tx.dateStr)) return acc;
-        acc.count += 1;
-        if (tx.type === 'cash') acc.cash += tx.amount;
-        else if (tx.type === 'bank') acc.bank += tx.amount;
-        else acc.dueAdded += tx.amount;
-        return acc;
-      },
-      { count: 0, cash: 0, bank: 0, dueAdded: 0 }
-    );
-  }, [transactions]);
+  const dailyCash = useMemo(
+    () =>
+      computeDailyCashSummary({
+        todayIso,
+        openingCash,
+        transactions,
+        cashMemos,
+        expenses,
+        supplierTransactions,
+      }),
+    [todayIso, openingCash, transactions, cashMemos, expenses, supplierTransactions]
+  );
+
+  const pnlReport = useMemo(
+    () =>
+      computeMonthlyProfitLossReport({
+        month: pnlMonth,
+        transactions,
+        cashMemos,
+        expenses,
+        supplierTransactions,
+        staffLogs,
+        stockItems,
+        stockCosts,
+      }),
+    [pnlMonth, transactions, cashMemos, expenses, supplierTransactions, staffLogs, stockItems, stockCosts]
+  );
+
+  const handleDownloadPnlPdf = async () => {
+    setExportingPnl(true);
+    setPnlPdfError(null);
+    try {
+      const { generateMonthlyProfitLossPdf } = await import('../utils/pdfGenerator.ts');
+      await generateMonthlyProfitLossPdf({ shop, report: pnlReport });
+    } catch (err) {
+      setPnlPdfError(err instanceof Error ? err.message : 'লাভ-ক্ষতি PDF তৈরি করা যায়নি।');
+    } finally {
+      setExportingPnl(false);
+    }
+  };
 
   const collectionStats = useMemo(() => {
     let totalDue = 0;
@@ -226,31 +272,24 @@ export function InsightsView({
       .slice(0, 6);
   }, [customers, transactions]);
 
-  const todayCollectedTotal = todaySummary.cash + todaySummary.bank;
+  const todayCollectedTotal = dailyCash.totalCashIn + dailyCash.totalBankIn;
 
   const extraStats = useMemo(() => {
-    const todayExpenseTotal = expenses.reduce((sum, ex) => {
-      return ex.isoDate === todayIso || isTodayDateStr(ex.dateStr) ? sum + ex.amount : sum;
-    }, 0);
-    const todayCashMemoCash = cashMemos.reduce((sum, m) => {
-      if (m.paymentMethod === 'cash' && (m.isoDate === todayIso || isTodayDateStr(m.dateStr))) {
-        return sum + (m.paidAmount || m.totalAmount);
-      }
-      return sum;
-    }, 0);
-    const netCashInHand = todaySummary.cash + todayCashMemoCash - todayExpenseTotal;
     const totalSupplierPayable = suppliers.reduce(
       (sum, s) => sum + Math.max(0, s.totalPayable - s.totalPaid),
       0
     );
     const lowStockCount = stockItems.filter((item) => item.quantity <= item.minThreshold).length;
+    const stockValuation = stockItems.reduce((sum, item) => {
+      const rate = stockSellRates[item.id] ?? stockCosts[item.id] ?? 0;
+      return sum + Math.max(0, item.quantity) * Math.max(0, rate);
+    }, 0);
     return {
-      todayExpenseTotal,
-      netCashInHand,
       totalSupplierPayable,
       lowStockCount,
+      stockValuation: Math.round(stockValuation),
     };
-  }, [expenses, cashMemos, suppliers, stockItems, todayIso, todaySummary.cash]);
+  }, [suppliers, stockItems, stockSellRates, stockCosts]);
 
   return (
     <div className="space-y-4">
@@ -260,7 +299,7 @@ export function InsightsView({
         <div className="grid grid-cols-2 divide-x divide-slate-200/80 py-5 px-4 text-center">
           <div>
             <p className="text-xl sm:text-2xl font-bold text-slate-900 font-mono-num">
-              {formatAmount(todaySummary.dueAdded, fmt)}
+              {formatMaskedAmount(dailyCash.custDueToday, fmt, hideBalances)}
             </p>
             <p className="mt-1 text-xs font-medium text-slate-500">
               আজকের বেচা (বাকি) · {todayLabel}
@@ -268,9 +307,9 @@ export function InsightsView({
           </div>
           <div>
             <p className="text-xl sm:text-2xl font-bold text-emerald-700 font-mono-num">
-              {formatAmount(todayCollectedTotal, fmt)}
+              {formatMaskedAmount(todayCollectedTotal, fmt, hideBalances)}
             </p>
-            <p className="mt-1 text-xs font-medium text-slate-500">আজকের মোট আদায়</p>
+            <p className="mt-1 text-xs font-medium text-slate-500">আজকের মোট আদায় (খাতা + মেমো)</p>
           </div>
         </div>
 
@@ -278,11 +317,15 @@ export function InsightsView({
         <div className="grid grid-cols-2 divide-x divide-slate-200/80 bg-slate-50/85 py-3 px-4 text-center text-xs sm:text-sm border-y border-slate-200/80">
           <div className="font-semibold text-slate-600 font-mono-num">
             আজ নগদ{' '}
-            <strong className="text-emerald-700">{formatAmount(todaySummary.cash, fmt)}</strong>
+            <strong className="text-emerald-700">
+              {formatMaskedAmount(dailyCash.totalCashIn, fmt, hideBalances)}
+            </strong>
           </div>
           <div className="font-semibold text-slate-600 font-mono-num">
             আজ ব্যাংক/বিকাশ{' '}
-            <strong className="text-sky-700">{formatAmount(todaySummary.bank, fmt)}</strong>
+            <strong className="text-sky-700">
+              {formatMaskedAmount(dailyCash.totalBankIn, fmt, hideBalances)}
+            </strong>
           </div>
         </div>
 
@@ -442,17 +485,23 @@ export function InsightsView({
                 আজকের খরচ ও নিট ক্যাশ (হাতে আছে)
               </p>
               <p className="text-xs text-slate-500 font-mono-num">
-                আজ খরচ: ৳ {formatAmount(extraStats.todayExpenseTotal, fmt)}
+                আজ খরচ: ৳ {formatMaskedAmount(dailyCash.expenseToday, fmt, hideBalances)}
+                {dailyCash.supplierCashToday > 0
+                  ? ` · মহাজন নগদ: ৳ ${formatMaskedAmount(dailyCash.supplierCashToday, fmt, hideBalances)}`
+                  : ''}
+                {openingCash > 0
+                  ? ` · শুরু: ৳ ${formatMaskedAmount(openingCash, fmt, hideBalances)}`
+                  : ''}
               </p>
             </div>
           </div>
           <div className="flex items-center gap-2 font-mono-num">
             <span
               className={`text-sm sm:text-base font-bold ${
-                extraStats.netCashInHand >= 0 ? 'text-emerald-700' : 'text-[#B91C1C]'
+                dailyCash.netCashInHand >= 0 ? 'text-emerald-700' : 'text-[#B91C1C]'
               }`}
             >
-              ৳ {formatAmount(extraStats.netCashInHand, fmt)}
+              ৳ {formatMaskedAmount(dailyCash.netCashInHand, fmt, hideBalances)}
             </span>
             <ChevronRight className="w-4 h-4 text-slate-400" />
           </div>
@@ -478,7 +527,7 @@ export function InsightsView({
           </div>
           <div className="flex items-center gap-2 font-mono-num">
             <span className="text-sm sm:text-base font-bold text-indigo-800">
-              ৳ {formatAmount(extraStats.totalSupplierPayable, fmt)}
+              ৳ {formatMaskedAmount(extraStats.totalSupplierPayable, fmt, hideBalances)}
             </span>
             <ChevronRight className="w-4 h-4 text-slate-400" />
           </div>
@@ -497,6 +546,9 @@ export function InsightsView({
               <p className="text-sm sm:text-base font-bold text-slate-900">গোডাউন স্টক অবস্থা</p>
               <p className="text-xs text-slate-500 font-mono-num">
                 মোট {formatNumberText(stockItems.length, fmt)}টি মালামাল তালিকাভুক্ত
+                {extraStats.stockValuation > 0
+                  ? ` · আনুমানিক মূল্য ৳ ${formatMaskedAmount(extraStats.stockValuation, fmt, hideBalances)}`
+                  : ''}
               </p>
             </div>
           </div>
@@ -513,6 +565,152 @@ export function InsightsView({
             <ChevronRight className="w-4 h-4 text-slate-400" />
           </div>
         </button>
+      </section>
+
+      {/* Monthly Net Profit & Loss Statement */}
+      <section className="glass-card rounded-3xl p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700">
+              <TrendingUp className="w-3.5 h-3.5" />
+              <span>মাসিক হিসাব বিবরণী</span>
+            </div>
+            <h3 className="font-display-bn mt-0.5 text-base sm:text-lg font-bold text-slate-900">
+              মাসিক নিট লাভ-ক্ষতি (P&amp;L)
+            </h3>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="month"
+              value={pnlMonth}
+              onChange={(e) => {
+                if (e.target.value) setPnlMonth(e.target.value);
+              }}
+              aria-label="মাস নির্বাচন"
+              className="px-3 py-1.5 glass-input rounded-full text-xs font-bold font-mono-num"
+            />
+            <button
+              type="button"
+              onClick={handleDownloadPnlPdf}
+              disabled={exportingPnl}
+              className="px-3.5 py-1.5 glass-btn-crimson text-white rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>{exportingPnl ? 'তৈরি হচ্ছে...' : 'লাভ-ক্ষতি A4 PDF'}</span>
+            </button>
+          </div>
+        </div>
+
+        {pnlPdfError && (
+          <div className="p-2.5 rounded-2xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800">
+            {pnlPdfError}
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="rounded-2xl bg-sky-50/90 border border-sky-200 p-3.5">
+            <p className="text-[11px] font-bold text-sky-800">নিট বিক্রি (রাজস্ব)</p>
+            <p className="mt-1 text-base sm:text-lg font-extrabold text-sky-950 font-mono-num">
+              ৳ {formatMaskedAmount(pnlReport.netRevenue, fmt, hideBalances)}
+            </p>
+          </div>
+          <div className="rounded-2xl bg-indigo-50/90 border border-indigo-200 p-3.5">
+            <p className="text-[11px] font-bold text-indigo-800">আনুমানিক ক্রয়মূল্য</p>
+            <p className="mt-1 text-base sm:text-lg font-extrabold text-indigo-950 font-mono-num">
+              ৳ {formatMaskedAmount(pnlReport.estimatedCogs, fmt, hideBalances)}
+            </p>
+          </div>
+          <div className="rounded-2xl bg-amber-50/90 border border-amber-200 p-3.5">
+            <p className="text-[11px] font-bold text-amber-800">দোকান খরচ ও বেতন</p>
+            <p className="mt-1 text-base sm:text-lg font-extrabold text-amber-950 font-mono-num">
+              ৳ {formatMaskedAmount(pnlReport.totalExpenses, fmt, hideBalances)}
+            </p>
+          </div>
+          <div
+            className={`rounded-2xl border p-3.5 ${
+              pnlReport.netProfit >= 0
+                ? 'bg-emerald-50/90 border-emerald-200'
+                : 'bg-rose-50/90 border-rose-200'
+            }`}
+          >
+            <p
+              className={`text-[11px] font-bold ${
+                pnlReport.netProfit >= 0 ? 'text-emerald-800' : 'text-[#991B1B]'
+              }`}
+            >
+              {pnlReport.netProfit >= 0 ? 'মাসিক নিট লাভ' : 'মাসিক নিট ক্ষতি'}
+            </p>
+            <p
+              className={`mt-1 text-base sm:text-lg font-extrabold font-mono-num ${
+                pnlReport.netProfit >= 0 ? 'text-emerald-900' : 'text-[#B91C1C]'
+              }`}
+            >
+              ৳ {formatMaskedAmount(Math.abs(pnlReport.netProfit), fmt, hideBalances)}
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs font-mono-num">
+          <div className="rounded-2xl bg-slate-50/85 border border-slate-200/80 p-3.5 space-y-1.5">
+            <div className="flex justify-between">
+              <span className="text-slate-600">বাকি + ক্যাশ মেমো বিক্রি</span>
+              <span className="font-bold text-slate-900">
+                ৳ {formatMaskedAmount(pnlReport.dueSales + pnlReport.memoSales, fmt, hideBalances)}
+              </span>
+            </div>
+            {(pnlReport.returnsTotal > 0 || pnlReport.discountsTotal > 0) && (
+              <div className="flex justify-between text-[#B91C1C]">
+                <span>বাদ: মাল ফেরত ও ছাড়</span>
+                <span className="font-bold">
+                  − ৳{' '}
+                  {formatMaskedAmount(
+                    pnlReport.returnsTotal + pnlReport.discountsTotal,
+                    fmt,
+                    hideBalances
+                  )}
+                </span>
+              </div>
+            )}
+            <div className="flex justify-between pt-1 border-t border-slate-200/80">
+              <span className="font-bold text-emerald-800">মোট গ্রস লাভ</span>
+              <span className="font-extrabold text-emerald-700">
+                ৳ {formatMaskedAmount(pnlReport.grossProfit, fmt, hideBalances)}
+              </span>
+            </div>
+          </div>
+
+          <div className="rounded-2xl bg-slate-50/85 border border-slate-200/80 p-3.5 space-y-1.5">
+            <div className="flex justify-between">
+              <span className="text-slate-600">দোকান খরচ ({formatNumberText(pnlReport.expenseCategories.length, fmt)} খাত)</span>
+              <span className="font-bold text-slate-900">
+                ৳ {formatMaskedAmount(pnlReport.operatingExpenses, fmt, hideBalances)}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-600">অসংযুক্ত স্টাফ বেতন/হাজিরা</span>
+              <span className="font-bold text-slate-900">
+                ৳ {formatMaskedAmount(pnlReport.staffPayrollExtra, fmt, hideBalances)}
+              </span>
+            </div>
+            <div className="flex justify-between pt-1 border-t border-slate-200/80">
+              <span className="text-slate-600">নগদ ও ব্যাংক আদায়</span>
+              <span className="font-bold text-sky-800">
+                ৳{' '}
+                {formatMaskedAmount(
+                  pnlReport.cashCollected + pnlReport.bankCollected,
+                  fmt,
+                  hideBalances
+                )}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {pnlReport.usedCostEstimate && (
+          <p className="text-[11px] text-amber-800 bg-amber-50/80 border border-amber-200/80 rounded-xl px-3 py-2">
+            যেসব পণ্যের স্টকে ক্রয়দর সেট করা নেই সেগুলোর আনুমানিক ৮৫% ক্রয়মূল্য ধরে হিসাব করা হয়েছে; স্টক পাতায় ক্রয়দর দিলে আরো নিখুঁত হিসাব পাওয়া যাবে।
+          </p>
+        )}
       </section>
 
       {/* Construction Materials Breakdown + Area Breakdown */}

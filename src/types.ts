@@ -2,7 +2,7 @@ export type NumeralFormat = 'bn' | 'en';
 
 export type HalkhataStatus = 'active' | 'closed';
 
-export type TransactionType = 'cash' | 'bank' | 'due_added';
+export type TransactionType = 'cash' | 'bank' | 'due_added' | 'return' | 'discount';
 
 export type FilterStatus = 'all' | 'unpaid' | 'partial' | 'paid' | 'overdue';
 
@@ -63,6 +63,7 @@ export interface Customer {
   name: string;
   address: string;
   mobile: string;
+  siteName?: string;
   totalDue: number;
   cashPaid: number;
   bankPaid: number;
@@ -85,7 +86,10 @@ export interface Transaction {
   quantity?: string;
   unit?: string;
   unitPrice?: number;
+  stockItemId?: string;
+  siteName?: string;
   createdAt?: unknown;
+  updatedAt?: unknown;
 }
 
 export interface TransactionSubmitPayload {
@@ -99,6 +103,7 @@ export interface TransactionSubmitPayload {
   unit?: string;
   unitPrice?: number;
   stockItemId?: string;
+  siteName?: string;
   skipStockDeduct?: boolean;
 }
 
@@ -155,7 +160,9 @@ export interface SupplierTransaction {
   material?: string;
   quantity?: string;
   unit?: string;
+  stockItemId?: string;
   createdAt?: unknown;
+  updatedAt?: unknown;
 }
 
 export interface CashMemoItem {
@@ -164,6 +171,7 @@ export interface CashMemoItem {
   unit: string;
   rate: number;
   amount: number;
+  stockItemId?: string;
 }
 
 export type CashMemoDocType = 'cash_memo' | 'challan';
@@ -177,6 +185,9 @@ export interface CashMemo {
   customerName: string;
   customerMobile: string;
   customerAddress: string;
+  siteName?: string;
+  linkedCustomerId?: string;
+  linkedTxId?: string;
   dateStr: string;
   isoDate: string;
   vehicleNo: string;
@@ -188,6 +199,7 @@ export interface CashMemo {
   paidAmount: number;
   note: string;
   createdAt?: unknown;
+  updatedAt?: unknown;
 }
 
 export interface StockItem {
@@ -202,7 +214,13 @@ export interface StockItem {
   updatedAt?: unknown;
 }
 
-export type TrashItemType = 'customer' | 'transaction' | 'expense' | 'supplier';
+export type TrashItemType =
+  | 'customer'
+  | 'transaction'
+  | 'expense'
+  | 'supplier'
+  | 'cash_memo'
+  | 'supplier_transaction';
 
 export interface TrashItem {
   id: string;

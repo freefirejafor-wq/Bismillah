@@ -1,5 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Download, ExternalLink, MessageCircle, Phone, Printer, Share2, X } from 'lucide-react';
+import {
+  CheckCircle2,
+  Download,
+  ExternalLink,
+  MessageCircle,
+  Phone,
+  Printer,
+  Share2,
+  X,
+} from 'lucide-react';
 import {
   CONSTRUCTION_MATERIALS,
   getCashMemoItemDescription,
@@ -17,6 +26,7 @@ import {
   formatAmount,
   formatNumberText,
   formatSerial,
+  getAdvanceBalance,
   getRemainingBalance,
   getTodayDateLabel,
   toEnDigits,
@@ -178,15 +188,23 @@ export function ReceiptModal({
   if (!customer) return null;
 
   const remaining = getRemainingBalance(customer);
+  const advance = getAdvanceBalance(customer);
   const totalPaid = customer.cashPaid + customer.bankPaid;
   const fmt = shop.numeralFormat;
 
   const loggedDueTotal = dueTransactions.reduce((sum, t) => sum + t.amount, 0);
+  const returnTotal = orderedTransactions
+    .filter((t) => t.type === 'return')
+    .reduce((sum, t) => sum + t.amount, 0);
+  const discountTotal = orderedTransactions
+    .filter((t) => t.type === 'discount')
+    .reduce((sum, t) => sum + t.amount, 0);
   const extraChargeTotal = dueTransactions
     .filter((t) => isExtraChargeMaterial(t.material))
     .reduce((sum, t) => sum + t.amount, 0);
   const materialsOnlyTotal = Math.max(0, loggedDueTotal - extraChargeTotal);
-  const openingDue = Math.max(0, customer.totalDue - loggedDueTotal);
+  const netLoggedDue = loggedDueTotal - returnTotal - discountTotal;
+  const openingDue = Math.max(0, customer.totalDue - netLoggedDue);
 
   const shopPhones = (shop.shopPhone || '')
     .split(/[,/]+/)
@@ -308,7 +326,13 @@ export function ReceiptModal({
           ? tx.material || 'বাকি'
           : tx.type === 'cash'
           ? 'নগদ জমা'
-          : 'ব্যাংক/বিকাশ জমা';
+          : tx.type === 'bank'
+          ? 'ব্যাংক/বিকাশ জমা'
+          : tx.type === 'return'
+          ? tx.material
+            ? `মাল ফেরত (${tx.material})`
+            : 'মাল ফেরত'
+          : 'ছাড় / মওকুফ';
         lines.push(
           `• ${formatNumberText(tx.dateStr, 'bn')} — ${label}: ${isDue ? '+' : '−'}${formatAmount(
             tx.amount,
@@ -322,12 +346,25 @@ export function ReceiptModal({
     if (loggedDueTotal > 0 && openingDue > 0) {
       lines.push(`বর্তমান বিল: ${formatAmount(loggedDueTotal, 'bn')} ৳`);
     }
+    if (returnTotal > 0) {
+      lines.push(`মাল ফেরত সমন্বয়: −${formatAmount(returnTotal, 'bn')} ৳`);
+    }
+    if (discountTotal > 0) {
+      lines.push(`ছাড় / মওকুফ: −${formatAmount(discountTotal, 'bn')} ৳`);
+    }
     if (openingDue > 0) {
       lines.push(`সাবেক: ${formatAmount(openingDue, 'bn')} ৳`);
     }
     lines.push(`সর্বমোট: ${formatAmount(customer.totalDue, 'bn')} ৳`);
     lines.push(`জমা / অগ্রিম: ${formatAmount(totalPaid, 'bn')} ৳`);
-    lines.push(`*বাকি: ${formatAmount(remaining, 'bn')} ৳*`);
+    if (remaining === 0) {
+      lines.push(`*অবশিষ্ট বাকি: ০ ৳ (✓ সম্পূর্ণ পরিশোধিত)*`);
+      if (advance > 0) {
+        lines.push(`*অগ্রিম জমা: ${formatAmount(advance, 'bn')} ৳*`);
+      }
+    } else {
+      lines.push(`*বাকি: ${formatAmount(remaining, 'bn')} ৳*`);
+    }
     lines.push(`কথায়: ${amountWordsText}`);
     if (paymentAccounts && (paymentAccounts.bkash || paymentAccounts.nagad || paymentAccounts.rocket)) {
       const payParts: string[] = [];
@@ -488,7 +525,15 @@ export function ReceiptModal({
                   {orderedTransactions.slice(-8).map((tx) => (
                     <div key={tx.id} className="flex justify-between gap-1">
                       <span className="truncate">
-                        {tx.type === 'due_added' ? tx.material || 'বাকি' : tx.type === 'cash' ? 'নগদ জমা' : 'ব্যাংক জমা'}
+                        {tx.type === 'due_added'
+                          ? tx.material || 'বাকি'
+                          : tx.type === 'cash'
+                          ? 'নগদ জমা'
+                          : tx.type === 'bank'
+                          ? 'ব্যাংক জমা'
+                          : tx.type === 'return'
+                          ? 'মাল ফেরত'
+                          : 'ছাড়/মওকুফ'}
                       </span>
                       <span className="font-bold shrink-0">
                         {tx.type === 'due_added' ? '+' : '−'}৳{formatAmount(tx.amount, fmt)}
@@ -500,7 +545,11 @@ export function ReceiptModal({
                   <div className="flex justify-between"><span>মোট পাওনা:</span><span>৳ {formatAmount(customer.totalDue, fmt)}</span></div>
                   <div className="flex justify-between"><span>মোট জমা:</span><span>৳ {formatAmount(totalPaid, fmt)}</span></div>
                   <div className="flex justify-between text-sm font-extrabold pt-1">
-                    <span>অবশিষ্ট বাকি:</span><span>৳ {formatAmount(remaining, fmt)}</span>
+                    <span>{advance > 0 ? 'অগ্রিম জমা:' : 'অবশিষ্ট বাকি:'}</span>
+                    <span>
+                      ৳ {formatAmount(advance > 0 ? advance : remaining, fmt)}
+                      {remaining === 0 && advance === 0 ? ' (✓ পরিশোধ)' : ''}
+                    </span>
                   </div>
                 </div>
                 {paymentAccounts && (paymentAccounts.bkash || paymentAccounts.nagad || paymentAccounts.rocket) && (
@@ -537,8 +586,16 @@ export function ReceiptModal({
 
                 {/* Right: Royal Crimson ক্যাশ মেমো Badge, Emerald Proprietor, Stacked Phones */}
                 <div className="col-span-4 pl-1 flex flex-col items-center justify-between text-center">
-                  <div className="bg-[#991B1B] text-white text-[11px] sm:text-xs font-bold px-3.5 py-0.5 rounded-md tracking-wide">
-                    ক্যাশ মেমো
+                  <div className="flex flex-col items-center gap-1">
+                    <div className="bg-[#991B1B] text-white text-[11px] sm:text-xs font-bold px-3.5 py-0.5 rounded-md tracking-wide">
+                      ক্যাশ মেমো
+                    </div>
+                    {remaining === 0 && (
+                      <div className="inline-flex items-center gap-1 bg-[#047857] text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full">
+                        <CheckCircle2 className="w-3 h-3" />
+                        <span>{advance > 0 ? 'অগ্রিমসহ পরিশোধ' : 'সম্পূর্ণ পরিশোধিত'}</span>
+                      </div>
+                    )}
                   </div>
                   {shop.shopProprietor && (
                     <p className="text-[11px] sm:text-xs font-bold text-[#065F46] leading-tight mt-1">
@@ -673,12 +730,24 @@ export function ReceiptModal({
                     </div>
 
                     {/* Deposit & Charge Footnote inside bottom of বিবরণ box */}
-                    {(extraChargeTotal > 0 || totalPaid > 0 || paymentTransactions.length > 0 || customer.notes) && (
+                    {(extraChargeTotal > 0 ||
+                      returnTotal > 0 ||
+                      discountTotal > 0 ||
+                      totalPaid > 0 ||
+                      paymentTransactions.length > 0 ||
+                      customer.notes) && (
                       <div className="relative z-10 mt-auto border-t border-dashed border-slate-300 bg-slate-50/85 px-2.5 py-2 text-[10px] sm:text-[11px] text-slate-700 space-y-1">
                         {extraChargeTotal > 0 && materialsOnlyTotal > 0 && (
                           <div className="font-bold text-sky-900 font-mono-num">
                             মাল: ৳{formatAmount(materialsOnlyTotal, fmt)} + ভাড়া/লেবার: ৳
                             {formatAmount(extraChargeTotal, fmt)} = ৳{formatAmount(loggedDueTotal, fmt)}
+                          </div>
+                        )}
+                        {(returnTotal > 0 || discountTotal > 0) && (
+                          <div className="font-bold text-amber-800 font-mono-num">
+                            {returnTotal > 0 ? `মাল ফেরত: −৳${formatAmount(returnTotal, fmt)}` : ''}
+                            {returnTotal > 0 && discountTotal > 0 ? ' · ' : ''}
+                            {discountTotal > 0 ? `ছাড়/মওকুফ: −৳${formatAmount(discountTotal, fmt)}` : ''}
                           </div>
                         )}
                         {totalPaid > 0 && (

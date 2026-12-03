@@ -2,8 +2,10 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Building2,
+  Check,
   ChevronRight,
   MessageCircle,
+  Pencil,
   Phone,
   Plus,
   Search,
@@ -11,9 +13,14 @@ import {
   Truck,
   X,
 } from 'lucide-react';
-import { CONSTRUCTION_MATERIALS } from '../constants/materials.ts';
+import {
+  CONSTRUCTION_MATERIALS,
+  getUnitOptionsForMaterial,
+  matchesStockCategory,
+} from '../constants/materials.ts';
 import type {
   ShopProfile,
+  StockItem,
   Supplier,
   SupplierTransaction,
   SupplierTransactionType,
@@ -41,6 +48,8 @@ const SUPPLIER_CATEGORIES = [
 interface SuppliersViewProps {
   suppliers: Supplier[];
   supplierTransactions: SupplierTransaction[];
+  stockItems?: StockItem[];
+  materialUnits?: Record<string, string>;
   shop: ShopProfile;
   onAddSupplier: (payload: {
     name: string;
@@ -62,16 +71,36 @@ interface SuppliersViewProps {
     material?: string;
     quantity?: string;
     unit?: string;
+    stockItemId?: string;
   }) => Promise<void>;
+  onEditSupplierTransaction?: (
+    oldTx: SupplierTransaction,
+    updates: {
+      type: SupplierTransactionType;
+      amount: number;
+      dateStr: string;
+      note: string;
+      material?: string;
+      quantity?: string;
+      unit?: string;
+      stockItemId?: string;
+    },
+    supplier: Supplier
+  ) => Promise<void>;
+  onDeleteSupplierTransaction?: (tx: SupplierTransaction, supplier: Supplier) => Promise<void>;
 }
 
 export function SuppliersView({
   suppliers,
   supplierTransactions,
+  stockItems = [],
+  materialUnits = {},
   shop,
   onAddSupplier,
   onDeleteSupplier,
   onAddSupplierTransaction,
+  onEditSupplierTransaction,
+  onDeleteSupplierTransaction,
 }: SuppliersViewProps) {
   const fmt = shop.numeralFormat;
 
@@ -96,10 +125,23 @@ export function SuppliersView({
   const [txDate, setTxDate] = useState(getTodayDateLabel(fmt));
   const [txNote, setTxNote] = useState('');
   const [txMaterial, setTxMaterial] = useState('');
+  const [txStockItemId, setTxStockItemId] = useState('');
   const [txQty, setTxQty] = useState('');
-  const [txUnit, setTxUnit] = useState('বস্তা');
+  const [txUnit, setTxUnit] = useState(() => materialUnits?.['সিমেন্ট'] || 'বস্তা');
   const [savingTx, setSavingTx] = useState(false);
   const [txError, setTxError] = useState<string | null>(null);
+  const [confirmDeleteSupplier, setConfirmDeleteSupplier] = useState(false);
+  const [confirmDeleteTxId, setConfirmDeleteTxId] = useState<string | null>(null);
+  const [editingTxId, setEditingTxId] = useState<string | null>(null);
+  const [editTxType, setEditTxType] = useState<SupplierTransactionType>('purchase');
+  const [editTxAmount, setEditTxAmount] = useState('');
+  const [editTxDate, setEditTxDate] = useState('');
+  const [editTxNote, setEditTxNote] = useState('');
+  const [editTxMaterial, setEditTxMaterial] = useState('');
+  const [editTxStockItemId, setEditTxStockItemId] = useState('');
+  const [editTxQty, setEditTxQty] = useState('');
+  const [editTxUnit, setEditTxUnit] = useState('বস্তা');
+  const [savingEditTx, setSavingEditTx] = useState(false);
 
   const selectedSupplier = useMemo(
     () => suppliers.find((s) => s.id === selectedSupplierId) ?? null,
@@ -189,14 +231,55 @@ export function SuppliersView({
         material: txType === 'purchase' && txMaterial ? txMaterial : undefined,
         quantity: txType === 'purchase' && txQty.trim() ? txQty.trim().slice(0, 30) : undefined,
         unit: txType === 'purchase' && txQty.trim() ? txUnit : undefined,
+        stockItemId: txType === 'purchase' && txStockItemId ? txStockItemId : undefined,
       });
       setTxAmount('');
       setTxNote('');
       setTxQty('');
+      setTxStockItemId('');
     } catch (err) {
       setTxError(err instanceof Error ? err.message : 'লেনদেন সেভ করা যায়নি।');
     } finally {
       setSavingTx(false);
+    }
+  };
+
+  const startEditTx = (tx: SupplierTransaction) => {
+    setEditingTxId(tx.id);
+    setConfirmDeleteTxId(null);
+    setEditTxType(tx.type);
+    setEditTxAmount(String(tx.amount));
+    setEditTxDate(tx.dateStr);
+    setEditTxNote(tx.note || '');
+    setEditTxMaterial(tx.material || '');
+    setEditTxStockItemId(tx.stockItemId || '');
+    setEditTxQty(tx.quantity || '');
+    setEditTxUnit(tx.unit || 'বস্তা');
+  };
+
+  const handleSaveEditTx = async (oldTx: SupplierTransaction) => {
+    if (!selectedSupplier || !onEditSupplierTransaction) return;
+    const amt = parseFlexibleNumber(editTxAmount);
+    if (amt <= 0) return;
+    setSavingEditTx(true);
+    try {
+      await onEditSupplierTransaction(
+        oldTx,
+        {
+          type: editTxType,
+          amount: amt,
+          dateStr: (editTxDate.trim() || oldTx.dateStr).slice(0, 40),
+          note: editTxNote.trim().slice(0, 200),
+          material: editTxType === 'purchase' && editTxMaterial ? editTxMaterial : undefined,
+          quantity: editTxType === 'purchase' && editTxQty.trim() ? editTxQty.trim().slice(0, 30) : undefined,
+          unit: editTxType === 'purchase' && editTxQty.trim() ? editTxUnit : undefined,
+          stockItemId: editTxType === 'purchase' && editTxStockItemId ? editTxStockItemId : undefined,
+        },
+        selectedSupplier
+      );
+      setEditingTxId(null);
+    } finally {
+      setSavingEditTx(false);
     }
   };
 
@@ -298,6 +381,9 @@ export function SuppliersView({
                       setSelectedSupplierId(sup.id);
                       setTxDate(getTodayDateLabel(fmt));
                       setTxError(null);
+                      setConfirmDeleteSupplier(false);
+                      setEditingTxId(null);
+                      setConfirmDeleteTxId(null);
                     }}
                     className="flex items-center gap-3.5 min-w-0 flex-1 text-left cursor-pointer"
                   >
@@ -521,18 +607,38 @@ export function SuppliersView({
                     <MessageCircle className="w-4 h-4" />
                   </a>
                 )}
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const target = selectedSupplier;
-                    setSelectedSupplierId(null);
-                    await onDeleteSupplier(target);
-                  }}
-                  title="মহাজন মুছে ফেলুন"
-                  className="p-2 text-rose-600 hover:bg-rose-50 rounded-full cursor-pointer"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+                {confirmDeleteSupplier ? (
+                  <div className="flex items-center gap-1 bg-rose-50 border border-rose-200 rounded-full px-2 py-1">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const target = selectedSupplier;
+                        setConfirmDeleteSupplier(false);
+                        setSelectedSupplierId(null);
+                        await onDeleteSupplier(target);
+                      }}
+                      className="px-2.5 py-0.5 text-[11px] font-bold text-white bg-[#B91C1C] rounded-full cursor-pointer"
+                    >
+                      মুছুন
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteSupplier(false)}
+                      className="px-2 py-0.5 text-[11px] font-bold text-slate-600 cursor-pointer"
+                    >
+                      না
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteSupplier(true)}
+                    title="মহাজন মুছে ফেলুন"
+                    className="p-2 text-rose-600 hover:bg-rose-50 rounded-full cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )}
               </div>
             </div>
 
@@ -593,8 +699,9 @@ export function SuppliersView({
                       onChange={(e) => {
                         const val = e.target.value;
                         setTxMaterial(val);
+                        setTxStockItemId('');
                         const preset = CONSTRUCTION_MATERIALS.find((m) => m.id === val);
-                        if (preset) setTxUnit(preset.defaultUnit);
+                        if (preset) setTxUnit(materialUnits?.[val] || preset.defaultUnit);
                       }}
                       className="px-2.5 py-2 text-xs font-bold glass-input rounded-xl"
                     >
@@ -613,13 +720,43 @@ export function SuppliersView({
                       placeholder="পরিমাণ (স্টকে যোগ)"
                       className="px-2.5 py-2 text-xs glass-input rounded-xl font-mono-num"
                     />
-                    <input
-                      type="text"
+                    <select
                       value={txUnit}
                       onChange={(e) => setTxUnit(e.target.value)}
-                      placeholder="একক"
-                      className="px-2.5 py-2 text-xs glass-input rounded-xl"
-                    />
+                      aria-label="একক"
+                      className="px-2 py-2 text-xs font-semibold glass-input rounded-xl focus:outline-none"
+                    >
+                      {getUnitOptionsForMaterial(txMaterial, txUnit).map((u) => (
+                        <option key={u} value={u}>
+                          {u}
+                        </option>
+                      ))}
+                    </select>
+                    {stockItems.length > 0 && (
+                      <select
+                        value={txStockItemId}
+                        onChange={(e) => {
+                          const stkId = e.target.value;
+                          setTxStockItemId(stkId);
+                          const stk = stockItems.find((s) => s.id === stkId);
+                          if (stk) {
+                            setTxUnit(stk.unit);
+                            if (!txMaterial) setTxMaterial(stk.materialId);
+                          }
+                        }}
+                        className="col-span-3 px-2.5 py-2 text-xs font-bold text-sky-900 bg-sky-50/90 border border-sky-200 rounded-xl"
+                      >
+                        <option value="">গোডাউন ব্র্যান্ড / স্টক বাছুন (ঐচ্ছিক)</option>
+                        {(txMaterial
+                          ? stockItems.filter((s) => matchesStockCategory(s, txMaterial))
+                          : stockItems
+                        ).map((stk) => (
+                          <option key={stk.id} value={stk.id}>
+                            {stk.label} — বর্তমান স্টক: {formatNumberText(stk.quantity, fmt)} {stk.unit}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                   </div>
                 )}
 
@@ -675,33 +812,191 @@ export function SuppliersView({
                   <p className="text-xs text-slate-400 py-4 text-center">কোনো লেনদেন নেই।</p>
                 ) : (
                   <div className="space-y-2">
-                    {selectedTxs.map((tx) => (
-                      <div
-                        key={tx.id}
-                        className="px-3.5 py-2.5 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2 text-xs"
-                      >
-                        <div className="min-w-0">
-                          <p className="font-bold text-slate-800">
-                            {tx.type === 'purchase'
-                              ? `মাল ক্রয়${tx.material ? ` (${tx.material}${tx.quantity ? ` · ${tx.quantity} ${tx.unit ?? ''}` : ''})` : ''}`
-                              : tx.type === 'cash_paid'
-                              ? 'নগদ পরিশোধ'
-                              : 'ব্যাংক/বিকাশ পরিশোধ'}
-                          </p>
-                          <p className="text-[11px] text-slate-500 font-mono-num">
-                            {formatNumberText(tx.dateStr, fmt)}
-                            {tx.note ? ` · ${tx.note}` : ''}
-                          </p>
-                        </div>
-                        <span
-                          className={`font-bold text-sm font-mono-num shrink-0 ${
-                            tx.type === 'purchase' ? 'text-[#B91C1C]' : 'text-emerald-700'
-                          }`}
+                    {selectedTxs.map((tx) =>
+                      editingTxId === tx.id ? (
+                        <div
+                          key={tx.id}
+                          className="p-3 rounded-2xl bg-amber-50/85 border border-amber-200 space-y-2 text-xs"
                         >
-                          {tx.type === 'purchase' ? '+' : '−'} ৳ {formatAmount(tx.amount, fmt)}
-                        </span>
-                      </div>
-                    ))}
+                          <div className="grid grid-cols-3 gap-1.5">
+                            <select
+                              value={editTxType}
+                              onChange={(e) => setEditTxType(e.target.value as SupplierTransactionType)}
+                              className="px-2 py-1.5 font-bold glass-input rounded-xl"
+                            >
+                              <option value="purchase">মাল ক্রয়</option>
+                              <option value="cash_paid">নগদ শোধ</option>
+                              <option value="bank_paid">ব্যাংক শোধ</option>
+                            </select>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              value={editTxAmount}
+                              onChange={(e) => setEditTxAmount(e.target.value)}
+                              placeholder="টাকা (৳)"
+                              className="px-2.5 py-1.5 font-bold glass-input rounded-xl font-mono-num"
+                            />
+                            <input
+                              type="text"
+                              value={editTxDate}
+                              onChange={(e) => setEditTxDate(e.target.value)}
+                              placeholder="তারিখ"
+                              className="px-2.5 py-1.5 glass-input rounded-xl font-mono-num"
+                            />
+                          </div>
+                          {editTxType === 'purchase' && (
+                            <div className="grid grid-cols-3 gap-1.5">
+                              <select
+                                value={editTxMaterial}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setEditTxMaterial(val);
+                                  const preset = CONSTRUCTION_MATERIALS.find((m) => m.id === val);
+                                  if (preset) setEditTxUnit(materialUnits?.[val] || preset.defaultUnit);
+                                }}
+                                className="px-2 py-1.5 glass-input rounded-xl font-semibold"
+                              >
+                                <option value="">মালামাল</option>
+                                {CONSTRUCTION_MATERIALS.map((m) => (
+                                  <option key={m.id} value={m.id}>
+                                    {m.label}
+                                  </option>
+                                ))}
+                              </select>
+                              <input
+                                type="text"
+                                inputMode="decimal"
+                                value={editTxQty}
+                                onChange={(e) => setEditTxQty(e.target.value)}
+                                placeholder="পরিমাণ"
+                                className="px-2 py-1.5 glass-input rounded-xl font-mono-num"
+                              />
+                              <select
+                                value={editTxUnit}
+                                onChange={(e) => setEditTxUnit(e.target.value)}
+                                aria-label="একক"
+                                className="px-2 py-1.5 font-semibold glass-input rounded-xl focus:outline-none"
+                              >
+                                {getUnitOptionsForMaterial(editTxMaterial, editTxUnit).map((u) => (
+                                  <option key={u} value={u}>
+                                    {u}
+                                  </option>
+                                ))}
+                              </select>
+                              {stockItems.length > 0 && (
+                                <select
+                                  value={editTxStockItemId}
+                                  onChange={(e) => setEditTxStockItemId(e.target.value)}
+                                  className="col-span-3 px-2 py-1.5 glass-input rounded-xl font-semibold"
+                                >
+                                  <option value="">সাধারণ স্টক (অটো ম্যাচ)</option>
+                                  {stockItems.map((stk) => (
+                                    <option key={stk.id} value={stk.id}>
+                                      {stk.label} ({formatNumberText(stk.quantity, fmt)} {stk.unit})
+                                    </option>
+                                  ))}
+                                </select>
+                              )}
+                            </div>
+                          )}
+                          <input
+                            type="text"
+                            value={editTxNote}
+                            onChange={(e) => setEditTxNote(e.target.value)}
+                            placeholder="নোট / চালান নং"
+                            className="w-full px-2.5 py-1.5 glass-input rounded-xl"
+                          />
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setEditingTxId(null)}
+                              className="px-3 py-1 rounded-full bg-slate-200 text-slate-700 font-bold cursor-pointer"
+                            >
+                              বাতিল
+                            </button>
+                            <button
+                              type="button"
+                              disabled={savingEditTx}
+                              onClick={() => void handleSaveEditTx(tx)}
+                              className="px-3 py-1 rounded-full bg-emerald-600 text-white font-bold inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                              <span>{savingEditTx ? '...' : 'সেভ করুন'}</span>
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div
+                          key={tx.id}
+                          className="px-3.5 py-2.5 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-bold text-slate-800">
+                              {tx.type === 'purchase'
+                                ? `মাল ক্রয়${tx.material ? ` (${tx.material}${tx.quantity ? ` · ${tx.quantity} ${tx.unit ?? ''}` : ''})` : ''}`
+                                : tx.type === 'cash_paid'
+                                ? 'নগদ পরিশোধ'
+                                : 'ব্যাংক/বিকাশ পরিশোধ'}
+                            </p>
+                            <p className="text-[11px] text-slate-500 font-mono-num">
+                              {formatNumberText(tx.dateStr, fmt)}
+                              {tx.note ? ` · ${tx.note}` : ''}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <span
+                              className={`font-bold text-sm font-mono-num ${
+                                tx.type === 'purchase' ? 'text-[#B91C1C]' : 'text-emerald-700'
+                              }`}
+                            >
+                              {tx.type === 'purchase' ? '+' : '−'} ৳ {formatAmount(tx.amount, fmt)}
+                            </span>
+                            {onEditSupplierTransaction && (
+                              <button
+                                type="button"
+                                onClick={() => startEditTx(tx)}
+                                title="সম্পাদনা করুন"
+                                className="p-1.5 text-slate-400 hover:text-indigo-700 rounded-full cursor-pointer"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            {onDeleteSupplierTransaction && (
+                              confirmDeleteTxId === tx.id ? (
+                                <div className="flex items-center gap-1 bg-rose-50 border border-rose-200 rounded-full px-1.5 py-0.5">
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      setConfirmDeleteTxId(null);
+                                      await onDeleteSupplierTransaction(tx, selectedSupplier);
+                                    }}
+                                    className="px-2 py-0.5 text-[10px] font-bold text-white bg-[#B91C1C] rounded-full cursor-pointer"
+                                  >
+                                    মুছুন
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteTxId(null)}
+                                    className="px-1.5 py-0.5 text-[10px] font-bold text-slate-600 cursor-pointer"
+                                  >
+                                    না
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteTxId(tx.id)}
+                                  title="মুছে ফেলুন"
+                                  className="p-1.5 text-slate-400 hover:text-rose-600 rounded-full cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )
+                            )}
+                          </div>
+                        </div>
+                      )
+                    )}
                   </div>
                 )}
               </div>

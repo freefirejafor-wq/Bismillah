@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, BookOpen, CalendarClock, Hash, MapPin, Phone, StickyNote, User } from 'lucide-react';
+import { ArrowLeft, BookOpen, Building2, CalendarClock, Hash, MapPin, Phone, StickyNote, User } from 'lucide-react';
 import type { Customer, NumeralFormat } from '../types.ts';
 import {
   getAvatarTone,
@@ -20,6 +20,7 @@ interface CustomerModalProps {
     name: string;
     address: string;
     mobile: string;
+    siteName?: string;
     totalDue: number;
     cashPaid: number;
     bankPaid: number;
@@ -41,6 +42,7 @@ export function CustomerModal({
   const [name, setName] = useState('');
   const [address, setAddress] = useState('');
   const [mobile, setMobile] = useState('');
+  const [siteName, setSiteName] = useState('');
   const [totalDue, setTotalDue] = useState('');
   const [cashPaid, setCashPaid] = useState('');
   const [bankPaid, setBankPaid] = useState('');
@@ -58,6 +60,7 @@ export function CustomerModal({
       setName(customer.name);
       setAddress(customer.address);
       setMobile(customer.mobile);
+      setSiteName(customer.siteName ?? '');
       setTotalDue(String(customer.totalDue));
       setCashPaid(String(customer.cashPaid));
       setBankPaid(String(customer.bankPaid));
@@ -69,6 +72,7 @@ export function CustomerModal({
       setName('');
       setAddress('');
       setMobile('');
+      setSiteName('');
       setTotalDue('');
       setCashPaid('0');
       setBankPaid('0');
@@ -100,6 +104,7 @@ export function CustomerModal({
         name: cleanName.slice(0, 120),
         address: address.trim().slice(0, 120),
         mobile: mobile.trim().slice(0, 30),
+        siteName: siteName.trim().slice(0, 100),
         totalDue: parsedDue,
         cashPaid: parsedCash,
         bankPaid: parsedBank,
@@ -213,6 +218,18 @@ export function CustomerModal({
               onChange={(e) => setAddress(e.target.value)}
               placeholder="ঠিকানা / পাড়া / গ্রাম (যেমন: শিকারপুর)"
               maxLength={120}
+              className="w-full text-sm sm:text-base text-slate-900 placeholder:text-slate-400 bg-transparent focus:outline-none"
+            />
+          </div>
+
+          <div className="flex items-center gap-3 px-4 py-3 glass-input rounded-2xl focus-within:border-[#B91C1C]">
+            <Building2 className="w-4 h-4 text-slate-400 shrink-0" />
+            <input
+              type="text"
+              value={siteName}
+              onChange={(e) => setSiteName(e.target.value)}
+              placeholder="প্রজেক্ট / সাইট / রাজমিস্ত্রির নাম (ঐচ্ছিক)"
+              maxLength={100}
               className="w-full text-sm sm:text-base text-slate-900 placeholder:text-slate-400 bg-transparent focus:outline-none"
             />
           </div>

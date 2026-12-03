@@ -18,6 +18,8 @@ const TYPE_LABELS: Record<TrashItemType, { label: string; tone: string }> = {
   transaction: { label: 'লেনদেন', tone: 'bg-sky-50 text-sky-800 border-sky-200' },
   expense: { label: 'দোকানের খরচ', tone: 'bg-amber-50 text-amber-800 border-amber-200' },
   supplier: { label: 'মহাজন', tone: 'bg-indigo-50 text-indigo-800 border-indigo-200' },
+  cash_memo: { label: 'মেমো / চালান', tone: 'bg-teal-50 text-teal-800 border-teal-200' },
+  supplier_transaction: { label: 'মহাজন লেনদেন', tone: 'bg-purple-50 text-purple-800 border-purple-200' },
 };
 
 export function TrashModal({

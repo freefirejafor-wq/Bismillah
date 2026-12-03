@@ -1,38 +1,48 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, Tag } from 'lucide-react';
-import { CONSTRUCTION_MATERIALS } from '../constants/materials.ts';
+import {
+  CONSTRUCTION_MATERIALS,
+  getUnitOptionsForMaterial,
+} from '../constants/materials.ts';
 import type { NumeralFormat } from '../types.ts';
 import { formatNumberText, parseFlexibleNumber } from '../utils/bengali.ts';
 
 interface MarketRatesModalProps {
   open: boolean;
   materialRates?: Record<string, number>;
+  materialUnits?: Record<string, string>;
   numeralFormat: NumeralFormat;
   onClose: () => void;
-  onSave: (rates: Record<string, number>) => Promise<void>;
+  onSave: (rates: Record<string, number>, units: Record<string, string>) => Promise<void>;
 }
 
 export function MarketRatesModal({
   open,
   materialRates,
+  materialUnits,
   numeralFormat,
   onClose,
   onSave,
 }: MarketRatesModalProps) {
   const [inputs, setInputs] = useState<Record<string, string>>({});
+  const [units, setUnits] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
-    const next: Record<string, string> = {};
+    const nextRates: Record<string, string> = {};
+    const nextUnits: Record<string, string> = {};
     CONSTRUCTION_MATERIALS.forEach((mat) => {
       const val = materialRates?.[mat.id];
-      next[mat.id] = typeof val === 'number' && val > 0 ? String(val) : '';
+      nextRates[mat.id] = typeof val === 'number' && val > 0 ? String(val) : '';
+      const savedUnit = materialUnits?.[mat.id]?.trim();
+      nextUnits[mat.id] = savedUnit || mat.defaultUnit;
     });
-    setInputs(next);
+    setInputs(nextRates);
+    setUnits(nextUnits);
     setError(null);
-  }, [open, materialRates]);
+  }, [open, materialRates, materialUnits]);
 
   if (!open) return null;
 
@@ -41,14 +51,19 @@ export function MarketRatesModal({
     setSaving(true);
     setError(null);
     try {
-      const cleaned: Record<string, number> = {};
+      const cleanedRates: Record<string, number> = {};
+      const cleanedUnits: Record<string, string> = {};
       CONSTRUCTION_MATERIALS.forEach((mat) => {
         const parsed = parseFlexibleNumber(inputs[mat.id] ?? '');
         if (parsed > 0) {
-          cleaned[mat.id] = parsed;
+          cleanedRates[mat.id] = parsed;
+        }
+        const chosenUnit = (units[mat.id] || mat.defaultUnit).trim().slice(0, 20);
+        if (chosenUnit) {
+          cleanedUnits[mat.id] = chosenUnit;
         }
       });
-      await onSave(cleaned);
+      await onSave(cleanedRates, cleanedUnits);
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'বাজার দর সংরক্ষণ করা যায়নি।');
@@ -74,25 +89,25 @@ export function MarketRatesModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="glass-modal w-full sm:max-w-lg sm:rounded-3xl rounded-t-3xl max-h-[92vh] flex flex-col overflow-hidden animate-modal-rise">
+      <div className="glass-modal w-full sm:max-w-xl sm:rounded-3xl rounded-t-3xl max-h-[92vh] flex flex-col overflow-hidden animate-modal-rise">
         {/* Header */}
         <div className="px-4 py-3.5 bg-white/95 border-b border-slate-200/80 flex items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={onClose}
               aria-label="পেছনে যান"
-              className="p-2 -ml-1 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-full cursor-pointer transition-colors"
+              className="p-2 -ml-1 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-full cursor-pointer transition-colors shrink-0"
             >
               <ArrowLeft className="w-5 h-5" />
             </button>
-            <div>
+            <div className="min-w-0">
               <h2 className="font-display-bn text-base sm:text-lg font-bold text-slate-900 flex items-center gap-1.5">
-                <Tag className="w-4 h-4 text-[#991B1B]" />
-                <span>আজকের বাজার দর</span>
+                <Tag className="w-4 h-4 text-[#991B1B] shrink-0" />
+                <span className="truncate">আজকের বাজার দর ও একক</span>
               </h2>
               <p className="text-[11px] text-slate-500">
-                একবার দর সেভ রাখলে শুধু পরিমাণ লিখলেই মোট টাকা অটো বসে যাবে
+                একবার একক ও দর সেভ রাখলে শুধু পরিমাণ লিখলেই মোট টাকা অটো বসে যাবে
               </p>
             </div>
           </div>
@@ -103,12 +118,12 @@ export function MarketRatesModal({
               onClick={handleClearAll}
               className="text-xs font-bold text-[#B91C1C] hover:underline cursor-pointer shrink-0 px-2"
             >
-              সব মুছুন
+              দর মুছুন
             </button>
           )}
         </div>
 
-        <form onSubmit={handleSubmit} className="overflow-y-auto p-5 space-y-4">
+        <form onSubmit={handleSubmit} className="overflow-y-auto p-3.5 sm:p-5 space-y-4">
           {error && (
             <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-semibold text-[#991B1B]">
               {error}
@@ -117,7 +132,7 @@ export function MarketRatesModal({
 
           {/* Straight Serial Market Rate Table */}
           <div className="border border-slate-200/90 rounded-2xl overflow-hidden divide-y divide-slate-200/75 bg-white/80">
-            <div className="grid grid-cols-[1.2fr_0.8fr_1fr] gap-2 px-3.5 py-2.5 bg-slate-50/90 text-[11px] font-bold text-slate-600">
+            <div className="grid grid-cols-[minmax(74px,1fr)_minmax(96px,0.95fr)_minmax(92px,1fr)] gap-2 px-3 py-2.5 bg-slate-50/90 text-[11px] font-bold text-slate-600">
               <span>মালামাল</span>
               <span className="text-center">মূল একক</span>
               <span className="text-right pr-1">ডিফল্ট দর (৳)</span>
@@ -125,25 +140,47 @@ export function MarketRatesModal({
 
             {CONSTRUCTION_MATERIALS.map((mat, idx) => {
               const val = inputs[mat.id] ?? '';
+              const currentUnit = units[mat.id] || mat.defaultUnit;
+              const unitOptions = getUnitOptionsForMaterial(mat.id, currentUnit);
               const hasRate = parseFlexibleNumber(val) > 0;
               return (
                 <div
                   key={mat.id}
-                  className={`grid grid-cols-[1.2fr_0.8fr_1fr] gap-2 px-3.5 py-2.5 items-center transition-colors ${
+                  className={`grid grid-cols-[minmax(74px,1fr)_minmax(96px,0.95fr)_minmax(92px,1fr)] gap-2 px-3 py-2.5 items-center transition-colors ${
                     hasRate ? 'bg-rose-50/75' : 'bg-transparent'
                   }`}
                 >
-                  <div className="flex items-baseline gap-1.5 min-w-0">
+                  <div className="flex items-baseline gap-1 min-w-0">
                     <span className="text-xs font-mono-num text-slate-400 shrink-0">
                       {formatNumberText(idx + 1, numeralFormat)}.
                     </span>
-                    <span className="text-sm font-bold text-slate-900 truncate">{mat.label}</span>
+                    <span className="text-xs sm:text-sm font-bold text-slate-900 truncate">
+                      {mat.label}
+                    </span>
                   </div>
 
-                  <span className="text-xs text-slate-500 text-center">প্রতি {mat.defaultUnit}</span>
+                  <div className="min-w-0 flex items-center justify-center">
+                    <select
+                      value={currentUnit}
+                      onChange={(e) =>
+                        setUnits((prev) => ({
+                          ...prev,
+                          [mat.id]: e.target.value,
+                        }))
+                      }
+                      aria-label={`${mat.label} মূল একক`}
+                      className="w-full h-9 px-1.5 text-xs font-semibold text-slate-800 glass-input rounded-xl focus:outline-none focus:border-[#B91C1C]"
+                    >
+                      {unitOptions.map((u) => (
+                        <option key={u} value={u}>
+                          প্রতি {u}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
-                  <div className="relative">
-                    <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
+                  <div className="relative min-w-0">
+                    <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 pointer-events-none">
                       ৳
                     </span>
                     <input
@@ -159,7 +196,7 @@ export function MarketRatesModal({
                       placeholder="দর লিখুন"
                       maxLength={15}
                       aria-label={`${mat.label} ডিফল্ট দর`}
-                      className={`w-full h-9 pl-7 pr-2.5 text-sm text-right glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[#B91C1C] font-mono-num ${
+                      className={`w-full min-w-0 h-9 pl-6 pr-2 text-xs sm:text-sm text-right glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[#B91C1C] font-mono-num ${
                         hasRate ? 'border-rose-300 font-bold text-[#991B1B]' : 'text-slate-900'
                       }`}
                     />
@@ -170,7 +207,7 @@ export function MarketRatesModal({
           </div>
 
           <p className="text-[11px] text-slate-500 leading-relaxed">
-            টিপস: কোনো কাস্টমারের জন্য আলাদা দামে বিক্রি করলে কাস্টমারের কার্ডেই সরাসরি সেই লাইনের দর বদলে নিতে পারবেন—তাতে এই ডিফল্ট দর পরিবর্তন হবে না।
+            টিপস: প্রতিটি মালামালের জন্য পিস, কেজি, ফুট, লিটার, বস্তা, হাজার বা গাড়ি—যেকোনো একক সিলেক্ট করতে পারবেন। আলাদা কাস্টমারের জন্য এন্ট্রি করার সময়ও একক ও দর বদলানো যাবে।
           </p>
 
           <button
@@ -178,7 +215,7 @@ export function MarketRatesModal({
             disabled={saving}
             className="w-full py-3.5 text-sm sm:text-base font-bold text-white glass-btn-crimson disabled:opacity-50 rounded-full cursor-pointer transition-all"
           >
-            {saving ? 'সংরক্ষণ হচ্ছে...' : 'বাজার দর সংরক্ষণ করুন'}
+            {saving ? 'সংরক্ষণ হচ্ছে...' : 'বাজার দর ও একক সংরক্ষণ করুন'}
           </button>
         </form>
       </div>

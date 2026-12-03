@@ -23,15 +23,16 @@ import type {
   StaffAttendanceStatus,
   StaffMember,
   StaffSalaryType,
+  SupplierTransaction,
   Transaction,
 } from '../types.ts';
 import {
+  computeDailyCashSummary,
   formatAmount,
   formatIsoDateDisplay,
   formatNumberText,
   getTodayDateLabel,
   getTodayIsoDate,
-  isTodayDateStr,
   parseFlexibleNumber,
   toEnDigits,
 } from '../utils/bengali.ts';
@@ -49,6 +50,8 @@ interface ExpensesViewProps {
   expenses: Expense[];
   transactions: Transaction[];
   cashMemos: CashMemo[];
+  supplierTransactions?: SupplierTransaction[];
+  openingCash?: number;
   shop: ShopProfile;
   staffMembers?: StaffMember[];
   staffLogs?: StaffAttendanceLog[];
@@ -71,6 +74,8 @@ export function ExpensesView({
   expenses,
   transactions,
   cashMemos,
+  supplierTransactions = [],
+  openingCash = 0,
   shop,
   staffMembers = [],
   staffLogs = [],
@@ -118,25 +123,24 @@ export function ExpensesView({
   const [modalPayAmount, setModalPayAmount] = useState('');
   const [modalPayDate, setModalPayDate] = useState(todayIso);
   const [modalPayNote, setModalPayNote] = useState('খোরাকি / অগ্রিম');
-  const [modalSyncExpense, setModalSyncExpense] = useState(true);
+  const [modalSyncExpense, setModalSyncExpense] = useState(false);
+  const [attendanceSyncExpense, setAttendanceSyncExpense] = useState(false);
+  const [confirmDeleteExpId, setConfirmDeleteExpId] = useState<string | null>(null);
+  const [confirmDeleteStaffId, setConfirmDeleteStaffId] = useState<string | null>(null);
+  const [confirmDeleteLogId, setConfirmDeleteLogId] = useState<string | null>(null);
 
-  const todayStats = useMemo(() => {
-    const ledgerCashToday = transactions.reduce(
-      (sum, tx) => (tx.type === 'cash' && isTodayDateStr(tx.dateStr) ? sum + tx.amount : sum),
-      0
-    );
-    const memoCashToday = cashMemos.reduce(
-      (sum, m) => (m.paymentMethod === 'cash' && m.isoDate === todayIso ? sum + m.paidAmount : sum),
-      0
-    );
-    const expenseToday = expenses.reduce(
-      (sum, e) => (e.isoDate === todayIso ? sum + e.amount : sum),
-      0
-    );
-    const totalCashIn = ledgerCashToday + memoCashToday;
-    const netCashInHand = totalCashIn - expenseToday;
-    return { ledgerCashToday, memoCashToday, totalCashIn, expenseToday, netCashInHand };
-  }, [transactions, cashMemos, expenses, todayIso]);
+  const todayStats = useMemo(
+    () =>
+      computeDailyCashSummary({
+        todayIso,
+        openingCash,
+        transactions,
+        cashMemos,
+        expenses,
+        supplierTransactions,
+      }),
+    [todayIso, openingCash, transactions, cashMemos, expenses, supplierTransactions]
+  );
 
   const monthPrefix = todayIso.slice(0, 7);
 
@@ -407,27 +411,38 @@ export function ExpensesView({
             </div>
           </div>
           <div className="text-right">
-            <p className="text-[11px] text-white/90 font-semibold">আজ হাতে আসল ক্যাশ</p>
+            <p className="text-[11px] text-white/90 font-semibold">এখন গল্লায় নিট নগদ</p>
             <p className="font-display-bn text-2xl sm:text-3xl font-extrabold font-mono-num text-[#FCE89C]">
               ৳ {formatAmount(todayStats.netCashInHand, fmt)}
             </p>
           </div>
         </div>
 
-        <div className="grid grid-cols-3 divide-x divide-slate-200/80 py-4 px-3 text-center bg-white/85">
-          <div>
-            <p className="text-[11px] font-semibold text-slate-500">আজ নগদ আদায় + মেমো</p>
+        <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200/80 py-4 px-3 text-center bg-white/85">
+          <div className="py-1 sm:py-0">
+            <p className="text-[11px] font-semibold text-slate-500">সকালের ক্যাশ</p>
+            <p className="mt-1 text-base sm:text-lg font-bold text-slate-800 font-mono-num">
+              ৳ {formatAmount(openingCash, fmt)}
+            </p>
+          </div>
+          <div className="py-1 sm:py-0">
+            <p className="text-[11px] font-semibold text-slate-500">+ নগদ আদায় ও মেমো</p>
             <p className="mt-1 text-base sm:text-lg font-bold text-emerald-700 font-mono-num">
               + ৳ {formatAmount(todayStats.totalCashIn, fmt)}
             </p>
           </div>
-          <div>
-            <p className="text-[11px] font-semibold text-slate-500">আজকের মোট খরচ</p>
+          <div className="py-1 sm:py-0">
+            <p className="text-[11px] font-semibold text-slate-500">− আজ খরচ ও মহাজন</p>
             <p className="mt-1 text-base sm:text-lg font-bold text-[#B91C1C] font-mono-num">
-              − ৳ {formatAmount(todayStats.expenseToday, fmt)}
+              − ৳ {formatAmount(todayStats.totalCashOut, fmt)}
             </p>
+            {todayStats.supplierCashToday > 0 && (
+              <p className="text-[10px] text-slate-500 font-mono-num">
+                খরচ {formatAmount(todayStats.expenseToday, fmt)} + মহাজন {formatAmount(todayStats.supplierCashToday, fmt)}
+              </p>
+            )}
           </div>
-          <div>
+          <div className="py-1 sm:py-0">
             <p className="text-[11px] font-semibold text-slate-500">নিট ক্যাশব্যালেন্স</p>
             <p
               className={`mt-1 text-base sm:text-lg font-bold font-mono-num ${
@@ -622,6 +637,21 @@ export function ExpensesView({
               />
             </div>
 
+            <div className="px-5 py-2.5 bg-amber-50/70 border-b border-amber-200/70 flex flex-wrap items-center justify-between gap-2">
+              <label className="inline-flex items-center gap-2 text-xs font-bold text-amber-950 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={attendanceSyncExpense}
+                  onChange={(e) => setAttendanceSyncExpense(e.target.checked)}
+                  className="w-4 h-4 accent-[#991B1B] rounded"
+                />
+                <span>হাজিরা বা খোরাকি দিলে অটো দোকানের দৈনিক খরচে যোগ করুন</span>
+              </label>
+              <span className="text-[10px] font-semibold text-amber-800">
+                {attendanceSyncExpense ? 'অটো খরচ চালু' : 'শুধু স্টাফ হিসাবে থাকবে'}
+              </span>
+            </div>
+
             {staffMembers.length === 0 ? (
               <div className="p-8 text-center text-sm text-slate-500">
                 এখনো কোনো স্টাফ বা লেবার যোগ করা হয়নি।
@@ -758,14 +788,36 @@ export function ExpensesView({
                             <span>হিসাব ({formatNumberText(mStats.paymentLogs.length, fmt)})</span>
                           </button>
                           {onDeleteStaff && (
-                            <button
-                              type="button"
-                              onClick={() => onDeleteStaff(m.id)}
-                              className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
-                              title="মুছে ফেলুন"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            confirmDeleteStaffId === m.id ? (
+                              <div className="flex items-center gap-1 bg-rose-50 border border-rose-200 rounded-full px-2 py-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setConfirmDeleteStaffId(null);
+                                    onDeleteStaff(m.id);
+                                  }}
+                                  className="px-2 py-0.5 text-[10px] font-bold text-white bg-[#B91C1C] rounded-full cursor-pointer"
+                                >
+                                  মুছুন
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteStaffId(null)}
+                                  className="px-1.5 py-0.5 text-[10px] font-bold text-slate-600 cursor-pointer"
+                                >
+                                  না
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteStaffId(m.id)}
+                                className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                title="মুছে ফেলুন"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )
                           )}
                         </div>
                       </div>
@@ -802,18 +854,22 @@ export function ExpensesView({
                               amt,
                               staffDate,
                               payNoteMap[m.id] || 'খোরাকি / অগ্রিম',
-                              true
+                              attendanceSyncExpense
                             );
                             setKhorakiMap((prev) => ({ ...prev, [m.id]: '' }));
                             setPayNoteMap((prev) => ({ ...prev, [m.id]: '' }));
                           }}
                           className="px-3 py-1.5 rounded-full glass-btn-crimson text-white text-[11px] font-bold cursor-pointer disabled:opacity-40"
                         >
-                          {syncingStaffId === m.id ? '...' : 'খরচে ও হিসাবে দিন'}
+                          {syncingStaffId === m.id
+                            ? '...'
+                            : attendanceSyncExpense
+                            ? 'খরচে ও হিসাবে দিন'
+                            : 'বেতন/অগ্রিম দিন'}
                         </button>
                         <button
                           type="button"
-                          onClick={() => void handleMarkAttendance(m, 'present', true)}
+                          onClick={() => void handleMarkAttendance(m, 'present', attendanceSyncExpense)}
                           className={`px-2.5 py-1.5 rounded-full text-[11px] font-bold cursor-pointer ${
                             attLog?.status === 'present'
                               ? 'bg-emerald-600 text-white'
@@ -824,7 +880,7 @@ export function ExpensesView({
                         </button>
                         <button
                           type="button"
-                          onClick={() => void handleMarkAttendance(m, 'half', true)}
+                          onClick={() => void handleMarkAttendance(m, 'half', attendanceSyncExpense)}
                           className={`px-2.5 py-1.5 rounded-full text-[11px] font-bold cursor-pointer ${
                             attLog?.status === 'half'
                               ? 'bg-amber-600 text-white'
@@ -1027,14 +1083,36 @@ export function ExpensesView({
                                   ৳ {formatAmount(log.advancePaid, fmt)}
                                 </span>
                                 {onDeleteStaffLog && (
-                                  <button
-                                    type="button"
-                                    onClick={() => onDeleteStaffLog(log.id)}
-                                    className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
-                                    title="মুছে ফেলুন"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
+                                  confirmDeleteLogId === log.id ? (
+                                    <div className="flex items-center gap-1 bg-rose-50 border border-rose-200 rounded-full px-2 py-0.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setConfirmDeleteLogId(null);
+                                          onDeleteStaffLog(log.id);
+                                        }}
+                                        className="px-1.5 py-0.5 text-[10px] font-bold text-white bg-[#B91C1C] rounded-full cursor-pointer"
+                                      >
+                                        মুছুন
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setConfirmDeleteLogId(null)}
+                                        className="px-1 py-0.5 text-[10px] font-bold text-slate-600 cursor-pointer"
+                                      >
+                                        না
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeleteLogId(log.id)}
+                                      className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                      title="মুছে ফেলুন"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  )
                                 )}
                               </div>
                             </div>
@@ -1245,22 +1323,43 @@ export function ExpensesView({
                         <span className="text-sm sm:text-base font-bold text-[#B91C1C] font-mono-num">
                           − ৳ {formatAmount(exp.amount, fmt)}
                         </span>
-                        <button
-                          type="button"
-                          disabled={deletingId === exp.id}
-                          onClick={async () => {
-                            setDeletingId(exp.id);
-                            try {
-                              await onDeleteExpense(exp);
-                            } finally {
-                              setDeletingId(null);
-                            }
-                          }}
-                          title="খরচ মুছে ফেলুন"
-                          className="p-1.5 text-slate-400 hover:text-[#B91C1C] hover:bg-rose-50 rounded-full cursor-pointer transition-colors"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        {confirmDeleteExpId === exp.id ? (
+                          <div className="flex items-center gap-1 bg-rose-50 border border-rose-200 rounded-full px-2 py-0.5">
+                            <button
+                              type="button"
+                              disabled={deletingId === exp.id}
+                              onClick={async () => {
+                                setDeletingId(exp.id);
+                                setConfirmDeleteExpId(null);
+                                try {
+                                  await onDeleteExpense(exp);
+                                } finally {
+                                  setDeletingId(null);
+                                }
+                              }}
+                              className="px-2 py-0.5 text-[11px] font-bold text-white bg-[#B91C1C] rounded-full cursor-pointer"
+                            >
+                              মুছুন
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteExpId(null)}
+                              className="px-1.5 py-0.5 text-[11px] font-bold text-slate-600 cursor-pointer"
+                            >
+                              না
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={deletingId === exp.id}
+                            onClick={() => setConfirmDeleteExpId(exp.id)}
+                            title="খরচ মুছে ফেলুন"
+                            className="p-1.5 text-slate-400 hover:text-[#B91C1C] hover:bg-rose-50 rounded-full cursor-pointer transition-colors"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
                       </div>
                     </div>
                   ))}

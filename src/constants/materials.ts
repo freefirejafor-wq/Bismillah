@@ -5,15 +5,58 @@ export interface MaterialPreset {
   units: string[];
 }
 
-export const CONSTRUCTION_MATERIALS: MaterialPreset[] = [
-  { id: 'ইট', label: 'ইট', defaultUnit: 'হাজার', units: ['হাজার', 'পিস', 'গাড়ি'] },
-  { id: 'বালু', label: 'বালু', defaultUnit: 'গাড়ি', units: ['গাড়ি', 'ফুট', 'ট্রলি'] },
-  { id: 'রড', label: 'রড', defaultUnit: 'কেজি', units: ['কেজি', 'টন', 'পিস'] },
-  { id: 'সিমেন্ট', label: 'সিমেন্ট', defaultUnit: 'বস্তা', units: ['বস্তা'] },
-  { id: 'কনক্রিট', label: 'কনক্রিট', defaultUnit: 'গাড়ি', units: ['গাড়ি', 'ফুট', 'ট্রলি'] },
-  { id: 'রিং', label: 'রিং', defaultUnit: 'পিস', units: ['পিস', 'সেট'] },
-  { id: 'অন্যান্য', label: 'অন্যান্য', defaultUnit: 'পিস', units: ['পিস', 'বস্তা', 'গাড়ি', 'কেজি'] },
+export const ALL_MATERIAL_UNITS: string[] = [
+  'পিস',
+  'কেজি',
+  'ফুট',
+  'লিটার',
+  'বস্তা',
+  'হাজার',
+  'গাড়ি',
+  'ট্রলি',
+  'টন',
+  'সেট',
+  'মিটার',
+  'গজ',
+  'বর্গফুট',
+  'সিএফটি',
+  'ড্রাম',
+  'বোতল',
+  'প্যাকেট',
 ];
+
+export const CONSTRUCTION_MATERIALS: MaterialPreset[] = [
+  { id: 'ইট', label: 'ইট', defaultUnit: 'হাজার', units: ['হাজার', 'পিস', 'গাড়ি', 'ফুট'] },
+  { id: 'বালু', label: 'বালু', defaultUnit: 'গাড়ি', units: ['গাড়ি', 'ফুট', 'সিএফটি', 'ট্রলি'] },
+  { id: 'রড', label: 'রড', defaultUnit: 'কেজি', units: ['কেজি', 'টন', 'পিস', 'ফুট'] },
+  { id: 'সিমেন্ট', label: 'সিমেন্ট', defaultUnit: 'বস্তা', units: ['বস্তা', 'কেজি', 'পিস'] },
+  { id: 'কনক্রিট', label: 'কনক্রিট', defaultUnit: 'গাড়ি', units: ['গাড়ি', 'ফুট', 'সিএফটি', 'ট্রলি'] },
+  { id: 'রিং', label: 'রিং', defaultUnit: 'পিস', units: ['পিস', 'কেজি', 'সেট', 'ফুট'] },
+  { id: 'অন্যান্য', label: 'অন্যান্য', defaultUnit: 'পিস', units: ['পিস', 'কেজি', 'ফুট', 'লিটার', 'বস্তা', 'গাড়ি'] },
+];
+
+export function getUnitOptionsForMaterial(
+  materialId?: string,
+  currentUnit?: string
+): string[] {
+  const preset = materialId
+    ? CONSTRUCTION_MATERIALS.find((m) => m.id === materialId)
+    : undefined;
+  const combined = [
+    ...(currentUnit?.trim() ? [currentUnit.trim()] : []),
+    ...(preset?.units ?? []),
+    ...ALL_MATERIAL_UNITS,
+  ];
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const unit of combined) {
+    if (unit && !seen.has(unit)) {
+      seen.add(unit);
+      unique.push(unit);
+    }
+  }
+  return unique;
+}
 
 export const CEMENT_BRAND_PRESETS: string[] = [
   'শাহ সিমেন্ট',

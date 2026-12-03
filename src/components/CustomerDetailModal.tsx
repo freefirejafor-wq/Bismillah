@@ -1,8 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  Building2,
   Calendar,
   CalendarClock,
+  Check,
+  CheckCircle2,
+  Clock,
   FileText,
   MessageCircle,
   MessageSquare,
@@ -13,12 +17,14 @@ import {
   Trash2,
   Truck,
   Users,
+  X,
 } from 'lucide-react';
 import {
   CONSTRUCTION_MATERIALS,
   LABOR_CHARGE_LABEL,
   TRANSPORT_CHARGE_LABEL,
   formatMaterialSummary,
+  getUnitOptionsForMaterial,
   matchesStockCategory,
 } from '../constants/materials.ts';
 import type {
@@ -38,8 +44,10 @@ import {
   formatIsoDateDisplay,
   formatNumberText,
   formatSerial,
+  getAdvanceBalance,
   getAvatarTone,
   getBengaliInitial,
+  getCustomerAgingInfo,
   getPromiseDateStatus,
   getRemainingBalance,
   getTelHref,
@@ -55,12 +63,29 @@ interface CustomerDetailModalProps {
   halkhata: HalkhataSession;
   stockItems?: StockItem[];
   stockSellRates?: Record<string, number>;
+  materialUnits?: Record<string, string>;
   isClosed: boolean;
   creditLimit?: number;
   onUpdateCreditLimit?: (customerId: string, limit: number) => void;
   onClose: () => void;
   onSubmitTransaction: (payload: TransactionSubmitPayload) => Promise<void>;
   onSubmitTransactions?: (payloads: TransactionSubmitPayload[]) => Promise<void>;
+  onEditTransaction?: (
+    oldTx: Transaction,
+    updates: {
+      type: TransactionType;
+      amount: number;
+      dateStr: string;
+      note: string;
+      material?: string;
+      quantity?: string;
+      unit?: string;
+      unitPrice?: number;
+      stockItemId?: string;
+      siteName?: string;
+    },
+    customer: Customer
+  ) => Promise<void>;
   onDeleteTransaction: (tx: Transaction, customer: Customer) => Promise<void>;
   onEditCustomer: (customer: Customer) => void;
   onShowReceipt: (customer: Customer) => void;
@@ -79,7 +104,10 @@ interface MaterialRowState {
   manualAmount: boolean;
 }
 
-function createInitialMaterialRows(materialRates?: Record<string, number>): MaterialRowState[] {
+function createInitialMaterialRows(
+  materialRates?: Record<string, number>,
+  materialUnits?: Record<string, string>
+): MaterialRowState[] {
   return CONSTRUCTION_MATERIALS.map((mat) => {
     const defaultRate = materialRates?.[mat.id];
     return {
@@ -87,7 +115,7 @@ function createInitialMaterialRows(materialRates?: Record<string, number>): Mate
       stockItemId: '',
       customName: '',
       quantity: '',
-      unit: mat.defaultUnit,
+      unit: materialUnits?.[mat.id] || mat.defaultUnit,
       rate: typeof defaultRate === 'number' && defaultRate > 0 ? String(defaultRate) : '',
       amount: '',
       manualAmount: false,
@@ -102,12 +130,14 @@ export function CustomerDetailModal({
   halkhata,
   stockItems = [],
   stockSellRates = {},
+  materialUnits = {},
   isClosed,
   creditLimit = 0,
   onUpdateCreditLimit,
   onClose,
   onSubmitTransaction,
   onSubmitTransactions,
+  onEditTransaction,
   onDeleteTransaction,
   onEditCustomer,
   onShowReceipt,
@@ -116,18 +146,30 @@ export function CustomerDetailModal({
 }: CustomerDetailModalProps) {
   const fmt: NumeralFormat = shop.numeralFormat;
 
-  // Dual TallyKhata-style side-by-side inputs: "দিলাম/বেচা" (due_added) vs "পেলাম" (cash/bank)
-  const [activeSide, setActiveSide] = useState<'pelam' | 'dilam'>('pelam');
+  // 3-mode entry: "দিলাম/বেচা" (due_added), "পেলাম" (cash/bank), "ফেরত / ছাড়" (return/discount)
+  const [activeSide, setActiveSide] = useState<'pelam' | 'dilam' | 'adjust'>('pelam');
   const [paymentChannel, setPaymentChannel] = useState<'cash' | 'bank'>('cash');
+  const [adjustType, setAdjustType] = useState<'return' | 'discount'>('return');
   const [dilamText, setDilamText] = useState('');
   const [pelamText, setPelamText] = useState('');
+  const [adjustText, setAdjustText] = useState('');
+  const [returnMaterial, setReturnMaterial] = useState<string>(CONSTRUCTION_MATERIALS[0].id);
+  const [returnStockId, setReturnStockId] = useState('');
+  const [returnQty, setReturnQty] = useState('');
+  const [returnUnit, setReturnUnit] = useState<string>(
+    () => materialUnits?.[CONSTRUCTION_MATERIALS[0].id] || CONSTRUCTION_MATERIALS[0].defaultUnit
+  );
+  const [returnRate, setReturnRate] = useState('');
+  const [restoreStockOnReturn, setRestoreStockOnReturn] = useState(true);
+  const [siteInput, setSiteInput] = useState('');
+
   const [transportChargeText, setTransportChargeText] = useState('');
   const [laborChargeText, setLaborChargeText] = useState('');
   const [deductStockOnSale, setDeductStockOnSale] = useState(true);
 
   // Straight serial construction materials state (ইট → বালু → রড → সিমেন্ট → কনক্রিট → রিং → অন্যান্য)
   const [materialRows, setMaterialRows] = useState<MaterialRowState[]>(() =>
-    createInitialMaterialRows(shop.materialRates)
+    createInitialMaterialRows(shop.materialRates, materialUnits)
   );
 
   const [dateStr, setDateStr] = useState<string>('');
@@ -144,15 +186,39 @@ export function CustomerDetailModal({
   const [confirmDeleteTxId, setConfirmDeleteTxId] = useState<string | null>(null);
   const [deletingTxId, setDeletingTxId] = useState<string | null>(null);
 
+  // Inline Transaction Edit state
+  const [editingTxId, setEditingTxId] = useState<string | null>(null);
+  const [editTxType, setEditTxType] = useState<TransactionType>('cash');
+  const [editTxAmount, setEditTxAmount] = useState('');
+  const [editTxDate, setEditTxDate] = useState('');
+  const [editTxNote, setEditTxNote] = useState('');
+  const [editTxSite, setEditTxSite] = useState('');
+  const [editTxMaterial, setEditTxMaterial] = useState('');
+  const [editTxQty, setEditTxQty] = useState('');
+  const [editTxUnit, setEditTxUnit] = useState('');
+  const [editTxRate, setEditTxRate] = useState('');
+  const [savingTxEdit, setSavingTxEdit] = useState(false);
+
   useEffect(() => {
     if (!customer) return;
     setActiveSide('pelam');
     setPaymentChannel('cash');
+    setAdjustType('return');
     setDilamText('');
     setPelamText('');
+    setAdjustText('');
+    setReturnMaterial(CONSTRUCTION_MATERIALS[0].id);
+    setReturnStockId('');
+    setReturnQty('');
+    setReturnUnit(
+      materialUnits?.[CONSTRUCTION_MATERIALS[0].id] || CONSTRUCTION_MATERIALS[0].defaultUnit
+    );
+    setReturnRate('');
+    setRestoreStockOnReturn(true);
+    setSiteInput(customer.siteName ?? '');
     setTransportChargeText('');
     setLaborChargeText('');
-    setMaterialRows(createInitialMaterialRows(shop.materialRates));
+    setMaterialRows(createInitialMaterialRows(shop.materialRates, materialUnits));
     setDateStr(getTodayDateLabel(fmt));
     setNote('');
     setSendSmsAfterSave(false);
@@ -160,9 +226,10 @@ export function CustomerDetailModal({
     setFeedback(null);
     setError(null);
     setConfirmDeleteTxId(null);
+    setEditingTxId(null);
   }, [customer?.id, fmt]);
 
-  // Sync updated shop default market rates live into the serial table
+  // Sync updated shop default market rates & default units live into the serial table
   useEffect(() => {
     if (!customer) return;
     setMaterialRows((prev) =>
@@ -171,20 +238,26 @@ export function CustomerDetailModal({
         const nextRateStr =
           typeof nextDefault === 'number' && nextDefault > 0 ? String(nextDefault) : '';
         const qNum = Number(toEnDigits(row.quantity).replace(/[^\d.]/g, ''));
+        const nextUnit =
+          !row.stockItemId && !row.quantity.trim() && materialUnits?.[row.id]
+            ? materialUnits[row.id]
+            : row.unit;
         if (!row.manualAmount && Number.isFinite(qNum) && qNum > 0 && nextDefault && nextDefault > 0) {
           return {
             ...row,
+            unit: nextUnit,
             rate: nextRateStr,
             amount: String(Math.round(qNum * nextDefault)),
           };
         }
         return {
           ...row,
+          unit: nextUnit,
           rate: nextRateStr,
         };
       })
     );
-  }, [shop.materialRates, customer?.id]);
+  }, [shop.materialRates, materialUnits, customer?.id]);
 
   const customerTransactions = useMemo(() => {
     if (!customer) return [];
@@ -252,7 +325,7 @@ export function CustomerDetailModal({
           } else {
             const preset = CONSTRUCTION_MATERIALS.find((m) => m.id === rowId);
             const fallbackRate = shop.materialRates?.[rowId];
-            if (preset) next.unit = preset.defaultUnit;
+            if (preset) next.unit = materialUnits?.[rowId] || preset.defaultUnit;
             next.rate = typeof fallbackRate === 'number' && fallbackRate > 0 ? String(fallbackRate) : '';
           }
         }
@@ -276,7 +349,7 @@ export function CustomerDetailModal({
   };
 
   const resetMaterialRows = () => {
-    setMaterialRows(createInitialMaterialRows(shop.materialRates));
+    setMaterialRows(createInitialMaterialRows(shop.materialRates, materialUnits));
     setDilamText('');
     setTransportChargeText('');
     setLaborChargeText('');
@@ -326,18 +399,31 @@ export function CustomerDetailModal({
   const extraChargesTotal = transportAmount + laborAmount;
   const directDilamAmount = parseFlexibleNumber(dilamText);
 
-  const entryType: TransactionType = activeSide === 'dilam' ? 'due_added' : paymentChannel;
+  const entryType: TransactionType =
+    activeSide === 'dilam'
+      ? 'due_added'
+      : activeSide === 'adjust'
+      ? adjustType
+      : paymentChannel;
   const parsedAmount =
     activeSide === 'dilam'
       ? (filledMaterialRows.length > 0 ? materialsTotal : directDilamAmount) + extraChargesTotal
+      : activeSide === 'adjust'
+      ? parseFlexibleNumber(adjustText)
       : parseFlexibleNumber(pelamText);
 
   const currentRemaining = getRemainingBalance(customer);
+  const currentAdvance = getAdvanceBalance(customer);
   const nextCashPaid = entryType === 'cash' ? customer.cashPaid + parsedAmount : customer.cashPaid;
   const nextBankPaid = entryType === 'bank' ? customer.bankPaid + parsedAmount : customer.bankPaid;
   const nextTotalDue =
-    entryType === 'due_added' ? customer.totalDue + parsedAmount : customer.totalDue;
+    entryType === 'due_added'
+      ? customer.totalDue + parsedAmount
+      : entryType === 'return' || entryType === 'discount'
+      ? Math.max(0, customer.totalDue - parsedAmount)
+      : customer.totalDue;
   const nextRemaining = Math.max(0, nextTotalDue - nextCashPaid - nextBankPaid);
+  const nextAdvance = Math.max(0, nextCashPaid + nextBankPaid - nextTotalDue);
 
   const selectedMaterialsSummaryLabel = (() => {
     const names = filledMaterialRows.map((r) => r.displayName);
@@ -403,6 +489,7 @@ export function CustomerDetailModal({
               unitPrice: cleanRate > 0 ? cleanRate : undefined,
               stockItemId: row.pickedStock?.id,
               skipStockDeduct: !deductStockOnSale,
+              ...(siteInput.trim() ? { siteName: siteInput.trim().slice(0, 100) } : {}),
             });
           });
         } else if (directDilamAmount > 0) {
@@ -412,6 +499,7 @@ export function CustomerDetailModal({
             amount: directDilamAmount,
             dateStr: finalDateStr,
             note: userNote.slice(0, 200),
+            ...(siteInput.trim() ? { siteName: siteInput.trim().slice(0, 100) } : {}),
           });
         }
 
@@ -424,6 +512,7 @@ export function CustomerDetailModal({
             note: userNote ? `${TRANSPORT_CHARGE_LABEL} — ${userNote}`.slice(0, 200) : TRANSPORT_CHARGE_LABEL,
             material: TRANSPORT_CHARGE_LABEL,
             skipStockDeduct: true,
+            ...(siteInput.trim() ? { siteName: siteInput.trim().slice(0, 100) } : {}),
           });
         }
 
@@ -436,6 +525,7 @@ export function CustomerDetailModal({
             note: userNote ? `${LABOR_CHARGE_LABEL} — ${userNote}`.slice(0, 200) : LABOR_CHARGE_LABEL,
             material: LABOR_CHARGE_LABEL,
             skipStockDeduct: true,
+            ...(siteInput.trim() ? { siteName: siteInput.trim().slice(0, 100) } : {}),
           });
         }
 
@@ -455,6 +545,50 @@ export function CustomerDetailModal({
         setFeedback(
           `${formatAmount(parsedAmount, fmt)} ৳ (${labelList || 'বাকি'} দিলাম) আগের হিসাবের সাথে যোগ হয়েছে।`
         );
+      } else if (activeSide === 'adjust') {
+        const pickedReturnStock = returnStockId
+          ? stockItems.find((s) => s.id === returnStockId)
+          : undefined;
+        const resolvedReturnMat = pickedReturnStock ? pickedReturnStock.label : returnMaterial;
+        const cleanReturnQty = returnQty.trim().slice(0, 30);
+        const cleanReturnRate = parseFlexibleNumber(returnRate);
+        const autoReturnSummary =
+          adjustType === 'return'
+            ? formatMaterialSummary({
+                material: resolvedReturnMat,
+                quantity: cleanReturnQty,
+                unit: returnUnit,
+                unitPrice: cleanReturnRate,
+              })
+            : 'হিসাব ছাড় / মওকুফ';
+        const combinedNote =
+          userNote && autoReturnSummary
+            ? `${autoReturnSummary} — ${userNote}`.slice(0, 200)
+            : (userNote || autoReturnSummary).slice(0, 200);
+
+        await onSubmitTransaction({
+          customer,
+          type: adjustType,
+          amount: parsedAmount,
+          dateStr: finalDateStr,
+          note: combinedNote,
+          ...(adjustType === 'return'
+            ? {
+                material: resolvedReturnMat,
+                quantity: cleanReturnQty || undefined,
+                unit: cleanReturnQty ? returnUnit.trim().slice(0, 20) : undefined,
+                unitPrice: cleanReturnRate > 0 ? cleanReturnRate : undefined,
+                stockItemId: pickedReturnStock?.id,
+                skipStockDeduct: !restoreStockOnReturn,
+              }
+            : {}),
+          ...(siteInput.trim() ? { siteName: siteInput.trim().slice(0, 100) } : {}),
+        });
+        setFeedback(
+          `${formatAmount(parsedAmount, fmt)} ৳ (${
+            adjustType === 'return' ? 'মাল ফেরত' : 'ছাড় / মওকুফ'
+          }) হিসাব থেকে সমন্বয় হয়েছে।`
+        );
       } else {
         await onSubmitTransaction({
           customer,
@@ -462,6 +596,9 @@ export function CustomerDetailModal({
           amount: parsedAmount,
           dateStr: finalDateStr,
           note: userNote.slice(0, 200),
+          ...(entryType === 'due_added' && siteInput.trim()
+            ? { siteName: siteInput.trim().slice(0, 100) }
+            : {}),
         });
 
         const actionLabel =
@@ -492,6 +629,9 @@ export function CustomerDetailModal({
 
       setDilamText('');
       setPelamText('');
+      setAdjustText('');
+      setReturnQty('');
+      setReturnRate('');
       setTransportChargeText('');
       setLaborChargeText('');
       setMaterialRows(createInitialMaterialRows(shop.materialRates));
@@ -500,6 +640,56 @@ export function CustomerDetailModal({
       setError(err instanceof Error ? err.message : 'লেনদেন সেভ করা যায়নি।');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const startEditTx = (tx: Transaction) => {
+    setConfirmDeleteTxId(null);
+    setEditingTxId(tx.id);
+    setEditTxType(tx.type);
+    setEditTxAmount(String(tx.amount));
+    setEditTxDate(tx.dateStr);
+    setEditTxNote(tx.note || '');
+    setEditTxSite(tx.siteName || '');
+    setEditTxMaterial(tx.material || '');
+    setEditTxQty(tx.quantity || '');
+    setEditTxUnit(tx.unit || '');
+    setEditTxRate(tx.unitPrice ? String(tx.unitPrice) : '');
+    setError(null);
+  };
+
+  const handleSaveEditTx = async (oldTx: Transaction) => {
+    if (!onEditTransaction) return;
+    const amt = parseFlexibleNumber(editTxAmount);
+    if (amt <= 0) {
+      setError('সঠিক টাকার পরিমাণ লিখুন।');
+      return;
+    }
+    setSavingTxEdit(true);
+    setError(null);
+    try {
+      await onEditTransaction(
+        oldTx,
+        {
+          type: editTxType,
+          amount: amt,
+          dateStr: editTxDate.trim() || getTodayDateLabel(fmt),
+          note: editTxNote.trim(),
+          material: editTxMaterial.trim() || undefined,
+          quantity: editTxQty.trim() || undefined,
+          unit: editTxUnit.trim() || undefined,
+          unitPrice: parseFlexibleNumber(editTxRate) || undefined,
+          stockItemId: oldTx.stockItemId,
+          siteName: editTxSite.trim() || undefined,
+        },
+        customer
+      );
+      setEditingTxId(null);
+      setFeedback('লেনদেনটি আপডেট করা হয়েছে এবং হিসাব সমন্বয় হয়েছে।');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'লেনদেন আপডেট করা যায়নি।');
+    } finally {
+      setSavingTxEdit(false);
     }
   };
 
@@ -517,6 +707,7 @@ export function CustomerDetailModal({
     }
   };
 
+  const agingInfo = getCustomerAgingInfo(customer, transactions, fmt);
   const telHref = getTelHref(customer.mobile);
   const smsHref = buildSmsReminderUrl(customer, shop.shopName, halkhata.dateLabel);
   const waHref = buildWhatsAppReminderUrl(customer, shop.shopName, halkhata.dateLabel);
@@ -550,9 +741,17 @@ export function CustomerDetailModal({
             </div>
 
             <div className="min-w-0">
-              <h2 className="font-display-bn text-base sm:text-lg font-bold text-slate-900 truncate leading-tight">
-                {customer.name}
-              </h2>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <h2 className="font-display-bn text-base sm:text-lg font-bold text-slate-900 truncate leading-tight">
+                  {customer.name}
+                </h2>
+                {customer.siteName && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-800 border border-indigo-200">
+                    <Building2 className="w-2.5 h-2.5" />
+                    <span>{customer.siteName}</span>
+                  </span>
+                )}
+              </div>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 font-mono-num mt-0.5">
                 <span>নং {formatSerial(customer.serialNo, fmt)}</span>
                 {customer.address && (
@@ -634,19 +833,53 @@ export function CustomerDetailModal({
         </div>
 
         {/* Balance Strip + স্টেটমেন্ট PDF Button */}
-        <div className="px-5 py-3.5 bg-slate-50/90 border-b border-slate-200/80 flex items-center justify-between gap-3 shrink-0">
+        <div
+          className={`px-5 py-3.5 border-b border-slate-200/80 flex items-center justify-between gap-3 shrink-0 ${
+            currentRemaining === 0 ? 'bg-emerald-50/75' : 'bg-slate-50/90'
+          }`}
+        >
           <div className="space-y-0.5">
-            <div className="flex items-baseline gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-semibold text-slate-600">
-                {currentRemaining > 0 ? 'পাবো' : 'পরিশোধ'}
+                {currentAdvance > 0 ? 'অগ্রিম জমা' : currentRemaining > 0 ? 'পাবো' : 'পরিশোধ'}
               </span>
               <span
                 className={`text-xl sm:text-2xl font-bold font-mono-num ${
-                  currentRemaining > 0 ? 'text-[#B91C1C]' : 'text-emerald-700'
+                  currentAdvance > 0
+                    ? 'text-sky-700'
+                    : currentRemaining > 0
+                    ? 'text-[#B91C1C]'
+                    : 'text-emerald-700'
                 }`}
               >
-                ৳ {formatAmount(currentRemaining, fmt)}
+                ৳ {formatAmount(currentAdvance > 0 ? currentAdvance : currentRemaining, fmt)}
               </span>
+              {currentRemaining === 0 && (
+                <span
+                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                    currentAdvance > 0
+                      ? 'bg-sky-100 text-sky-800 border border-sky-200'
+                      : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                  }`}
+                >
+                  <CheckCircle2 className="w-3 h-3" />
+                  <span>{currentAdvance > 0 ? 'অগ্রিমসহ পরিশোধিত' : 'সম্পূর্ণ পরিশোধিত'}</span>
+                </span>
+              )}
+              {currentRemaining > 0 && agingInfo.bucket && (
+                <span
+                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold font-mono-num ${
+                    agingInfo.bucket === '90+'
+                      ? 'bg-rose-100 text-[#991B1B] border border-rose-200'
+                      : agingInfo.bucket === '60+'
+                      ? 'bg-orange-100 text-orange-800 border border-orange-200'
+                      : 'bg-amber-100 text-amber-800 border border-amber-200'
+                  }`}
+                >
+                  <Clock className="w-3 h-3" />
+                  <span>বকেয়া বয়স: {agingInfo.label}</span>
+                </span>
+              )}
             </div>
             <p className="text-[11px] text-slate-500 font-mono-num">
               পাওনা {formatAmount(customer.totalDue, fmt)} ৳ · নগদ{' '}
@@ -805,77 +1038,296 @@ export function CustomerDetailModal({
         <div className="overflow-y-auto flex-1 divide-y divide-slate-200/75">
           {!isClosed && (
             <form onSubmit={handleSubmit} className="p-5 space-y-4">
-              {/* Split Dual Input Row: দিলাম/বেচা vs পেলাম */}
-              <div className="grid grid-cols-2 gap-3">
-                <div
-                  onClick={() => setActiveSide('dilam')}
-                  className={`rounded-2xl border-2 px-3.5 py-2.5 transition-all cursor-text ${
-                    activeSide === 'dilam'
-                      ? 'border-[#B91C1C] bg-rose-50/85 shadow-[0_6px_20px_rgba(185,28,28,0.10)]'
-                      : 'border-slate-200 bg-white/80 hover:border-slate-300'
-                  }`}
-                >
-                  <label className="block text-[11px] font-bold text-[#991B1B] mb-0.5">
-                    + নতুন বাকি / মাল নিলে
-                  </label>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-lg font-bold text-[#B91C1C]">৳</span>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      value={
-                        filledMaterialRows.length > 0
-                          ? formatAmount(materialsTotal, fmt)
-                          : dilamText
-                      }
-                      readOnly={filledMaterialRows.length > 0}
-                      onFocus={() => setActiveSide('dilam')}
-                      onChange={(e) => {
-                        setActiveSide('dilam');
-                        setPelamText('');
-                        setDilamText(e.target.value);
-                      }}
-                      placeholder="নতুন বাকি লিখুন"
-                      className="w-full text-base sm:text-lg font-bold text-slate-900 placeholder:text-slate-400 bg-transparent focus:outline-none font-mono-num"
-                    />
-                  </div>
-                  <p className="text-[10px] text-[#991B1B]/80 font-medium mt-0.5">
-                    আগের টাকার সাথে যোগ হবে
-                  </p>
-                </div>
-
-                <div
-                  onClick={() => setActiveSide('pelam')}
-                  className={`rounded-2xl border-2 px-3.5 py-2.5 transition-all cursor-text ${
-                    activeSide === 'pelam'
-                      ? 'border-emerald-600 bg-emerald-50/85 shadow-[0_6px_20px_rgba(5,150,105,0.10)]'
-                      : 'border-slate-200 bg-white/80 hover:border-slate-300'
-                  }`}
-                >
-                  <label className="block text-[11px] font-bold text-emerald-700 mb-0.5">
-                    + টাকা জমা দিলে
-                  </label>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-lg font-bold text-emerald-700">৳</span>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      value={pelamText}
-                      onFocus={() => setActiveSide('pelam')}
-                      onChange={(e) => {
-                        setActiveSide('pelam');
-                        setDilamText('');
-                        setPelamText(e.target.value);
-                      }}
-                      placeholder="নতুন জমা লিখুন"
-                      className="w-full text-base sm:text-lg font-bold text-slate-900 placeholder:text-slate-400 bg-transparent focus:outline-none font-mono-num"
-                    />
-                  </div>
-                  <p className="text-[10px] text-emerald-700/80 font-medium mt-0.5">
-                    আগের জমার সাথে যোগ হবে
-                  </p>
+              {/* Split Dual Input Row + 3rd Mode Toggle (ফেরত / ছাড়) */}
+              <div className="flex items-center justify-between gap-2">
+                <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 border border-slate-200/80 rounded-full text-xs font-bold w-full">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveSide('dilam');
+                      setPelamText('');
+                      setAdjustText('');
+                    }}
+                    className={`py-1.5 px-2 rounded-full cursor-pointer transition-all ${
+                      activeSide === 'dilam'
+                        ? 'glass-btn-crimson text-white'
+                        : 'text-[#991B1B] hover:bg-rose-50'
+                    }`}
+                  >
+                    + দিলাম / বাকি
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveSide('pelam');
+                      setDilamText('');
+                      setAdjustText('');
+                    }}
+                    className={`py-1.5 px-2 rounded-full cursor-pointer transition-all ${
+                      activeSide === 'pelam'
+                        ? 'bg-emerald-600 text-white shadow-sm'
+                        : 'text-emerald-700 hover:bg-emerald-50'
+                    }`}
+                  >
+                    + টাকা পেলাম
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveSide('adjust');
+                      setDilamText('');
+                      setPelamText('');
+                    }}
+                    className={`py-1.5 px-2 rounded-full cursor-pointer transition-all ${
+                      activeSide === 'adjust'
+                        ? 'bg-amber-600 text-white shadow-sm'
+                        : 'text-amber-800 hover:bg-amber-50'
+                    }`}
+                  >
+                    ফেরত / ছাড়
+                  </button>
                 </div>
               </div>
+
+              {activeSide !== 'adjust' ? (
+                <div className="grid grid-cols-2 gap-3">
+                  <div
+                    onClick={() => setActiveSide('dilam')}
+                    className={`rounded-2xl border-2 px-3.5 py-2.5 transition-all cursor-text ${
+                      activeSide === 'dilam'
+                        ? 'border-[#B91C1C] bg-rose-50/85 shadow-[0_6px_20px_rgba(185,28,28,0.10)]'
+                        : 'border-slate-200 bg-white/80 hover:border-slate-300'
+                    }`}
+                  >
+                    <label className="block text-[11px] font-bold text-[#991B1B] mb-0.5">
+                      + নতুন বাকি / মাল নিলে
+                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-lg font-bold text-[#B91C1C]">৳</span>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={
+                          filledMaterialRows.length > 0
+                            ? formatAmount(materialsTotal, fmt)
+                            : dilamText
+                        }
+                        readOnly={filledMaterialRows.length > 0}
+                        onFocus={() => setActiveSide('dilam')}
+                        onChange={(e) => {
+                          setActiveSide('dilam');
+                          setPelamText('');
+                          setDilamText(e.target.value);
+                        }}
+                        placeholder="নতুন বাকি লিখুন"
+                        className="w-full text-base sm:text-lg font-bold text-slate-900 placeholder:text-slate-400 bg-transparent focus:outline-none font-mono-num"
+                      />
+                    </div>
+                    <p className="text-[10px] text-[#991B1B]/80 font-medium mt-0.5">
+                      আগের টাকার সাথে যোগ হবে
+                    </p>
+                  </div>
+
+                  <div
+                    onClick={() => setActiveSide('pelam')}
+                    className={`rounded-2xl border-2 px-3.5 py-2.5 transition-all cursor-text ${
+                      activeSide === 'pelam'
+                        ? 'border-emerald-600 bg-emerald-50/85 shadow-[0_6px_20px_rgba(5,150,105,0.10)]'
+                        : 'border-slate-200 bg-white/80 hover:border-slate-300'
+                    }`}
+                  >
+                    <label className="block text-[11px] font-bold text-emerald-700 mb-0.5">
+                      + টাকা জমা দিলে
+                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-lg font-bold text-emerald-700">৳</span>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={pelamText}
+                        onFocus={() => setActiveSide('pelam')}
+                        onChange={(e) => {
+                          setActiveSide('pelam');
+                          setDilamText('');
+                          setPelamText(e.target.value);
+                        }}
+                        placeholder="নতুন জমা লিখুন"
+                        className="w-full text-base sm:text-lg font-bold text-slate-900 placeholder:text-slate-400 bg-transparent focus:outline-none font-mono-num"
+                      />
+                    </div>
+                    <p className="text-[10px] text-emerald-700/80 font-medium mt-0.5">
+                      আগের জমার সাথে যোগ হবে
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-2xl border-2 border-amber-400 bg-amber-50/75 p-3.5 space-y-3">
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setAdjustType('return')}
+                      className={`py-2 px-3 rounded-xl text-xs font-bold cursor-pointer transition-all ${
+                        adjustType === 'return'
+                          ? 'bg-amber-600 text-white shadow-sm'
+                          : 'bg-white/90 text-amber-900 border border-amber-200'
+                      }`}
+                    >
+                      মাল ফেরত (স্টকে ফিরবে)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAdjustType('discount')}
+                      className={`py-2 px-3 rounded-xl text-xs font-bold cursor-pointer transition-all ${
+                        adjustType === 'discount'
+                          ? 'bg-purple-600 text-white shadow-sm'
+                          : 'bg-white/90 text-purple-900 border border-purple-200'
+                      }`}
+                    >
+                      ছাড় / মওকুফ (বাকি কমবে)
+                    </button>
+                  </div>
+
+                  {adjustType === 'return' && (
+                    <div className="space-y-2.5 bg-white/85 rounded-xl p-3 border border-amber-200/90">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                            মালামাল
+                          </label>
+                          <select
+                            value={returnMaterial}
+                            onChange={(e) => {
+                              const id = e.target.value;
+                              setReturnMaterial(id);
+                              setReturnStockId('');
+                              const preset = CONSTRUCTION_MATERIALS.find((m) => m.id === id);
+                              if (preset) setReturnUnit(materialUnits?.[id] || preset.defaultUnit);
+                            }}
+                            className="w-full px-2 py-2 text-xs font-bold glass-input rounded-xl focus:outline-none"
+                          >
+                            {CONSTRUCTION_MATERIALS.map((m) => (
+                              <option key={m.id} value={m.id}>
+                                {m.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                            ফেরত পরিমাণ
+                          </label>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            value={returnQty}
+                            onChange={(e) => {
+                              const q = e.target.value;
+                              setReturnQty(q);
+                              const qNum = Number(toEnDigits(q).replace(/[^\d.]/g, ''));
+                              const rNum = Number(toEnDigits(returnRate).replace(/[^\d.]/g, ''));
+                              if (Number.isFinite(qNum) && qNum > 0 && Number.isFinite(rNum) && rNum > 0) {
+                                setAdjustText(String(Math.round(qNum * rNum)));
+                              }
+                            }}
+                            placeholder="০"
+                            className="w-full px-2.5 py-2 text-xs glass-input rounded-xl font-mono-num focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                            দর (৳)
+                          </label>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            value={returnRate}
+                            onChange={(e) => {
+                              const r = e.target.value;
+                              setReturnRate(r);
+                              const qNum = Number(toEnDigits(returnQty).replace(/[^\d.]/g, ''));
+                              const rNum = Number(toEnDigits(r).replace(/[^\d.]/g, ''));
+                              if (Number.isFinite(qNum) && qNum > 0 && Number.isFinite(rNum) && rNum > 0) {
+                                setAdjustText(String(Math.round(qNum * rNum)));
+                              }
+                            }}
+                            placeholder="দর"
+                            className="w-full px-2.5 py-2 text-xs glass-input rounded-xl font-mono-num focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                            একক
+                          </label>
+                          <select
+                            value={returnUnit}
+                            onChange={(e) => setReturnUnit(e.target.value)}
+                            aria-label="ফেরত একক"
+                            className="w-full px-2 py-2 text-xs font-semibold glass-input rounded-xl focus:outline-none"
+                          >
+                            {getUnitOptionsForMaterial(returnMaterial, returnUnit).map((u) => (
+                              <option key={u} value={u}>
+                                {u}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      {stockItems.filter((s) => matchesStockCategory(s, returnMaterial)).length > 0 && (
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <select
+                            value={returnStockId}
+                            onChange={(e) => {
+                              const id = e.target.value;
+                              setReturnStockId(id);
+                              const stk = stockItems.find((s) => s.id === id);
+                              if (stk) setReturnUnit(stk.unit);
+                            }}
+                            className="px-2.5 py-1.5 text-[11px] font-bold text-sky-900 bg-sky-50 border border-sky-200 rounded-xl focus:outline-none"
+                          >
+                            <option value="">সাধারণ {returnMaterial} (ব্র্যান্ড/স্টক বাছুন)</option>
+                            {stockItems
+                              .filter((s) => matchesStockCategory(s, returnMaterial))
+                              .map((stk) => (
+                                <option key={stk.id} value={stk.id}>
+                                  {stk.label} — স্টক {formatNumberText(stk.quantity, fmt)} {stk.unit}
+                                </option>
+                              ))}
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => setRestoreStockOnReturn((v) => !v)}
+                            className={`px-2.5 py-1 rounded-full text-[10px] font-bold cursor-pointer border ${
+                              restoreStockOnReturn
+                                ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                                : 'bg-slate-100 text-slate-600 border-slate-300'
+                            }`}
+                          >
+                            {restoreStockOnReturn ? '✓ স্টকে ফেরত যোগ হবে' : 'স্টকে যোগ করবেন না'}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      {adjustType === 'return' ? 'ফেরত মালের মোট টাকা (৳)' : 'ছাড় / মওকুফ টাকা (৳)'}
+                    </label>
+                    <div className="flex items-center gap-1.5 px-3 py-2 bg-white border border-amber-300 rounded-xl">
+                      <span className="text-base font-bold text-amber-700">৳</span>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={adjustText}
+                        onChange={(e) => setAdjustText(e.target.value)}
+                        placeholder="টাকার পরিমাণ লিখুন"
+                        className="w-full text-base font-bold text-slate-900 bg-transparent focus:outline-none font-mono-num"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {/* Payment Channel Selector (when পেলাম active) */}
               {activeSide === 'pelam' && (
@@ -1021,26 +1473,20 @@ export function CustomerDetailModal({
                                 </span>
                               </div>
                               <div className="pl-3.5 mt-0.5 flex flex-wrap items-center gap-1">
-                                {preset.units.length > 1 ? (
-                                  <select
-                                    value={row.unit}
-                                    onChange={(e) =>
-                                      updateMaterialRow(preset.id, 'unit', e.target.value)
-                                    }
-                                    aria-label={`${preset.label} একক`}
-                                    className="text-[10px] sm:text-[11px] font-medium text-slate-700 glass-input rounded-md px-1 py-0.5 focus:outline-none focus:border-[#B91C1C]"
-                                  >
-                                    {preset.units.map((u) => (
-                                      <option key={u} value={u}>
-                                        {u}
-                                      </option>
-                                    ))}
-                                  </select>
-                                ) : (
-                                  <span className="text-[10px] sm:text-[11px] text-slate-500">
-                                    {row.unit}
-                                  </span>
-                                )}
+                                <select
+                                  value={row.unit}
+                                  onChange={(e) =>
+                                    updateMaterialRow(preset.id, 'unit', e.target.value)
+                                  }
+                                  aria-label={`${preset.label} একক`}
+                                  className="text-[10px] sm:text-[11px] font-medium text-slate-700 glass-input rounded-md px-1 py-0.5 focus:outline-none focus:border-[#B91C1C]"
+                                >
+                                  {getUnitOptionsForMaterial(preset.id, row.unit).map((u) => (
+                                    <option key={u} value={u}>
+                                      {u}
+                                    </option>
+                                  ))}
+                                </select>
                                 {pickedStock && (
                                   <span
                                     className={`text-[10px] font-mono-num font-bold px-1.5 py-0.5 rounded-md ${
@@ -1234,6 +1680,20 @@ export function CustomerDetailModal({
                 </div>
               )}
 
+              {(activeSide === 'dilam' || (activeSide === 'adjust' && adjustType === 'return')) && (
+                <div className="flex items-center gap-2.5 px-3.5 py-2.5 glass-input focus-within:border-[#B91C1C] rounded-2xl">
+                  <Building2 className="w-4 h-4 text-slate-400 shrink-0" />
+                  <input
+                    type="text"
+                    value={siteInput}
+                    onChange={(e) => setSiteInput(e.target.value)}
+                    placeholder="প্রজেক্ট / সাইট / রাজমিস্ত্রির নাম (ঐচ্ছিক)"
+                    maxLength={100}
+                    className="w-full text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 bg-transparent focus:outline-none"
+                  />
+                </div>
+              )}
+
               {/* Floating-Label "বিবরণ" Glass Input Box */}
               <div className="space-y-1">
                 <label className="block text-[11px] font-bold text-[#991B1B] pl-1">বিবরণ</label>
@@ -1246,6 +1706,10 @@ export function CustomerDetailModal({
                     placeholder={
                       activeSide === 'dilam'
                         ? 'যেমন: ১নং ইট, ট্রাক ভাড়াসহ...'
+                        : activeSide === 'adjust'
+                        ? adjustType === 'return'
+                          ? 'যেমন: অবশিষ্ট রড/সিমেন্ট ফেরত...'
+                          : 'যেমন: চূড়ান্ত হিসাব ছাড়...'
                         : 'যেমন: হালখাতা নগদ জমা বা বিকাশ নং...'
                     }
                     maxLength={140}
@@ -1334,16 +1798,39 @@ export function CustomerDetailModal({
                       <strong className="text-slate-900">{formatAmount(nextTotalDue, fmt)} ৳</strong>
                     </span>
                   )}
+                  {(entryType === 'return' || entryType === 'discount') && (
+                    <span>
+                      আগের পাওনা <strong className="text-slate-900">{formatAmount(customer.totalDue, fmt)}</strong> −{' '}
+                      {entryType === 'return' ? 'মাল ফেরত' : 'ছাড়/মওকুফ'}{' '}
+                      <strong className={entryType === 'return' ? 'text-amber-700' : 'text-purple-700'}>
+                        {formatAmount(parsedAmount, fmt)}
+                      </strong>{' '}
+                      = নিট পাওনা{' '}
+                      <strong className="text-slate-900">{formatAmount(nextTotalDue, fmt)} ৳</strong>
+                    </span>
+                  )}
                 </div>
                 <div className="font-mono-num text-slate-600 shrink-0">
-                  নতুন পাবো:{' '}
-                  <strong
-                    className={`text-sm ${
-                      nextRemaining > 0 ? 'text-[#B91C1C]' : 'text-emerald-700'
-                    }`}
-                  >
-                    ৳ {formatAmount(nextRemaining, fmt)}
-                  </strong>
+                  {nextAdvance > 0 ? (
+                    <>
+                      অগ্রিম জমা:{' '}
+                      <strong className="text-sm text-sky-700">
+                        ৳ {formatAmount(nextAdvance, fmt)}
+                      </strong>
+                    </>
+                  ) : (
+                    <>
+                      নতুন পাবো:{' '}
+                      <strong
+                        className={`text-sm ${
+                          nextRemaining > 0 ? 'text-[#B91C1C]' : 'text-emerald-700'
+                        }`}
+                      >
+                        ৳ {formatAmount(nextRemaining, fmt)}
+                        {nextRemaining === 0 && parsedAmount > 0 ? ' (✓ পরিশোধ)' : ''}
+                      </strong>
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -1365,6 +1852,10 @@ export function CustomerDetailModal({
                 className={`w-full py-3.5 text-sm sm:text-base font-bold text-white rounded-full transition-all cursor-pointer disabled:opacity-40 ${
                   activeSide === 'dilam'
                     ? 'glass-btn-crimson'
+                    : activeSide === 'adjust'
+                    ? adjustType === 'return'
+                      ? 'bg-amber-600 hover:bg-amber-700 shadow-lg'
+                      : 'bg-purple-600 hover:bg-purple-700 shadow-lg'
                     : 'bg-emerald-600 hover:bg-emerald-700 shadow-lg'
                 }`}
               >
@@ -1376,6 +1867,10 @@ export function CustomerDetailModal({
                     : filledMaterialRows.length === 1
                     ? `নিশ্চিত করুন (${filledMaterialRows[0].displayName} আগের হিসাবের সাথে যোগ)`
                     : 'নিশ্চিত করুন (আগের টাকার সাথে যোগ)'
+                  : activeSide === 'adjust'
+                  ? adjustType === 'return'
+                    ? 'নিশ্চিত করুন (মাল ফেরত সমন্বয়)'
+                    : 'নিশ্চিত করুন (ছাড় / মওকুফ সমন্বয়)'
                   : paymentChannel === 'cash'
                   ? 'নিশ্চিত করুন (নগদ জমা যোগ)'
                   : 'নিশ্চিত করুন (ব্যাংক/বিকাশ জমা যোগ)'}
@@ -1448,19 +1943,134 @@ export function CustomerDetailModal({
                   const matText = formatMaterialSummary(tx);
                   const isDue = tx.type === 'due_added';
                   const isCash = tx.type === 'cash';
+                  const isReturn = tx.type === 'return';
+                  const isDiscount = tx.type === 'discount';
+                  const isEditingThis = editingTxId === tx.id;
+
+                  if (isEditingThis) {
+                    return (
+                      <div key={tx.id} className="p-3.5 bg-amber-50/75 space-y-2.5">
+                        <div className="grid grid-cols-3 gap-2">
+                          <select
+                            value={editTxType}
+                            onChange={(e) => setEditTxType(e.target.value as TransactionType)}
+                            className="px-2 py-1.5 text-xs font-bold glass-input rounded-xl focus:outline-none"
+                          >
+                            <option value="due_added">দিলাম / বাকি</option>
+                            <option value="cash">নগদ পেলাম</option>
+                            <option value="bank">ব্যাংক/বিকাশ</option>
+                            <option value="return">মাল ফেরত</option>
+                            <option value="discount">ছাড়/মওকুফ</option>
+                          </select>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            value={editTxAmount}
+                            onChange={(e) => setEditTxAmount(e.target.value)}
+                            placeholder="টাকা"
+                            className="px-2.5 py-1.5 text-xs font-bold glass-input rounded-xl font-mono-num focus:outline-none"
+                          />
+                          <input
+                            type="text"
+                            value={editTxDate}
+                            onChange={(e) => setEditTxDate(e.target.value)}
+                            placeholder="তারিখ"
+                            className="px-2.5 py-1.5 text-xs glass-input rounded-xl font-mono-num focus:outline-none"
+                          />
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                          <input
+                            type="text"
+                            value={editTxMaterial}
+                            onChange={(e) => setEditTxMaterial(e.target.value)}
+                            placeholder="মালামাল (ঐচ্ছিক)"
+                            className="px-2.5 py-1.5 text-xs glass-input rounded-xl focus:outline-none"
+                          />
+                          <input
+                            type="text"
+                            value={editTxQty}
+                            onChange={(e) => setEditTxQty(e.target.value)}
+                            placeholder="পরিমাণ"
+                            className="px-2.5 py-1.5 text-xs glass-input rounded-xl font-mono-num focus:outline-none"
+                          />
+                          <select
+                            value={editTxUnit}
+                            onChange={(e) => setEditTxUnit(e.target.value)}
+                            aria-label="একক"
+                            className="px-2 py-1.5 text-xs font-semibold glass-input rounded-xl focus:outline-none"
+                          >
+                            <option value="">একক</option>
+                            {getUnitOptionsForMaterial(editTxMaterial, editTxUnit).map((u) => (
+                              <option key={u} value={u}>
+                                {u}
+                              </option>
+                            ))}
+                          </select>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            value={editTxRate}
+                            onChange={(e) => setEditTxRate(e.target.value)}
+                            placeholder="দর (৳)"
+                            className="px-2.5 py-1.5 text-xs glass-input rounded-xl font-mono-num focus:outline-none"
+                          />
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <input
+                            type="text"
+                            value={editTxSite}
+                            onChange={(e) => setEditTxSite(e.target.value)}
+                            placeholder="প্রজেক্ট / সাইট (ঐচ্ছিক)"
+                            className="px-2.5 py-1.5 text-xs glass-input rounded-xl focus:outline-none"
+                          />
+                          <input
+                            type="text"
+                            value={editTxNote}
+                            onChange={(e) => setEditTxNote(e.target.value)}
+                            placeholder="বিবরণ / নোট"
+                            className="px-2.5 py-1.5 text-xs glass-input rounded-xl focus:outline-none"
+                          />
+                        </div>
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setEditingTxId(null)}
+                            className="px-3 py-1 text-xs font-semibold text-slate-700 glass-btn-frosted rounded-full inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <X className="w-3 h-3" />
+                            <span>বাতিল</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={savingTxEdit}
+                            onClick={() => void handleSaveEditTx(tx)}
+                            className="px-3 py-1 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-full inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                          >
+                            <Check className="w-3 h-3" />
+                            <span>{savingTxEdit ? 'সেভ হচ্ছে...' : 'আপডেট'}</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  }
+
                   return (
                     <div
                       key={tx.id}
                       className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/90 transition-colors"
                     >
                       <div className="min-w-0 space-y-0.5">
-                        <div className="flex flex-wrap items-center gap-x-2 text-xs">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
                           <span
                             className={`font-bold ${
                               isCash
                                 ? 'text-emerald-700'
                                 : isDue
                                 ? 'text-[#B91C1C]'
+                                : isReturn
+                                ? 'text-amber-700'
+                                : isDiscount
+                                ? 'text-purple-700'
                                 : 'text-sky-700'
                             }`}
                           >
@@ -1470,8 +2080,19 @@ export function CustomerDetailModal({
                               ? tx.material
                                 ? `দিলাম (${tx.material})`
                                 : 'দিলাম / বাকি'
+                              : isReturn
+                              ? tx.material
+                                ? `মাল ফেরত (${tx.material})`
+                                : 'মাল ফেরত'
+                              : isDiscount
+                              ? 'ছাড় / মওকুফ'
                               : 'ব্যাংক / বিকাশে পেলাম'}
                           </span>
+                          {tx.siteName && (
+                            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-800 border border-indigo-200">
+                              {tx.siteName}
+                            </span>
+                          )}
                           <span className="text-slate-300" aria-hidden="true">
                             ·
                           </span>
@@ -1486,10 +2107,16 @@ export function CustomerDetailModal({
                         )}
                       </div>
 
-                      <div className="flex items-center gap-2.5 shrink-0">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <span
                           className={`text-sm font-bold font-mono-num ${
-                            isDue ? 'text-[#B91C1C]' : 'text-emerald-700'
+                            isDue
+                              ? 'text-[#B91C1C]'
+                              : isReturn
+                              ? 'text-amber-700'
+                              : isDiscount
+                              ? 'text-purple-700'
+                              : 'text-emerald-700'
                           }`}
                         >
                           {isDue ? '+' : '−'} ৳ {formatAmount(tx.amount, fmt)}
@@ -1515,14 +2142,26 @@ export function CustomerDetailModal({
                               </button>
                             </div>
                           ) : (
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDeleteTxId(tx.id)}
-                              title="মুছে ফেলুন"
-                              className="p-1.5 text-slate-400 hover:text-[#B91C1C] hover:bg-rose-50 rounded-lg cursor-pointer transition-colors"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            <div className="inline-flex items-center gap-0.5">
+                              {onEditTransaction && (
+                                <button
+                                  type="button"
+                                  onClick={() => startEditTx(tx)}
+                                  title="সংশোধন করুন"
+                                  className="p-1.5 text-slate-400 hover:text-amber-700 hover:bg-amber-50 rounded-lg cursor-pointer transition-colors"
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteTxId(tx.id)}
+                                title="মুছে ফেলুন"
+                                className="p-1.5 text-slate-400 hover:text-[#B91C1C] hover:bg-rose-50 rounded-lg cursor-pointer transition-colors"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           ))}
                       </div>
                     </div>

@@ -52,7 +52,7 @@ export function CashFlowBarChart({
       if (!bucket) return;
       if (tx.type === 'cash' || tx.type === 'bank') {
         bucket.cashIn += tx.amount;
-      } else {
+      } else if (tx.type === 'due_added') {
         bucket.dueAdded += tx.amount;
       }
     });
@@ -62,8 +62,11 @@ export function CashFlowBarChart({
       if (!iso) return;
       const bucket = map.get(iso);
       if (!bucket) return;
+      const paid = typeof m.paidAmount === 'number' ? m.paidAmount : m.totalAmount;
       if (m.paymentMethod === 'cash' || m.paymentMethod === 'bank') {
-        bucket.cashIn += m.paidAmount || m.totalAmount;
+        bucket.cashIn += paid;
+      } else if (m.paymentMethod === 'due' && paid > 0) {
+        bucket.cashIn += paid;
       }
     });
 

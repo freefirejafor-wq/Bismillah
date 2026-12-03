@@ -14,6 +14,7 @@ import {
   CONSTRUCTION_MATERIALS,
   ROD_BRAND_PRESETS,
   buildBrandStockName,
+  getUnitOptionsForMaterial,
   matchesStockCategory,
 } from '../constants/materials.ts';
 import type { ShopProfile, StockItem } from '../types.ts';
@@ -24,6 +25,7 @@ interface StockViewProps {
   shop: ShopProfile;
   stockCosts?: Record<string, number>;
   stockSellRates?: Record<string, number>;
+  materialUnits?: Record<string, string>;
   onSaveStockCost?: (materialId: string, cost: number) => void;
   onSaveStockSellRate?: (materialId: string, rate: number) => void;
   onUpsertStockItem: (payload: {
@@ -52,6 +54,7 @@ export function StockView({
   shop,
   stockCosts = {},
   stockSellRates = {},
+  materialUnits = {},
   onSaveStockCost,
   onSaveStockSellRate,
   onUpsertStockItem,
@@ -66,7 +69,7 @@ export function StockView({
   const [materialId, setMaterialId] = useState<string>('সিমেন্ট');
   const [brandName, setBrandName] = useState('');
   const [customLabel, setCustomLabel] = useState('');
-  const [unit, setUnit] = useState<string>('বস্তা');
+  const [unit, setUnit] = useState<string>(() => materialUnits?.['সিমেন্ট'] || 'বস্তা');
   const [qtyText, setQtyText] = useState('');
   const [buyRateText, setBuyRateText] = useState('');
   const [sellRateText, setSellRateText] = useState('');
@@ -136,14 +139,14 @@ export function StockView({
     setBrandName('');
     const preset = CONSTRUCTION_MATERIALS.find((m) => m.id === nextMatId);
     if (preset) {
-      setUnit(preset.defaultUnit);
+      setUnit(materialUnits?.[nextMatId] || preset.defaultUnit);
     }
     setMinText(nextMatId === 'সিমেন্ট' ? '25' : nextMatId === 'রড' ? '200' : '10');
   };
 
   const handleOpenCementBrandForm = (presetBrand?: string) => {
     setMaterialId('সিমেন্ট');
-    setUnit('বস্তা');
+    setUnit(materialUnits?.['সিমেন্ট'] || 'বস্তা');
     setMinText('25');
     if (presetBrand) {
       setBrandName(presetBrand);
@@ -243,7 +246,6 @@ export function StockView({
     }
   };
 
-  const selectedPreset = CONSTRUCTION_MATERIALS.find((m) => m.id === materialId);
   const brandSuggestions =
     materialId === 'সিমেন্ট'
       ? CEMENT_BRAND_PRESETS
@@ -457,28 +459,17 @@ export function StockView({
 
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">একক (Unit)</label>
-              {selectedPreset && selectedPreset.units.length > 1 ? (
-                <select
-                  value={unit}
-                  onChange={(e) => setUnit(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-sm font-semibold glass-input rounded-xl focus:outline-none focus:border-[#B91C1C]"
-                >
-                  {selectedPreset.units.map((u) => (
-                    <option key={u} value={u}>
-                      {u}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <input
-                  type="text"
-                  value={unit}
-                  onChange={(e) => setUnit(e.target.value)}
-                  placeholder="বস্তা / হাজার / গাড়ি"
-                  maxLength={20}
-                  className="w-full px-3.5 py-2.5 text-sm glass-input rounded-xl focus:outline-none focus:border-[#B91C1C]"
-                />
-              )}
+              <select
+                value={unit}
+                onChange={(e) => setUnit(e.target.value)}
+                className="w-full px-3.5 py-2.5 text-sm font-semibold glass-input rounded-xl focus:outline-none focus:border-[#B91C1C]"
+              >
+                {getUnitOptionsForMaterial(materialId, unit).map((u) => (
+                  <option key={u} value={u}>
+                    {u}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 

@@ -1,4 +1,14 @@
-import type { Customer, NumeralFormat } from '../types.ts';
+import { findMatchingStockItem, isExtraChargeMaterial } from '../constants/materials.ts';
+import type {
+  CashMemo,
+  Customer,
+  Expense,
+  NumeralFormat,
+  StaffAttendanceLog,
+  StockItem,
+  SupplierTransaction,
+  Transaction,
+} from '../types.ts';
 
 const BN_DIGITS = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'] as const;
 
@@ -82,6 +92,10 @@ export function getRemainingBalance(customer: Pick<Customer, 'totalDue' | 'cashP
   return Math.max(0, Math.round(customer.totalDue - customer.cashPaid - customer.bankPaid));
 }
 
+export function getAdvanceBalance(customer: Pick<Customer, 'totalDue' | 'cashPaid' | 'bankPaid'>): number {
+  return Math.max(0, Math.round(customer.cashPaid + customer.bankPaid - customer.totalDue));
+}
+
 export function getCustomerStatus(customer: Pick<Customer, 'totalDue' | 'cashPaid' | 'bankPaid'>): 'paid' | 'partial' | 'unpaid' {
   const paid = customer.cashPaid + customer.bankPaid;
   const remaining = getRemainingBalance(customer);
@@ -114,13 +128,22 @@ export function buildWhatsAppReminderUrl(
   }
   const paid = customer.cashPaid + customer.bankPaid;
   const remaining = getRemainingBalance(customer);
+  const advance = getAdvanceBalance(customer);
   const message =
-    `আসসালামু আলাইকুম ${customer.name},\n` +
-    `${shopName}-এর হালখাতা (${toBnDigits(dateLabel)}) অনুযায়ী আপনার হিসাব:\n` +
-    `• মোট পাওনা: ${formatAmount(customer.totalDue, 'bn')} টাকা\n` +
-    `• মোট জমা: ${formatAmount(paid, 'bn')} টাকা\n` +
-    `• অবশিষ্ট বাকি: ${formatAmount(remaining, 'bn')} টাকা\n` +
-    `ধন্যবাদ।`;
+    remaining === 0
+      ? `আসসালামু আলাইকুম ${customer.name},\n` +
+        `${shopName}-এর হালখাতা (${toBnDigits(dateLabel)}) অনুযায়ী আপনার সকল বকেয়া সম্পূর্ণ পরিশোধ হয়েছে ✓\n` +
+        `• মোট পাওনা: ${formatAmount(customer.totalDue, 'bn')} টাকা\n` +
+        `• মোট জমা: ${formatAmount(paid, 'bn')} টাকা\n` +
+        `• অবশিষ্ট বাকি: ০ টাকা (পরিশোধিত)` +
+        (advance > 0 ? `\n• অগ্রিম জমা: ${formatAmount(advance, 'bn')} টাকা` : '') +
+        `\nধন্যবাদ, আবার আসবেন।`
+      : `আসসালামু আলাইকুম ${customer.name},\n` +
+        `${shopName}-এর হালখাতা (${toBnDigits(dateLabel)}) অনুযায়ী আপনার হিসাব:\n` +
+        `• মোট পাওনা: ${formatAmount(customer.totalDue, 'bn')} টাকা\n` +
+        `• মোট জমা: ${formatAmount(paid, 'bn')} টাকা\n` +
+        `• অবশিষ্ট বাকি: ${formatAmount(remaining, 'bn')} টাকা\n` +
+        `ধন্যবাদ।`;
   return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
 }
 
@@ -133,12 +156,20 @@ export function buildSmsReminderUrl(
   if (digits.length < 10) return null;
   const paid = customer.cashPaid + customer.bankPaid;
   const remaining = getRemainingBalance(customer);
+  const advance = getAdvanceBalance(customer);
   const message =
-    `আসসালামু আলাইকুম ${customer.name}, ` +
-    `${shopName} (${toBnDigits(dateLabel)}) হিসাব: ` +
-    `মোট পাওনা ${formatAmount(customer.totalDue, 'bn')}৳, ` +
-    `জমা ${formatAmount(paid, 'bn')}৳, ` +
-    `অবশিষ্ট বাকি ${formatAmount(remaining, 'bn')}৳। ধন্যবাদ।`;
+    remaining === 0
+      ? `আসসালামু আলাইকুম ${customer.name}, ` +
+        `${shopName} (${toBnDigits(dateLabel)}): আপনার সকল বকেয়া পরিশোধিত ✓ ` +
+        `(মোট পাওনা ${formatAmount(customer.totalDue, 'bn')}৳, ` +
+        `জমা ${formatAmount(paid, 'bn')}৳, বাকি ০৳` +
+        (advance > 0 ? `, অগ্রিম ${formatAmount(advance, 'bn')}৳` : '') +
+        `)। ধন্যবাদ।`
+      : `আসসালামু আলাইকুম ${customer.name}, ` +
+        `${shopName} (${toBnDigits(dateLabel)}) হিসাব: ` +
+        `মোট পাওনা ${formatAmount(customer.totalDue, 'bn')}৳, ` +
+        `জমা ${formatAmount(paid, 'bn')}৳, ` +
+        `অবশিষ্ট বাকি ${formatAmount(remaining, 'bn')}৳। ধন্যবাদ।`;
   return `sms:${digits}?body=${encodeURIComponent(message)}`;
 }
 
@@ -288,4 +319,398 @@ export async function hashPin(pin: string, salt: string): Promise<string> {
   return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+/**
+ * Computes next non-duplicate sequential code (e.g. CM-001 -> CM-002) using max existing suffix.
+ */
+export function getNextSeqNo(existingCodes: string[], prefix: string): string {
+  let maxNum = 0;
+  for (const code of existingCodes) {
+    const clean = toEnDigits(code || '').trim();
+    const match = clean.match(/(\d+)$/);
+    if (match) {
+      const n = Number(match[1]);
+      if (Number.isFinite(n) && n > maxNum) {
+        maxNum = n;
+      }
+    }
+  }
+  return `${prefix}-${String(maxNum + 1).padStart(3, '0')}`;
+}
+
+export interface DailyCashSummary {
+  custCashToday: number;
+  custBankToday: number;
+  custDueToday: number;
+  custReturnToday: number;
+  custDiscountToday: number;
+  memoCashToday: number;
+  memoBankToday: number;
+  expenseToday: number;
+  supplierCashToday: number;
+  supplierBankToday: number;
+  supplierPurchaseToday: number;
+  totalCashIn: number;
+  totalBankIn: number;
+  totalCashOut: number;
+  netCashInHand: number;
+}
+
+export function computeDailyCashSummary(params: {
+  todayIso?: string;
+  openingCash?: number;
+  transactions: Transaction[];
+  cashMemos: CashMemo[];
+  expenses: Expense[];
+  supplierTransactions: SupplierTransaction[];
+}): DailyCashSummary {
+  const todayIso = params.todayIso || getTodayIsoDate();
+  const openingCash = Number.isFinite(params.openingCash) ? Number(params.openingCash) : 0;
+
+  let custCashToday = 0;
+  let custBankToday = 0;
+  let custDueToday = 0;
+  let custReturnToday = 0;
+  let custDiscountToday = 0;
+
+  for (const tx of params.transactions) {
+    const iso = parseDateStrToIso(tx.dateStr);
+    if (iso !== todayIso && !isTodayDateStr(tx.dateStr)) continue;
+    if (tx.type === 'cash') custCashToday += tx.amount;
+    else if (tx.type === 'bank') custBankToday += tx.amount;
+    else if (tx.type === 'due_added') custDueToday += tx.amount;
+    else if (tx.type === 'return') custReturnToday += tx.amount;
+    else if (tx.type === 'discount') custDiscountToday += tx.amount;
+  }
+
+  let memoCashToday = 0;
+  let memoBankToday = 0;
+  for (const m of params.cashMemos) {
+    const iso = m.isoDate || parseDateStrToIso(m.dateStr);
+    if (iso !== todayIso && !isTodayDateStr(m.dateStr)) continue;
+    const paid = typeof m.paidAmount === 'number' ? m.paidAmount : m.totalAmount;
+    if (m.paymentMethod === 'cash') {
+      memoCashToday += paid;
+    } else if (m.paymentMethod === 'bank') {
+      memoBankToday += paid;
+    } else if (m.paymentMethod === 'due' && paid > 0) {
+      memoCashToday += paid;
+    }
+  }
+
+  let expenseToday = 0;
+  for (const ex of params.expenses) {
+    const iso = ex.isoDate || parseDateStrToIso(ex.dateStr);
+    if (iso === todayIso || isTodayDateStr(ex.dateStr)) {
+      expenseToday += ex.amount;
+    }
+  }
+
+  let supplierCashToday = 0;
+  let supplierBankToday = 0;
+  let supplierPurchaseToday = 0;
+  for (const st of params.supplierTransactions) {
+    const iso = parseDateStrToIso(st.dateStr);
+    if (iso !== todayIso && !isTodayDateStr(st.dateStr)) continue;
+    if (st.type === 'cash_paid') supplierCashToday += st.amount;
+    else if (st.type === 'bank_paid') supplierBankToday += st.amount;
+    else if (st.type === 'purchase') supplierPurchaseToday += st.amount;
+  }
+
+  const totalCashIn = custCashToday + memoCashToday;
+  const totalBankIn = custBankToday + memoBankToday;
+  const totalCashOut = expenseToday + supplierCashToday;
+  const netCashInHand = openingCash + totalCashIn - totalCashOut;
+
+  return {
+    custCashToday,
+    custBankToday,
+    custDueToday,
+    custReturnToday,
+    custDiscountToday,
+    memoCashToday,
+    memoBankToday,
+    expenseToday,
+    supplierCashToday,
+    supplierBankToday,
+    supplierPurchaseToday,
+    totalCashIn,
+    totalBankIn,
+    totalCashOut,
+    netCashInHand,
+  };
+}
+
+export interface CustomerAgingInfo {
+  days: number;
+  bucket: '30+' | '60+' | '90+' | null;
+  label: string;
+}
+
+export function getCustomerAgingInfo(
+  customer: Customer,
+  transactions: Transaction[],
+  format: NumeralFormat = 'bn'
+): CustomerAgingInfo {
+  const remaining = getRemainingBalance(customer);
+  if (remaining <= 0) return { days: 0, bucket: null, label: '' };
+
+  const custTxs = transactions.filter((t) => t.customerId === customer.id);
+  const payDates = custTxs
+    .filter((t) => t.type === 'cash' || t.type === 'bank')
+    .map((t) => parseDateStrToIso(t.dateStr))
+    .filter((d): d is string => Boolean(d))
+    .sort();
+  const dueDates = custTxs
+    .filter((t) => t.type === 'due_added')
+    .map((t) => parseDateStrToIso(t.dateStr))
+    .filter((d): d is string => Boolean(d))
+    .sort();
+
+  let refIso: string | null = null;
+  if (payDates.length > 0) {
+    refIso = payDates[payDates.length - 1];
+  } else if (dueDates.length > 0) {
+    refIso = dueDates[0];
+  } else if (customer.createdAt && typeof customer.createdAt === 'object' && 'seconds' in customer.createdAt) {
+    const sec = Number((customer.createdAt as { seconds?: unknown }).seconds);
+    if (Number.isFinite(sec) && sec > 0) {
+      const d = new Date(sec * 1000);
+      refIso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+  }
+
+  if (!refIso) return { days: 0, bucket: null, label: '' };
+  const todayMs = new Date(`${getTodayIsoDate()}T00:00:00`).getTime();
+  const refMs = new Date(`${refIso}T00:00:00`).getTime();
+  if (!Number.isFinite(refMs)) return { days: 0, bucket: null, label: '' };
+  const days = Math.max(0, Math.round((todayMs - refMs) / 86400000));
+
+  if (days >= 90) {
+    return { days, bucket: '90+', label: `${formatNumberText(days, format)} দিন+` };
+  }
+  if (days >= 60) {
+    return { days, bucket: '60+', label: `${formatNumberText(days, format)} দিন+` };
+  }
+  if (days >= 30) {
+    return { days, bucket: '30+', label: `${formatNumberText(days, format)} দিন+` };
+  }
+  return { days, bucket: null, label: '' };
+}
+
+export function buildHalkhataInviteMessage(options: {
+  customerName?: string;
+  remaining?: number;
+  shopName: string;
+  shopAddress?: string;
+  shopPhone?: string;
+  eventDate: string;
+  eventTime: string;
+  venue: string;
+  greetingNote?: string;
+}): string {
+  const greeting = options.customerName
+    ? `আসসালামু আলাইকুম প্রিয় ${options.customerName},`
+    : `আসসালামু আলাইকুম প্রিয় গ্রাহক,`;
+  const lines = [
+    greeting,
+    ``,
+    `সবিনয় নিবেদন, আগামী ${toBnDigits(options.eventDate)} (${toBnDigits(options.eventTime)}) ${options.shopName}-এর শুভ হালখাতা উৎসব অনুষ্ঠিত হতে যাচ্ছে।`,
+    `• স্থান: ${options.venue || options.shopAddress || options.shopName}`,
+    ...(options.remaining && options.remaining > 0
+      ? [`• আপনার চলতি বকেয়া: ৳ ${formatAmount(options.remaining, 'bn')} টাকা`]
+      : []),
+    ...(options.greetingNote ? [``, options.greetingNote] : []),
+    ``,
+    `উক্ত শুভ অনুষ্ঠানে আপনার সপরিবারে ও সাদর উপস্থিতি একান্তভাবে কাম্য।`,
+    `সৌজন্যে: ${options.shopName}${options.shopPhone ? ` (${toBnDigits(options.shopPhone)})` : ''}`,
+  ];
+  return lines.join('\n');
+}
+
+export function buildHalkhataInviteWaUrl(mobile: string, message: string): string | null {
+  const digits = toEnDigits(mobile).replace(/\D/g, '');
+  if (digits.length < 10) return null;
+  let phone = digits;
+  if (phone.startsWith('01') && phone.length === 11) {
+    phone = `88${phone}`;
+  } else if (phone.length === 10 && phone.startsWith('1')) {
+    phone = `880${phone}`;
+  }
+  return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+}
+
+export interface MonthlyProfitLossReport {
+  month: string;
+  dueSales: number;
+  memoSales: number;
+  returnsTotal: number;
+  discountsTotal: number;
+  netRevenue: number;
+  estimatedCogs: number;
+  grossProfit: number;
+  operatingExpenses: number;
+  staffPayrollExtra: number;
+  totalExpenses: number;
+  netProfit: number;
+  cashCollected: number;
+  bankCollected: number;
+  supplierPurchases: number;
+  supplierPaid: number;
+  expenseCategories: Array<{ category: string; amount: number }>;
+  usedCostEstimate: boolean;
+}
+
+export function computeMonthlyProfitLossReport(params: {
+  month?: string;
+  transactions: Transaction[];
+  cashMemos: CashMemo[];
+  expenses: Expense[];
+  supplierTransactions: SupplierTransaction[];
+  staffLogs: StaffAttendanceLog[];
+  stockItems: StockItem[];
+  stockCosts: Record<string, number>;
+}): MonthlyProfitLossReport {
+  const month = params.month || getTodayIsoDate().slice(0, 7);
+  const linkedMemoTxIds = new Set(
+    params.cashMemos.map((m) => m.linkedTxId).filter((id): id is string => Boolean(id))
+  );
+
+  let dueSales = 0;
+  let memoSales = 0;
+  let returnsTotal = 0;
+  let discountsTotal = 0;
+  let cashCollected = 0;
+  let bankCollected = 0;
+  let estimatedCogs = 0;
+  let returnedCogs = 0;
+  let usedCostEstimate = false;
+
+  const resolveUnitCost = (material?: string, stockItemId?: string): number => {
+    const matched = findMatchingStockItem(params.stockItems, material, stockItemId);
+    if (matched && typeof params.stockCosts[matched.id] === 'number' && params.stockCosts[matched.id] > 0) {
+      return params.stockCosts[matched.id];
+    }
+    if (material && typeof params.stockCosts[material] === 'number' && params.stockCosts[material] > 0) {
+      return params.stockCosts[material];
+    }
+    return 0;
+  };
+
+  const computeCogsForLine = (
+    amount: number,
+    material?: string,
+    quantity?: string,
+    stockItemId?: string
+  ): number => {
+    if (!Number.isFinite(amount) || amount <= 0) return 0;
+    if (isExtraChargeMaterial(material)) return 0;
+    const unitCost = resolveUnitCost(material, stockItemId);
+    const qtyMatch = toEnDigits(quantity || '')
+      .replace(/,/g, '')
+      .match(/\d+(\.\d+)?/);
+    const qty = qtyMatch ? Number(qtyMatch[0]) : 0;
+    if (unitCost > 0 && qty > 0) {
+      return Math.round(unitCost * qty);
+    }
+    usedCostEstimate = true;
+    return Math.round(amount * 0.85);
+  };
+
+  for (const tx of params.transactions) {
+    const iso = parseDateStrToIso(tx.dateStr) || '';
+    if (!iso.startsWith(month)) continue;
+    if (tx.type === 'due_added') {
+      dueSales += tx.amount;
+      if (!linkedMemoTxIds.has(tx.id)) {
+        estimatedCogs += computeCogsForLine(tx.amount, tx.material, tx.quantity, tx.stockItemId);
+      }
+    } else if (tx.type === 'cash') {
+      cashCollected += tx.amount;
+    } else if (tx.type === 'bank') {
+      bankCollected += tx.amount;
+    } else if (tx.type === 'return') {
+      returnsTotal += tx.amount;
+      returnedCogs += computeCogsForLine(tx.amount, tx.material, tx.quantity, tx.stockItemId);
+    } else if (tx.type === 'discount') {
+      discountsTotal += tx.amount;
+    }
+  }
+
+  for (const m of params.cashMemos) {
+    const iso = m.isoDate || parseDateStrToIso(m.dateStr) || '';
+    if (!iso.startsWith(month)) continue;
+    const paidRaw =
+      typeof m.paidAmount === 'number' ? m.paidAmount : m.paymentMethod === 'due' ? 0 : m.totalAmount;
+    const paid = Math.min(m.totalAmount, Math.max(0, paidRaw));
+    if (m.linkedTxId) {
+      memoSales += paid;
+    } else {
+      memoSales += m.totalAmount;
+    }
+    if (paid > 0) {
+      if (m.paymentMethod === 'bank') bankCollected += paid;
+      else cashCollected += paid;
+    }
+    for (const item of m.items) {
+      estimatedCogs += computeCogsForLine(item.amount, item.material, item.quantity, item.stockItemId);
+    }
+  }
+
+  const netRevenue = Math.max(0, Math.round(dueSales + memoSales - returnsTotal - discountsTotal));
+  const finalCogs = Math.max(0, Math.round(estimatedCogs - returnedCogs));
+  const grossProfit = Math.round(netRevenue - finalCogs);
+
+  const catMap = new Map<string, number>();
+  let operatingExpenses = 0;
+  for (const ex of params.expenses) {
+    const iso = ex.isoDate || parseDateStrToIso(ex.dateStr) || '';
+    if (!iso.startsWith(month)) continue;
+    operatingExpenses += ex.amount;
+    const cat = (ex.category || 'অন্যান্য').trim();
+    catMap.set(cat, (catMap.get(cat) || 0) + ex.amount);
+  }
+
+  let staffPayrollExtra = 0;
+  for (const l of params.staffLogs) {
+    if (!l.isoDate || !l.isoDate.startsWith(month) || l.syncedToExpense) continue;
+    staffPayrollExtra += l.advancePaid > 0 ? l.advancePaid : l.wageAmount;
+  }
+
+  const totalExpenses = Math.round(operatingExpenses + staffPayrollExtra);
+  const netProfit = Math.round(grossProfit - totalExpenses);
+
+  let supplierPurchases = 0;
+  let supplierPaid = 0;
+  for (const st of params.supplierTransactions) {
+    const iso = parseDateStrToIso(st.dateStr) || '';
+    if (!iso.startsWith(month)) continue;
+    if (st.type === 'purchase') supplierPurchases += st.amount;
+    else if (st.type === 'cash_paid' || st.type === 'bank_paid') supplierPaid += st.amount;
+  }
+
+  const expenseCategories = Array.from(catMap.entries())
+    .map(([category, amount]) => ({ category, amount: Math.round(amount) }))
+    .sort((a, b) => b.amount - a.amount);
+
+  return {
+    month,
+    dueSales: Math.round(dueSales),
+    memoSales: Math.round(memoSales),
+    returnsTotal: Math.round(returnsTotal),
+    discountsTotal: Math.round(discountsTotal),
+    netRevenue,
+    estimatedCogs: finalCogs,
+    grossProfit,
+    operatingExpenses: Math.round(operatingExpenses),
+    staffPayrollExtra: Math.round(staffPayrollExtra),
+    totalExpenses,
+    netProfit,
+    cashCollected: Math.round(cashCollected),
+    bankCollected: Math.round(bankCollected),
+    supplierPurchases: Math.round(supplierPurchases),
+    supplierPaid: Math.round(supplierPaid),
+    expenseCategories,
+    usedCostEstimate,
+  };
+}
 

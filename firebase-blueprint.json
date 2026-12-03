@@ -178,6 +178,11 @@
           "minLength": 0,
           "maxLength": 20
         },
+        "siteName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -226,7 +231,7 @@
         },
         "type": {
           "type": "string",
-          "enum": ["cash", "bank", "due_added"]
+          "enum": ["cash", "bank", "due_added", "return", "discount"]
         },
         "amount": {
           "type": "number"
@@ -259,7 +264,21 @@
         "unitPrice": {
           "type": "number"
         },
+        "stockItemId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "siteName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80
+        },
         "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
           "type": "string",
           "format": "date-time"
         }
@@ -448,7 +467,16 @@
           "minLength": 0,
           "maxLength": 20
         },
+        "stockItemId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
         "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
           "type": "string",
           "format": "date-time"
         }
@@ -542,7 +570,26 @@
           "minLength": 0,
           "maxLength": 250
         },
+        "siteName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "linkedCustomerId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "linkedTxId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
         "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
           "type": "string",
           "format": "date-time"
         }
@@ -632,7 +679,7 @@
         },
         "itemType": {
           "type": "string",
-          "enum": ["customer", "transaction", "expense", "supplier"]
+          "enum": ["customer", "transaction", "expense", "supplier", "cash_memo", "supplier_transaction"]
         },
         "halkhataId": {
           "type": "string",
@@ -670,6 +717,78 @@
         "payload",
         "deletedAt"
       ]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Advance material order and delivery booking.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderNo": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "deliveryIsoDate": { "type": "string", "maxLength": 20 },
+        "items": { "type": "array" },
+        "totalAmount": { "type": "number" },
+        "advancePaid": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "dispatched", "delivered", "cancelled"] },
+        "createdIsoDate": { "type": "string", "maxLength": 20 }
+      },
+      "required": ["ownerId", "orderNo", "customerName", "deliveryIsoDate", "items", "totalAmount", "advancePaid", "status", "createdIsoDate"]
+    },
+    "Quotation": {
+      "title": "Quotation",
+      "description": "Saved material estimate / quotation.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "quoteNo": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "dateStr": { "type": "string", "maxLength": 40 },
+        "isoDate": { "type": "string", "maxLength": 20 },
+        "items": { "type": "array" },
+        "totalAmount": { "type": "number" }
+      },
+      "required": ["ownerId", "quoteNo", "customerName", "dateStr", "isoDate", "items", "totalAmount"]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Shop staff or daily labor member.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "role": { "type": "string", "maxLength": 60 },
+        "mobile": { "type": "string", "maxLength": 30 },
+        "dailyWage": { "type": "number" }
+      },
+      "required": ["ownerId", "name", "role", "mobile", "dailyWage"]
+    },
+    "StaffAttendanceLog": {
+      "title": "StaffAttendanceLog",
+      "description": "Daily attendance and salary advance entry for staff.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "staffId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "staffName": { "type": "string", "maxLength": 100 },
+        "isoDate": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "status": { "type": "string", "enum": ["present", "half", "absent"] },
+        "wageAmount": { "type": "number" },
+        "advancePaid": { "type": "number" },
+        "note": { "type": "string", "maxLength": 200 }
+      },
+      "required": ["ownerId", "staffId", "staffName", "isoDate", "status", "wageAmount", "advancePaid", "note"]
+    },
+    "ShopSetting": {
+      "title": "ShopSetting",
+      "description": "Synced shop configuration map (cashRegister, stockCosts, stockSellRates, creditLimits, paymentAccounts).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "data": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "data", "updatedAt"]
     }
   },
   "firestore": {
@@ -687,7 +806,7 @@
     },
     "/shops/{shopId}/halkhatas/{halkhataId}/transactions/{txId}": {
       "schema": { "$ref": "#/entities/Transaction" },
-      "description": "Payment and due-addition history within a Halkhata session."
+      "description": "Payment, due-addition, return, and discount history within a Halkhata session."
     },
     "/shops/{shopId}/expenses/{expenseId}": {
       "schema": { "$ref": "#/entities/Expense" },
@@ -712,6 +831,26 @@
     "/shops/{shopId}/trash/{trashId}": {
       "schema": { "$ref": "#/entities/TrashItem" },
       "description": "Recycle bin for recently deleted records enabling one-tap restore."
+    },
+    "/shops/{shopId}/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Material booking orders and delivery schedules."
+    },
+    "/shops/{shopId}/quotations/{quoteId}": {
+      "schema": { "$ref": "#/entities/Quotation" },
+      "description": "Saved customer estimates and quotations."
+    },
+    "/shops/{shopId}/staffMembers/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Shop staff and labor directory."
+    },
+    "/shops/{shopId}/staffLogs/{logId}": {
+      "schema": { "$ref": "#/entities/StaffAttendanceLog" },
+      "description": "Staff daily attendance and payment logs."
+    },
+    "/shops/{shopId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/ShopSetting" },
+      "description": "Synced merchant configuration maps."
     }
   }
 }

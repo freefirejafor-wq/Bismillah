@@ -87,7 +87,7 @@ service cloud.firestore {
       ])
       && data.keys().hasOnly([
         'ownerId', 'serialNo', 'pageNo', 'name', 'address', 'mobile',
-        'totalDue', 'cashPaid', 'bankPaid', 'notes', 'promiseDate', 'createdAt', 'updatedAt'
+        'totalDue', 'cashPaid', 'bankPaid', 'notes', 'promiseDate', 'siteName', 'createdAt', 'updatedAt'
       ])
       && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
       && data.serialNo is int && data.serialNo >= 1 && data.serialNo <= 1000000
@@ -100,6 +100,7 @@ service cloud.firestore {
       && data.bankPaid is number && data.bankPaid >= 0 && data.bankPaid <= 1000000000
       && data.notes is string && data.notes.size() <= 300
       && (!('promiseDate' in data) || (data.promiseDate is string && data.promiseDate.size() <= 20))
+      && (!('siteName' in data) || (data.siteName is string && data.siteName.size() <= 80))
       && data.createdAt is timestamp
       && data.updatedAt is timestamp;
     }
@@ -110,12 +111,15 @@ service cloud.firestore {
       ])
       && data.keys().hasOnly([
         'ownerId', 'customerId', 'customerName', 'type', 'amount', 'dateStr', 'note', 'createdAt',
-        'material', 'quantity', 'unit', 'unitPrice'
+        'material', 'quantity', 'unit', 'unitPrice', 'stockItemId', 'siteName', 'updatedAt'
       ])
       && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
       && data.customerId is string && isValidId(data.customerId)
       && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120
-      && data.type is string && (data.type == 'cash' || data.type == 'bank' || data.type == 'due_added')
+      && data.type is string && (
+        data.type == 'cash' || data.type == 'bank' || data.type == 'due_added'
+        || data.type == 'return' || data.type == 'discount'
+      )
       && data.amount is number && data.amount > 0 && data.amount <= 1000000000
       && data.dateStr is string && data.dateStr.size() >= 1 && data.dateStr.size() <= 40
       && data.note is string && data.note.size() <= 200
@@ -123,6 +127,9 @@ service cloud.firestore {
       && (!('quantity' in data) || (data.quantity is string && data.quantity.size() <= 30))
       && (!('unit' in data) || (data.unit is string && data.unit.size() <= 20))
       && (!('unitPrice' in data) || (data.unitPrice is number && data.unitPrice >= 0 && data.unitPrice <= 1000000000))
+      && (!('stockItemId' in data) || (data.stockItemId is string && data.stockItemId.size() <= 128))
+      && (!('siteName' in data) || (data.siteName is string && data.siteName.size() <= 80))
+      && (!('updatedAt' in data) || data.updatedAt is timestamp)
       && data.createdAt is timestamp;
     }
 
@@ -170,7 +177,7 @@ service cloud.firestore {
       ])
       && data.keys().hasOnly([
         'ownerId', 'supplierId', 'supplierName', 'type', 'amount', 'dateStr', 'note', 'createdAt',
-        'material', 'quantity', 'unit'
+        'material', 'quantity', 'unit', 'stockItemId', 'updatedAt'
       ])
       && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
       && data.supplierId is string && isValidId(data.supplierId)
@@ -182,6 +189,8 @@ service cloud.firestore {
       && (!('material' in data) || (data.material is string && data.material.size() <= 40))
       && (!('quantity' in data) || (data.quantity is string && data.quantity.size() <= 30))
       && (!('unit' in data) || (data.unit is string && data.unit.size() <= 20))
+      && (!('stockItemId' in data) || (data.stockItemId is string && data.stockItemId.size() <= 128))
+      && (!('updatedAt' in data) || data.updatedAt is timestamp)
       && data.createdAt is timestamp;
     }
 
@@ -193,8 +202,9 @@ service cloud.firestore {
       ])
       && data.keys().hasOnly([
         'ownerId', 'memoNo', 'docType', 'customerName', 'customerMobile', 'customerAddress',
-        'dateStr', 'isoDate', 'vehicleNo', 'driverName', 'driverMobile',
-        'paymentMethod', 'items', 'totalAmount', 'paidAmount', 'note', 'createdAt'
+        'siteName', 'dateStr', 'isoDate', 'vehicleNo', 'driverName', 'driverMobile',
+        'paymentMethod', 'items', 'totalAmount', 'paidAmount', 'note',
+        'linkedCustomerId', 'linkedTxId', 'createdAt', 'updatedAt'
       ])
       && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
       && data.memoNo is string && data.memoNo.size() >= 1 && data.memoNo.size() <= 30
@@ -202,6 +212,7 @@ service cloud.firestore {
       && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120
       && data.customerMobile is string && data.customerMobile.size() <= 30
       && data.customerAddress is string && data.customerAddress.size() <= 160
+      && (!('siteName' in data) || (data.siteName is string && data.siteName.size() <= 80))
       && data.dateStr is string && data.dateStr.size() >= 1 && data.dateStr.size() <= 40
       && data.isoDate is string && data.isoDate.size() >= 1 && data.isoDate.size() <= 20
       && data.vehicleNo is string && data.vehicleNo.size() <= 60
@@ -212,6 +223,9 @@ service cloud.firestore {
       && data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 1000000000
       && data.paidAmount is number && data.paidAmount >= 0 && data.paidAmount <= 1000000000
       && data.note is string && data.note.size() <= 250
+      && (!('linkedCustomerId' in data) || (data.linkedCustomerId is string && data.linkedCustomerId.size() <= 128))
+      && (!('linkedTxId' in data) || (data.linkedTxId is string && data.linkedTxId.size() <= 128))
+      && (!('updatedAt' in data) || data.updatedAt is timestamp)
       && data.createdAt is timestamp;
     }
 
@@ -240,7 +254,10 @@ service cloud.firestore {
         'ownerId', 'itemType', 'halkhataId', 'title', 'subtitle', 'amount', 'payload', 'deletedAt'
       ])
       && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
-      && data.itemType is string && (data.itemType == 'customer' || data.itemType == 'transaction' || data.itemType == 'expense' || data.itemType == 'supplier')
+      && data.itemType is string && (
+        data.itemType == 'customer' || data.itemType == 'transaction' || data.itemType == 'expense'
+        || data.itemType == 'supplier' || data.itemType == 'cash_memo' || data.itemType == 'supplier_transaction'
+      )
       && data.halkhataId is string && data.halkhataId.size() <= 128
       && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
       && data.subtitle is string && data.subtitle.size() <= 240
@@ -366,7 +383,7 @@ service cloud.firestore {
             && incoming().updatedAt == request.time
             && halkhataActive(shopId, halkhataId)
             && (
-              incoming().diff(existing()).affectedKeys().hasOnly(['serialNo', 'pageNo', 'name', 'address', 'mobile', 'totalDue', 'cashPaid', 'bankPaid', 'notes', 'promiseDate', 'updatedAt'])
+              incoming().diff(existing()).affectedKeys().hasOnly(['serialNo', 'pageNo', 'name', 'address', 'mobile', 'totalDue', 'cashPaid', 'bankPaid', 'notes', 'promiseDate', 'siteName', 'updatedAt'])
               || incoming().diff(existing()).affectedKeys().hasOnly(['cashPaid', 'bankPaid', 'totalDue', 'promiseDate', 'updatedAt'])
               || incoming().diff(existing()).affectedKeys().hasOnly(['promiseDate', 'updatedAt'])
             );
@@ -383,7 +400,17 @@ service cloud.firestore {
             && incoming().createdAt == request.time
             && halkhataActive(shopId, halkhataId)
             && existsAfter(/databases/$(database)/documents/shops/$(shopId)/halkhatas/$(halkhataId)/customers/$(incoming().customerId));
-          allow update: if false;
+          allow update: if isValidId(shopId) && isValidId(halkhataId) && isValidId(txId) && isShopOwner(shopId)
+            && isValidTransaction(incoming())
+            && incoming().ownerId == existing().ownerId
+            && incoming().customerId == existing().customerId
+            && incoming().createdAt == existing().createdAt
+            && ('updatedAt' in incoming()) && incoming().updatedAt == request.time
+            && halkhataActive(shopId, halkhataId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'type', 'amount', 'dateStr', 'note', 'material', 'quantity', 'unit', 'unitPrice',
+              'stockItemId', 'siteName', 'updatedAt'
+            ]);
           allow delete: if isValidId(shopId) && isValidId(halkhataId) && isValidId(txId)
             && isShopOwner(shopId) && halkhataActive(shopId, halkhataId);
         }
@@ -432,7 +459,16 @@ service cloud.firestore {
           && incoming().createdAt == request.time
           && shopOwned(shopId)
           && existsAfter(/databases/$(database)/documents/shops/$(shopId)/suppliers/$(incoming().supplierId));
-        allow update: if false;
+        allow update: if isValidId(shopId) && isValidId(txId) && isShopOwner(shopId)
+          && isValidSupplierTransaction(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().supplierId == existing().supplierId
+          && incoming().createdAt == existing().createdAt
+          && ('updatedAt' in incoming()) && incoming().updatedAt == request.time
+          && shopOwned(shopId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'type', 'amount', 'dateStr', 'note', 'material', 'quantity', 'unit', 'stockItemId', 'updatedAt'
+          ]);
         allow delete: if isValidId(shopId) && isValidId(txId) && isShopOwner(shopId);
       }
 
@@ -444,7 +480,18 @@ service cloud.firestore {
           && isValidCashMemo(incoming())
           && incoming().createdAt == request.time
           && shopOwned(shopId);
-        allow update: if false;
+        allow update: if isValidId(shopId) && isValidId(memoId) && isShopOwner(shopId)
+          && isValidCashMemo(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && ('updatedAt' in incoming()) && incoming().updatedAt == request.time
+          && shopOwned(shopId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'memoNo', 'docType', 'customerName', 'customerMobile', 'customerAddress',
+            'siteName', 'dateStr', 'isoDate', 'vehicleNo', 'driverName', 'driverMobile',
+            'paymentMethod', 'items', 'totalAmount', 'paidAmount', 'note',
+            'linkedCustomerId', 'linkedTxId', 'updatedAt'
+          ]);
         allow delete: if isValidId(shopId) && isValidId(memoId) && isShopOwner(shopId);
       }
 

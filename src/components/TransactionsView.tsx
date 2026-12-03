@@ -34,6 +34,7 @@ export function TransactionsView({
           t.customerName.toLowerCase().includes(q) ||
           t.note.toLowerCase().includes(q) ||
           (t.material ?? '').toLowerCase().includes(q) ||
+          (t.siteName ?? '').toLowerCase().includes(q) ||
           t.dateStr.toLowerCase().includes(q);
         if (!hit) return false;
       }
@@ -46,10 +47,12 @@ export function TransactionsView({
       (acc, t) => {
         if (t.type === 'cash') acc.cash += t.amount;
         else if (t.type === 'bank') acc.bank += t.amount;
-        else acc.dueAdded += t.amount;
+        else if (t.type === 'due_added') acc.dueAdded += t.amount;
+        else if (t.type === 'return') acc.returns += t.amount;
+        else if (t.type === 'discount') acc.discounts += t.amount;
         return acc;
       },
-      { cash: 0, bank: 0, dueAdded: 0 }
+      { cash: 0, bank: 0, dueAdded: 0, returns: 0, discounts: 0 }
     );
   }, [filtered]);
 
@@ -103,6 +106,28 @@ export function TransactionsView({
               >
                 দিলাম / বাকি
               </button>
+              <button
+                type="button"
+                onClick={() => setTypeFilter('return')}
+                className={`px-3 py-1.5 rounded-full cursor-pointer transition-all ${
+                  typeFilter === 'return'
+                    ? 'bg-amber-600 text-white shadow-xs'
+                    : 'text-amber-700 hover:bg-amber-50'
+                }`}
+              >
+                মাল ফেরত
+              </button>
+              <button
+                type="button"
+                onClick={() => setTypeFilter('discount')}
+                className={`px-3 py-1.5 rounded-full cursor-pointer transition-all ${
+                  typeFilter === 'discount'
+                    ? 'bg-purple-600 text-white shadow-xs'
+                    : 'text-purple-700 hover:bg-purple-50'
+                }`}
+              >
+                ছাড়/মওকুফ
+              </button>
             </div>
 
             <button
@@ -154,6 +179,14 @@ export function TransactionsView({
                 ৳ {formatAmount(summary.dueAdded, numeralFormat)}
               </span>
             </div>
+            {(summary.returns > 0 || summary.discounts > 0) && (
+              <div>
+                <span className="text-slate-500">ফেরত/ছাড়: </span>
+                <span className="font-bold text-amber-700">
+                  ৳ {formatAmount(summary.returns + summary.discounts, numeralFormat)}
+                </span>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -199,6 +232,10 @@ export function TransactionsView({
                               ? 'text-emerald-700'
                               : tx.type === 'bank'
                               ? 'text-sky-700'
+                              : tx.type === 'return'
+                              ? 'text-amber-700'
+                              : tx.type === 'discount'
+                              ? 'text-purple-700'
                               : 'text-[#B91C1C]'
                           }`}
                         >
@@ -206,10 +243,21 @@ export function TransactionsView({
                             ? 'নগদ পেলাম'
                             : tx.type === 'bank'
                             ? 'ব্যাংক/বিকাশ'
+                            : tx.type === 'return'
+                            ? tx.material
+                              ? `মাল ফেরত (${tx.material})`
+                              : 'মাল ফেরত'
+                            : tx.type === 'discount'
+                            ? 'ছাড় / মওকুফ'
                             : tx.material
                             ? `দিলাম (${tx.material})`
                             : 'দিলাম / বাকি'}
                         </span>
+                        {tx.siteName && (
+                          <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-800 border border-indigo-200">
+                            {tx.siteName}
+                          </span>
+                        )}
                         <span aria-hidden="true">·</span>
                         <span className="font-mono-num">
                           {formatNumberText(tx.dateStr, numeralFormat)}
@@ -228,7 +276,13 @@ export function TransactionsView({
 
                   <span
                     className={`text-sm sm:text-base font-bold font-mono-num shrink-0 ${
-                      isDue ? 'text-[#B91C1C]' : 'text-emerald-700'
+                      isDue
+                        ? 'text-[#B91C1C]'
+                        : tx.type === 'return'
+                        ? 'text-amber-700'
+                        : tx.type === 'discount'
+                        ? 'text-purple-700'
+                        : 'text-emerald-700'
                     }`}
                   >
                     {isDue ? '+' : '−'} ৳ {formatAmount(tx.amount, numeralFormat)}

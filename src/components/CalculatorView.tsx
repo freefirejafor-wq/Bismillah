@@ -9,6 +9,7 @@ import {
   Ruler,
   Trash2,
 } from 'lucide-react';
+import { getUnitOptionsForMaterial } from '../constants/materials.ts';
 import type {
   CashMemo,
   CashMemoItem,
@@ -19,6 +20,7 @@ import type {
 import {
   formatAmount,
   formatNumberText,
+  getNextSeqNo,
   getTodayDateLabel,
   getTodayIsoDate,
   parseFlexibleNumber,
@@ -114,6 +116,7 @@ export function CalculatorView({
   ]);
   const [printingQuote, setPrintingQuote] = useState<Quotation | null>(null);
   const [convertingId, setConvertingId] = useState<string | null>(null);
+  const [confirmDeleteQuoteId, setConfirmDeleteQuoteId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
   const qTotal = useMemo(
@@ -138,7 +141,7 @@ export function CalculatorView({
       setFeedback('কমপক্ষে একটি আইটেম যোগ করুন।');
       return;
     }
-    const quoteNo = `QT-${String(quotations.length + 1).padStart(3, '0')}`;
+    const quoteNo = getNextSeqNo(quotations.map((q) => q.quoteNo), 'QT');
     onAddQuotation({
       quoteNo,
       customerName: qCustomerName.trim().slice(0, 120),
@@ -603,17 +606,22 @@ export function CalculatorView({
                     placeholder="পরিমাণ"
                     className="px-2 py-2 text-xs glass-input rounded-xl font-mono-num"
                   />
-                  <input
-                    type="text"
+                  <select
                     value={item.unit}
                     onChange={(e) =>
                       setQItems((prev) =>
                         prev.map((x, i) => (i === idx ? { ...x, unit: e.target.value } : x))
                       )
                     }
-                    placeholder="একক"
-                    className="px-2 py-2 text-xs glass-input rounded-xl"
-                  />
+                    aria-label="একক"
+                    className="px-1.5 py-2 text-xs font-semibold glass-input rounded-xl focus:outline-none"
+                  >
+                    {getUnitOptionsForMaterial(item.material, item.unit).map((u) => (
+                      <option key={u} value={u}>
+                        {u}
+                      </option>
+                    ))}
+                  </select>
                   <input
                     type="text"
                     inputMode="decimal"
@@ -757,13 +765,36 @@ export function CalculatorView({
                             <MessageCircle className="w-3.5 h-3.5" />
                           </a>
                         )}
-                        <button
-                          type="button"
-                          onClick={() => onDeleteQuotation(q.id)}
-                          className="p-2 rounded-full text-slate-400 hover:text-rose-600 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        {confirmDeleteQuoteId === q.id ? (
+                          <div className="flex items-center gap-1 bg-rose-50 border border-rose-200 rounded-full px-2 py-0.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setConfirmDeleteQuoteId(null);
+                                onDeleteQuotation(q.id);
+                              }}
+                              className="px-2 py-0.5 text-[11px] font-bold text-white bg-[#B91C1C] rounded-full cursor-pointer"
+                            >
+                              মুছুন
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteQuoteId(null)}
+                              className="px-1.5 py-0.5 text-[11px] font-bold text-slate-600 cursor-pointer"
+                            >
+                              না
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteQuoteId(q.id)}
+                            className="p-2 rounded-full text-slate-400 hover:text-rose-600 cursor-pointer"
+                            title="মুছে ফেলুন"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
                     </div>
                   );

@@ -33,6 +33,7 @@ import type {
 } from '../types.ts';
 import {
   buildWhatsAppReminderUrl,
+  computeDailyCashSummary,
   formatIsoDateDisplay,
   formatMaskedAmount,
   formatNumberText,
@@ -43,7 +44,6 @@ import {
   getTelHref,
   getTodayDateLabel,
   getTodayIsoDate,
-  isTodayDateStr,
   parseFlexibleNumber,
 } from '../utils/bengali.ts';
 import { CashFlowBarChart, CollectionDonutChart } from './ProCharts.tsx';
@@ -113,50 +113,26 @@ export function OverviewView({
   }, [customers]);
 
   const dailyRegister = useMemo(() => {
-    let custCashToday = 0;
-    let custBankToday = 0;
-    let dueAddedToday = 0;
-    transactions.forEach((tx) => {
-      if (!isTodayDateStr(tx.dateStr)) return;
-      if (tx.type === 'cash') custCashToday += tx.amount;
-      else if (tx.type === 'bank') custBankToday += tx.amount;
-      else dueAddedToday += tx.amount;
+    const summary = computeDailyCashSummary({
+      todayIso,
+      openingCash,
+      transactions,
+      cashMemos,
+      expenses,
+      supplierTransactions,
     });
-
-    let memoCashToday = 0;
-    let memoBankToday = 0;
-    cashMemos.forEach((m) => {
-      if (m.isoDate !== todayIso && !isTodayDateStr(m.dateStr)) return;
-      if (m.paymentMethod === 'cash') memoCashToday += m.paidAmount || m.totalAmount;
-      else if (m.paymentMethod === 'bank') memoBankToday += m.paidAmount || m.totalAmount;
-    });
-
-    const expenseToday = expenses.reduce((sum, ex) => {
-      return ex.isoDate === todayIso || isTodayDateStr(ex.dateStr) ? sum + ex.amount : sum;
-    }, 0);
-
-    const supplierCashToday = supplierTransactions.reduce((sum, st) => {
-      if (st.type === 'cash_paid' && isTodayDateStr(st.dateStr)) {
-        return sum + st.amount;
-      }
-      return sum;
-    }, 0);
-
-    const totalCashIn = custCashToday + memoCashToday;
-    const totalCashOut = expenseToday + supplierCashToday;
-    const closingCash = openingCash + totalCashIn - totalCashOut;
-    const totalBankIn = custBankToday + memoBankToday;
-
     return {
-      custCashToday,
-      memoCashToday,
-      dueAddedToday,
-      expenseToday,
-      supplierCashToday,
-      totalCashIn,
-      totalCashOut,
-      closingCash,
-      totalBankIn,
+      custCashToday: summary.custCashToday,
+      memoCashToday: summary.memoCashToday,
+      dueAddedToday: summary.custDueToday,
+      custReturnToday: summary.custReturnToday,
+      custDiscountToday: summary.custDiscountToday,
+      expenseToday: summary.expenseToday,
+      supplierCashToday: summary.supplierCashToday,
+      totalCashIn: summary.totalCashIn,
+      totalCashOut: summary.totalCashOut,
+      closingCash: summary.netCashInHand,
+      totalBankIn: summary.totalBankIn,
     };
   }, [transactions, cashMemos, expenses, supplierTransactions, todayIso, openingCash]);
 
@@ -344,6 +320,16 @@ export function OverviewView({
             </p>
             <p className="text-[10px] text-sky-700/80 font-mono-num mt-0.5">
               বাকি বিক্রি: ৳ {formatMaskedAmount(dailyRegister.dueAddedToday, fmt, hideBalances)}
+              {(dailyRegister.custReturnToday > 0 || dailyRegister.custDiscountToday > 0) && (
+                <>
+                  {' · '}ফেরত/ছাড়: ৳{' '}
+                  {formatMaskedAmount(
+                    dailyRegister.custReturnToday + dailyRegister.custDiscountToday,
+                    fmt,
+                    hideBalances
+                  )}
+                </>
+              )}
             </p>
           </div>
 

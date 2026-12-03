@@ -10,7 +10,10 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { CONSTRUCTION_MATERIALS } from '../constants/materials.ts';
+import {
+  CONSTRUCTION_MATERIALS,
+  getUnitOptionsForMaterial,
+} from '../constants/materials.ts';
 import type {
   ActiveTab,
   Customer,
@@ -43,6 +46,7 @@ interface QuickActionModalProps {
   customers: Customer[];
   numeralFormat: NumeralFormat;
   materialRates?: Record<string, number>;
+  materialUnits?: Record<string, string>;
   isClosed: boolean;
   onClose: () => void;
   onSubmitTransaction: (payload: TransactionSubmitPayload) => Promise<void>;
@@ -63,6 +67,7 @@ export function QuickActionModal({
   customers,
   numeralFormat,
   materialRates,
+  materialUnits,
   isClosed,
   onClose,
   onSubmitTransaction,
@@ -76,7 +81,7 @@ export function QuickActionModal({
   const [selectedCustId, setSelectedCustId] = useState('');
 
   // Payment / Due fields
-  const [payChannel, setPayChannel] = useState<'cash' | 'bank'>('cash');
+  const [payChannel, setPayChannel] = useState<'cash' | 'bank' | 'return' | 'discount'>('cash');
   const [amountText, setAmountText] = useState('');
   const [note, setNote] = useState('');
 
@@ -107,11 +112,11 @@ export function QuickActionModal({
     setExpNote('');
     const defaultMat = CONSTRUCTION_MATERIALS[0];
     setMaterial(defaultMat.id);
-    setUnit(defaultMat.defaultUnit);
+    setUnit(materialUnits?.[defaultMat.id] || defaultMat.defaultUnit);
     const defaultRate = materialRates?.[defaultMat.id];
     setUnitPriceText(defaultRate ? String(defaultRate) : '');
     if (isClosed) setMode('expense');
-  }, [open, isClosed, materialRates]);
+  }, [open, isClosed, materialRates, materialUnits]);
 
   const matchingCustomers = useMemo(() => {
     const q = custQuery.trim().toLowerCase();
@@ -142,7 +147,7 @@ export function QuickActionModal({
   const handleMaterialPick = (nextMatId: string) => {
     setMaterial(nextMatId);
     const preset = CONSTRUCTION_MATERIALS.find((m) => m.id === nextMatId);
-    if (preset) setUnit(preset.defaultUnit);
+    setUnit(materialUnits?.[nextMatId] || preset?.defaultUnit || 'পিস');
     const rate = materialRates?.[nextMatId];
     setUnitPriceText(rate ? String(rate) : '');
     if (rate && quantity) {
@@ -206,6 +211,8 @@ export function QuickActionModal({
 
     setSaving(true);
     try {
+      const includeMaterialDetails =
+        mode === 'due' || (mode === 'payment' && payChannel === 'return' && quantity.trim() !== '');
       await onSubmitTransaction({
         customer: selectedCustomer,
         type: mode === 'payment' ? payChannel : 'due_added',
@@ -216,9 +223,13 @@ export function QuickActionModal({
           (mode === 'payment'
             ? payChannel === 'cash'
               ? 'দ্রুত নগদ জমা'
-              : 'দ্রুত ব্যাংক/বিকাশ জমা'
+              : payChannel === 'bank'
+              ? 'দ্রুত ব্যাংক/বিকাশ জমা'
+              : payChannel === 'return'
+              ? `মাল ফেরত (${material}${quantity.trim() ? ` ${quantity.trim()} ${unit}` : ''})`
+              : 'ছাড় / মওকুফ'
             : `${material} বাকি`),
-        ...(mode === 'due'
+        ...(includeMaterialDetails
           ? {
               material,
               quantity: quantity.trim(),
@@ -229,7 +240,13 @@ export function QuickActionModal({
       });
       setDoneMsg(
         `${selectedCustomer.name}-এর হিসাবে ৳ ${formatAmount(amt, numeralFormat)} ${
-          mode === 'payment' ? 'জমা হয়েছে!' : 'বাকি যোগ হয়েছে!'
+          mode === 'payment'
+            ? payChannel === 'return'
+              ? 'মাল ফেরত সমন্বয় হয়েছে!'
+              : payChannel === 'discount'
+              ? 'ছাড় সমন্বয় হয়েছে!'
+              : 'জমা হয়েছে!'
+            : 'বাকি যোগ হয়েছে!'
         }`
       );
       setAmountText('');
@@ -521,7 +538,7 @@ export function QuickActionModal({
                   </div>
 
                   {mode === 'payment' && (
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                       <button
                         type="button"
                         onClick={() => setPayChannel('cash')}
@@ -544,11 +561,33 @@ export function QuickActionModal({
                       >
                         ব্যাংক / বিকাশ
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => setPayChannel('return')}
+                        className={`py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                          payChannel === 'return'
+                            ? 'bg-amber-600 text-white'
+                            : 'glass-btn-frosted text-amber-800'
+                        }`}
+                      >
+                        মাল ফেরত
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPayChannel('discount')}
+                        className={`py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                          payChannel === 'discount'
+                            ? 'bg-purple-600 text-white'
+                            : 'glass-btn-frosted text-purple-800'
+                        }`}
+                      >
+                        ছাড় / মওকুফ
+                      </button>
                     </div>
                   )}
 
-                  {mode === 'due' && (
-                    <div className="grid grid-cols-3 gap-2">
+                  {(mode === 'due' || (mode === 'payment' && payChannel === 'return')) && (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       <select
                         value={material}
                         onChange={(e) => handleMaterialPick(e.target.value)}
@@ -557,6 +596,18 @@ export function QuickActionModal({
                         {CONSTRUCTION_MATERIALS.map((m) => (
                           <option key={m.id} value={m.id}>
                             {m.label}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        value={unit}
+                        onChange={(e) => setUnit(e.target.value)}
+                        aria-label="একক"
+                        className="px-2.5 py-2 text-xs font-semibold glass-input rounded-xl focus:outline-none"
+                      >
+                        {getUnitOptionsForMaterial(material, unit).map((u) => (
+                          <option key={u} value={u}>
+                            {u}
                           </option>
                         ))}
                       </select>
@@ -634,7 +685,11 @@ export function QuickActionModal({
                       {saving
                         ? 'সেভ হচ্ছে...'
                         : mode === 'payment'
-                        ? 'জমা নিশ্চিত করুন'
+                        ? payChannel === 'return'
+                          ? 'মাল ফেরত নিশ্চিত করুন'
+                          : payChannel === 'discount'
+                          ? 'ছাড় / মওকুফ নিশ্চিত করুন'
+                          : 'জমা নিশ্চিত করুন'
                         : 'বাকি যোগ করুন'}
                     </span>
                   </button>
