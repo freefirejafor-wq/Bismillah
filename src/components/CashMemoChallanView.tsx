@@ -74,11 +74,13 @@ interface CashMemoChallanViewProps {
   stockItems?: StockItem[];
   stockSellRates?: Record<string, number>;
   materialUnits?: Record<string, string>;
+  autoDeductStock?: boolean;
+  onToggleAutoDeductStock?: (val: boolean) => void;
   shop: ShopProfile;
   isClosed?: boolean;
   onCreateCashMemo: (
     payload: Omit<CashMemo, 'id' | 'ownerId' | 'createdAt'>,
-    options?: { customerId?: string; syncDueToLedger?: boolean }
+    options?: { customerId?: string; syncDueToLedger?: boolean; syncStock?: boolean }
   ) => Promise<CashMemo>;
   onEditCashMemo?: (
     oldMemo: CashMemo,
@@ -93,6 +95,8 @@ export function CashMemoChallanView({
   stockItems = [],
   stockSellRates = {},
   materialUnits = {},
+  autoDeductStock = true,
+  onToggleAutoDeductStock,
   shop,
   isClosed = false,
   onCreateCashMemo,
@@ -402,6 +406,7 @@ export function CashMemoChallanView({
           syncDueToLedger: Boolean(
             selectedCustomerId && !isClosed && syncDueToLedger && remainingDue > 0
           ),
+          syncStock: autoDeductStock,
         });
         setSuccessMsg(
           `${docType === 'challan' ? 'ডেলিভারি চালান' : 'ক্যাশ মেমো'} (${created.memoNo}) তৈরি হয়েছে${
@@ -822,6 +827,34 @@ export function CashMemoChallanView({
               অপরিশোধিত বাকি ৳ {formatAmount(remainingDue, fmt)} স্বয়ংক্রিয়ভাবে কাস্টমারের হালখাতায় যোগ করুন
             </span>
           </label>
+        )}
+
+        {!editingMemo && (
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-slate-50/90 border border-slate-200/80">
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-slate-800">
+                গোডাউন স্টক থেকে অটো বাদ: {autoDeductStock ? 'চালু (ON)' : 'বন্ধ (OFF)'}
+              </p>
+              <p className="text-[11px] text-slate-500">
+                {autoDeductStock
+                  ? 'মেমো সেভ করলে তালিকাভুক্ত মাল স্টক থেকে অটো কমে যাবে।'
+                  : 'বন্ধ আছে — মেমো সেভ হবে, স্টক পরিবর্তন হবে না।'}
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={autoDeductStock}
+              onClick={() => onToggleAutoDeductStock?.(!autoDeductStock)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer shrink-0 ${
+                autoDeductStock
+                  ? 'bg-emerald-600 text-white border-emerald-700 shadow-xs'
+                  : 'bg-slate-200 text-slate-700 border-slate-300'
+              }`}
+            >
+              <span>{autoDeductStock ? 'চালু (ON)' : 'বন্ধ (OFF)'}</span>
+            </button>
+          </div>
         )}
 
         <button

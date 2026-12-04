@@ -2,12 +2,16 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Boxes,
-  CheckCircle2,
+  Check,
+  FileText,
   Minus,
+  NotebookPen,
   PackagePlus,
+  Pencil,
   Plus,
   Sparkles,
   Trash2,
+  X,
 } from 'lucide-react';
 import {
   CEMENT_BRAND_PRESETS,
@@ -17,8 +21,14 @@ import {
   getUnitOptionsForMaterial,
   matchesStockCategory,
 } from '../constants/materials.ts';
-import type { ShopProfile, StockItem } from '../types.ts';
-import { formatAmount, formatNumberText, toEnDigits } from '../utils/bengali.ts';
+import type { ShopProfile, StockItem, StockManualNote, StockSyncPrefs } from '../types.ts';
+import {
+  formatAmount,
+  formatNumberText,
+  getTodayDateLabel,
+  getTodayIsoDate,
+  toEnDigits,
+} from '../utils/bengali.ts';
 
 interface StockViewProps {
   stockItems: StockItem[];
@@ -26,6 +36,12 @@ interface StockViewProps {
   stockCosts?: Record<string, number>;
   stockSellRates?: Record<string, number>;
   materialUnits?: Record<string, string>;
+  stockSyncPrefs?: StockSyncPrefs;
+  stockManualNotes?: StockManualNote[];
+  onUpdateStockSyncPrefs?: (updates: Partial<StockSyncPrefs>) => void;
+  onAddStockManualNote?: (entry: Omit<StockManualNote, 'id' | 'createdAt'>) => void;
+  onUpdateStockManualNote?: (updated: StockManualNote) => void;
+  onDeleteStockManualNote?: (noteId: string) => void;
   onSaveStockCost?: (materialId: string, cost: number) => void;
   onSaveStockSellRate?: (materialId: string, rate: number) => void;
   onUpsertStockItem: (payload: {
@@ -55,6 +71,12 @@ export function StockView({
   stockCosts = {},
   stockSellRates = {},
   materialUnits = {},
+  stockSyncPrefs = { autoAddOnPurchase: false, autoDeductOnSale: true },
+  stockManualNotes = [],
+  onUpdateStockSyncPrefs,
+  onAddStockManualNote,
+  onUpdateStockManualNote,
+  onDeleteStockManualNote,
   onSaveStockCost,
   onSaveStockSellRate,
   onUpsertStockItem,
@@ -74,6 +96,7 @@ export function StockView({
   const [buyRateText, setBuyRateText] = useState('');
   const [sellRateText, setSellRateText] = useState('');
   const [minText, setMinText] = useState('25');
+  const [addItemDetails, setAddItemDetails] = useState('');
   const [saving, setSaving] = useState(false);
   const [initializing, setInitializing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -81,6 +104,7 @@ export function StockView({
   const [adjustingId, setAdjustingId] = useState<string | null>(null);
   const [adjustMode, setAdjustMode] = useState<'add' | 'sub'>('add');
   const [adjustAmount, setAdjustAmount] = useState('');
+  const [adjustNote, setAdjustNote] = useState('');
   const [editingMinId, setEditingMinId] = useState<string | null>(null);
   const [editingMinVal, setEditingMinVal] = useState('');
   const [editingCostId, setEditingCostId] = useState<string | null>(null);
@@ -88,6 +112,21 @@ export function StockView({
   const [editingSellId, setEditingSellId] = useState<string | null>(null);
   const [editingSellVal, setEditingSellVal] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  // Manual Stock Detailed Log Form State
+  const [manualLogOpen, setManualLogOpen] = useState(false);
+  const [manualActionType, setManualActionType] = useState<'note' | 'in' | 'out'>('note');
+  const [manualStockItemId, setManualStockItemId] = useState('');
+  const [manualMaterialText, setManualMaterialText] = useState('');
+  const [manualQtyText, setManualQtyText] = useState('');
+  const [manualDateText, setManualDateText] = useState(() => getTodayDateLabel(fmt));
+  const [manualDetailsText, setManualDetailsText] = useState('');
+  const [manualError, setManualError] = useState<string | null>(null);
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [editNoteDetails, setEditNoteDetails] = useState('');
+  const [editNoteQty, setEditNoteQty] = useState('');
+  const [editNoteMaterial, setEditNoteMaterial] = useState('');
+  const [confirmDeleteNoteId, setConfirmDeleteNoteId] = useState<string | null>(null);
 
   const getEffectiveSellRate = (item: StockItem): number => {
     return (
@@ -192,11 +231,22 @@ export function StockView({
       if (sellRate > 0 && onSaveStockSellRate) {
         onSaveStockSellRate(matKey, sellRate);
       }
+      if (addItemDetails.trim() && onAddStockManualNote) {
+        onAddStockManualNote({
+          dateStr: getTodayDateLabel(fmt),
+          isoDate: getTodayIsoDate(),
+          materialLabel: finalLabel.slice(0, 60),
+          actionType: quantity > 0 ? 'in' : 'note',
+          quantityText: quantity > 0 ? `${formatNumberText(quantity, fmt)} ${unit}` : '',
+          details: addItemDetails.trim().slice(0, 600),
+        });
+      }
       setQtyText('');
       setBrandName('');
       setCustomLabel('');
       setBuyRateText('');
       setSellRateText('');
+      setAddItemDetails('');
       setAddingOpen(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'স্টক সংরক্ষণ করা যায়নি।');
@@ -211,8 +261,72 @@ export function StockView({
     setSaving(true);
     try {
       await onAdjustStock(item, adjustMode === 'add' ? val : -val);
+      if (onAddStockManualNote && (adjustNote.trim() || val > 0)) {
+        onAddStockManualNote({
+          dateStr: getTodayDateLabel(fmt),
+          isoDate: getTodayIsoDate(),
+          materialLabel: item.label,
+          actionType: adjustMode === 'add' ? 'in' : 'out',
+          quantityText: `${formatNumberText(val, fmt)} ${item.unit}`,
+          details:
+            adjustNote.trim().slice(0, 600) ||
+            (adjustMode === 'add' ? 'ম্যানুয়ালি স্টকে যোগ করা হয়েছে' : 'ম্যানুয়ালি স্টক থেকে বাদ দেওয়া হয়েছে'),
+        });
+      }
       setAdjustingId(null);
       setAdjustAmount('');
+      setAdjustNote('');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveManualNoteSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onAddStockManualNote) return;
+    const picked = manualStockItemId
+      ? stockItems.find((s) => s.id === manualStockItemId)
+      : undefined;
+    const resolvedMaterial =
+      picked?.label || manualMaterialText.trim() || 'সাধারণ স্টক নোট';
+    const cleanDetails = manualDetailsText.trim();
+    const cleanQty = manualQtyText.trim();
+    const numericQty = parseDecimal(cleanQty);
+
+    if (!cleanDetails && !cleanQty) {
+      setManualError('বিস্তারিত বিবরণ বা পরিমাণ লিখুন।');
+      return;
+    }
+    if ((manualActionType === 'in' || manualActionType === 'out') && picked && numericQty <= 0) {
+      setManualError('স্টক বাড়াতে বা কমাতে সঠিক পরিমাণ (সংখ্যা) লিখুন।');
+      return;
+    }
+
+    setSaving(true);
+    setManualError(null);
+    try {
+      if (picked && numericQty > 0 && (manualActionType === 'in' || manualActionType === 'out')) {
+        await onAdjustStock(picked, manualActionType === 'in' ? numericQty : -numericQty);
+      }
+      onAddStockManualNote({
+        dateStr: (manualDateText.trim() || getTodayDateLabel(fmt)).slice(0, 40),
+        isoDate: getTodayIsoDate(),
+        materialLabel: resolvedMaterial.slice(0, 60),
+        actionType: manualActionType,
+        quantityText:
+          cleanQty
+            ? picked && numericQty > 0
+              ? `${formatNumberText(numericQty, fmt)} ${picked.unit}`
+              : cleanQty.slice(0, 40)
+            : '',
+        details: (cleanDetails || `${resolvedMaterial} (${cleanQty})`).slice(0, 600),
+      });
+      setManualStockItemId('');
+      setManualMaterialText('');
+      setManualQtyText('');
+      setManualDetailsText('');
+      setManualDateText(getTodayDateLabel(fmt));
+      setManualLogOpen(false);
     } finally {
       setSaving(false);
     }
@@ -296,34 +410,112 @@ export function StockView({
           </div>
         </div>
 
-        <div className="px-4 sm:px-5 py-3 bg-slate-50/85 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-1.5 text-[11px] sm:text-xs text-emerald-800 font-semibold">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span>
-              বাকি খাতা বা ক্যাশ মেমোতে কোম্পানি বেছে বিক্রি করলে গোডাউন থেকে স্টক অটো কমে যাবে।
-            </span>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {stockItems.length === 0 && (
+        <div className="px-4 sm:px-5 py-3.5 bg-slate-50/90 border-t border-slate-200/80 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              {onUpdateStockSyncPrefs && (
+                <>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={stockSyncPrefs.autoAddOnPurchase}
+                    onClick={() =>
+                      onUpdateStockSyncPrefs({
+                        autoAddOnPurchase: !stockSyncPrefs.autoAddOnPurchase,
+                      })
+                    }
+                    className={`px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer border transition-colors ${
+                      stockSyncPrefs.autoAddOnPurchase
+                        ? 'bg-emerald-600 text-white border-emerald-700'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                    }`}
+                  >
+                    <span
+                      className={`w-2 h-2 rounded-full ${
+                        stockSyncPrefs.autoAddOnPurchase ? 'bg-white' : 'bg-slate-400'
+                      }`}
+                    />
+                    <span>
+                      মহাজন ক্রয়ে অটো যোগ:{' '}
+                      {stockSyncPrefs.autoAddOnPurchase ? 'চালু (ON)' : 'বন্ধ (OFF)'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={stockSyncPrefs.autoDeductOnSale}
+                    onClick={() =>
+                      onUpdateStockSyncPrefs({
+                        autoDeductOnSale: !stockSyncPrefs.autoDeductOnSale,
+                      })
+                    }
+                    className={`px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer border transition-colors ${
+                      stockSyncPrefs.autoDeductOnSale
+                        ? 'bg-sky-700 text-white border-sky-800'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                    }`}
+                  >
+                    <span
+                      className={`w-2 h-2 rounded-full ${
+                        stockSyncPrefs.autoDeductOnSale ? 'bg-white' : 'bg-slate-400'
+                      }`}
+                    />
+                    <span>
+                      বিক্রি/মেমোতে অটো বাদ:{' '}
+                      {stockSyncPrefs.autoDeductOnSale ? 'চালু (ON)' : 'বন্ধ (OFF)'}
+                    </span>
+                  </button>
+                </>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {stockItems.length === 0 && (
+                <button
+                  type="button"
+                  disabled={initializing}
+                  onClick={handleInitDefaults}
+                  className="px-3.5 py-2 text-xs font-bold text-[#991B1B] glass-btn-frosted rounded-full inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>{initializing ? 'সেটআপ হচ্ছে...' : 'ডিফল্ট মালামাল সেটআপ'}</span>
+                </button>
+              )}
+              {onAddStockManualNote && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setManualDateText(getTodayDateLabel(fmt));
+                    setManualError(null);
+                    setManualLogOpen((v) => !v);
+                  }}
+                  className="px-3.5 py-2 text-xs font-bold text-indigo-900 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-full inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  <NotebookPen className="w-3.5 h-3.5" />
+                  <span>ম্যানুয়াল বিস্তারিত লিখুন</span>
+                </button>
+              )}
               <button
                 type="button"
-                disabled={initializing}
-                onClick={handleInitDefaults}
-                className="px-3.5 py-2 text-xs font-bold text-[#991B1B] glass-btn-frosted rounded-full inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                onClick={() => handleOpenCementBrandForm()}
+                className="px-4 py-2 text-xs sm:text-sm font-bold text-white glass-btn-crimson rounded-full inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>{initializing ? 'সেটআপ হচ্ছে...' : 'ডিফল্ট মালামাল সেটআপ'}</span>
+                <PackagePlus className="w-4 h-4" />
+                <span>নতুন কোম্পানি / মাল যোগ</span>
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => handleOpenCementBrandForm()}
-              className="px-4 py-2 text-xs sm:text-sm font-bold text-white glass-btn-crimson rounded-full inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <PackagePlus className="w-4 h-4" />
-              <span>নতুন কোম্পানি / মাল যোগ</span>
-            </button>
+            </div>
           </div>
+
+          <p className="text-[11px] text-slate-600 leading-relaxed">
+            {stockSyncPrefs.autoAddOnPurchase
+              ? '✓ মহাজন ক্রয় লিখলে স্টকে অটো যোগ হবে।'
+              : '• মহাজন ক্রয়ে স্টকে অটো যোগ বন্ধ আছে — আপনার মন চাইলে অন করতে পারেন বা নিচে ম্যানুয়ালি বিস্তারিত লিখে রাখতে পারেন।'}
+            {' '}
+            {stockSyncPrefs.autoDeductOnSale
+              ? 'বিক্রি/মেমোতে স্টক অটো কমবে।'
+              : 'বিক্রি/মেমোতেও অটো স্টক কমানো বন্ধ আছে।'}
+          </p>
         </div>
       </section>
 
@@ -555,6 +747,20 @@ export function StockView({
             </div>
           </div>
 
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              বিস্তারিত বিবরণ / নোট (ঐচ্ছিক — কোথা থেকে এল, মান, চালান নং)
+            </label>
+            <textarea
+              rows={2}
+              value={addItemDetails}
+              onChange={(e) => setAddItemDetails(e.target.value)}
+              placeholder="যেমন: ডিলার আকরাম থেকে ২০০ বস্তা, গাড়ি ঢাকা মেট্রো-ট-১১-২২৩৩"
+              maxLength={600}
+              className="w-full px-3.5 py-2 text-xs sm:text-sm glass-input rounded-xl focus:outline-none focus:border-[#B91C1C]"
+            />
+          </div>
+
           <div className="flex justify-end gap-2">
             <button
               type="button"
@@ -569,6 +775,181 @@ export function StockView({
               className="px-5 py-2 text-xs sm:text-sm font-bold text-white glass-btn-crimson rounded-full cursor-pointer disabled:opacity-50"
             >
               {saving ? 'সেভ হচ্ছে...' : 'স্টক সংরক্ষণ করুন'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Manual Detailed Stock Entry Form */}
+      {manualLogOpen && onAddStockManualNote && (
+        <form
+          onSubmit={handleSaveManualNoteSubmit}
+          className="glass-card rounded-3xl p-5 space-y-3.5 border border-indigo-200/90"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <NotebookPen className="w-4 h-4 text-indigo-700" />
+              <div>
+                <h3 className="font-display-bn text-base font-bold text-slate-900">
+                  ম্যানুয়াল বিস্তারিত নোট ও স্টক খাতা
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  স্টক বাড়া-কমা ছাড়াই শুধু বিস্তারিত লিখে রাখতে পারেন, অথবা সাথে পরিমাণ দিয়ে স্টকেও যোগ/বাদ করতে পারেন।
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setManualLogOpen(false)}
+              className="p-1.5 text-slate-500 hover:bg-slate-100 rounded-full cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {manualError && (
+            <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-xs font-semibold text-[#991B1B]">
+              {manualError}
+            </div>
+          )}
+
+          <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 rounded-full text-xs font-bold">
+            <button
+              type="button"
+              onClick={() => setManualActionType('note')}
+              className={`py-2 rounded-full cursor-pointer transition-all ${
+                manualActionType === 'note'
+                  ? 'bg-indigo-600 text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              শুধু বিস্তারিত নোট
+            </button>
+            <button
+              type="button"
+              onClick={() => setManualActionType('in')}
+              className={`py-2 rounded-full cursor-pointer transition-all ${
+                manualActionType === 'in'
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              মাল এসেছে (+ স্টক)
+            </button>
+            <button
+              type="button"
+              onClick={() => setManualActionType('out')}
+              className={`py-2 rounded-full cursor-pointer transition-all ${
+                manualActionType === 'out'
+                  ? 'bg-[#B91C1C] text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              মাল গেছে (- স্টক)
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            {stockItems.length > 0 && (
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  গোডাউন আইটেম বাছুন (ঐচ্ছিক)
+                </label>
+                <select
+                  value={manualStockItemId}
+                  onChange={(e) => setManualStockItemId(e.target.value)}
+                  className="w-full px-3 py-2 text-xs font-semibold glass-input rounded-xl focus:outline-none focus:border-indigo-600"
+                >
+                  <option value="">-- নিজে নাম লিখব --</option>
+                  {stockItems.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.label} ({formatNumberText(s.quantity, fmt)} {s.unit})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {!manualStockItemId && (
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  মালামাল / শিরোনাম
+                </label>
+                <input
+                  type="text"
+                  value={manualMaterialText}
+                  onChange={(e) => setManualMaterialText(e.target.value)}
+                  placeholder="যেমন: ১নং ইট / শাহ সিমেন্ট / বালু"
+                  maxLength={60}
+                  className="w-full px-3 py-2 text-xs glass-input rounded-xl focus:outline-none focus:border-indigo-600"
+                />
+              </div>
+            )}
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                পরিমাণ {manualActionType === 'note' ? '(ঐচ্ছিক)' : '(সংখ্যায় *)'}
+              </label>
+              <input
+                type="text"
+                value={manualQtyText}
+                onChange={(e) => setManualQtyText(e.target.value)}
+                placeholder={
+                  manualStockItemId
+                    ? 'সংখ্যা লিখুন (যেমন: ১০০)'
+                    : 'যেমন: ৫০ বস্তা / ৩,০০০ পিস'
+                }
+                maxLength={40}
+                className="w-full px-3 py-2 text-xs font-bold glass-input rounded-xl font-mono-num focus:outline-none focus:border-indigo-600"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">তারিখ</label>
+              <input
+                type="text"
+                value={manualDateText}
+                onChange={(e) => setManualDateText(e.target.value)}
+                placeholder="তারিখ"
+                maxLength={40}
+                className="w-full px-3 py-2 text-xs glass-input rounded-xl font-mono-num focus:outline-none focus:border-indigo-600"
+              />
+            </div>
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="text-xs font-bold text-slate-700">
+                বিস্তারিত বিবরণ লিখুন *
+              </label>
+              <span className="text-[10px] text-slate-400 font-mono-num">
+                {formatNumberText(manualDetailsText.length, fmt)}/{formatNumberText(600, fmt)}
+              </span>
+            </div>
+            <textarea
+              rows={3}
+              value={manualDetailsText}
+              onChange={(e) => setManualDetailsText(e.target.value)}
+              placeholder="কোন ডিলার থেকে আনলেন, গাড়ি নং, চালান নং, ১নং/২নং ইট বা সিমেন্টের বিবরণ, সাইটের নাম—সব বিস্তারিত লিখে রাখুন..."
+              maxLength={600}
+              className="w-full px-3.5 py-2.5 text-xs sm:text-sm glass-input rounded-xl focus:outline-none focus:border-indigo-600 resize-y"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setManualLogOpen(false)}
+              className="px-4 py-2 text-xs font-bold text-slate-700 glass-btn-frosted rounded-full cursor-pointer"
+            >
+              বাতিল
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="px-5 py-2 text-xs sm:text-sm font-bold text-white bg-indigo-700 hover:bg-indigo-800 rounded-full cursor-pointer disabled:opacity-50"
+            >
+              {saving ? 'সেভ হচ্ছে...' : 'বিস্তারিত সংরক্ষণ করুন'}
             </button>
           </div>
         </form>
@@ -801,38 +1182,49 @@ export function StockView({
 
                 {/* Quick Adjust Controls */}
                 {adjustingId === item.id ? (
-                  <div className="flex items-center gap-1.5">
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        autoFocus
+                        value={adjustAmount}
+                        onChange={(e) => setAdjustAmount(e.target.value)}
+                        placeholder={adjustMode === 'add' ? 'নতুন মাল কত এল?' : 'কত বাদ দেবেন?'}
+                        className="flex-1 px-3 py-2 text-xs font-bold glass-input rounded-xl font-mono-num focus:outline-none focus:border-[#B91C1C]"
+                      />
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() => void handleQuickAdjustSubmit(item)}
+                        className={`px-3 py-2 text-xs font-bold text-white rounded-xl cursor-pointer ${
+                          adjustMode === 'add'
+                            ? 'bg-emerald-600 hover:bg-emerald-700'
+                            : 'bg-[#B91C1C] hover:bg-[#991B1B]'
+                        }`}
+                      >
+                        {adjustMode === 'add' ? 'যোগ' : 'বাদ'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAdjustingId(null);
+                          setAdjustAmount('');
+                          setAdjustNote('');
+                        }}
+                        className="px-2.5 py-2 text-xs font-bold text-slate-600 bg-slate-100 rounded-xl cursor-pointer"
+                      >
+                        বাতিল
+                      </button>
+                    </div>
                     <input
                       type="text"
-                      inputMode="decimal"
-                      autoFocus
-                      value={adjustAmount}
-                      onChange={(e) => setAdjustAmount(e.target.value)}
-                      placeholder={adjustMode === 'add' ? 'নতুন মাল কত এল?' : 'কত বাদ দেবেন?'}
-                      className="flex-1 px-3 py-2 text-xs font-bold glass-input rounded-xl font-mono-num focus:outline-none focus:border-[#B91C1C]"
+                      value={adjustNote}
+                      onChange={(e) => setAdjustNote(e.target.value)}
+                      placeholder="বিস্তারিত নোট (ডিলার / গাড়ি / সাইট — ঐচ্ছিক)"
+                      maxLength={300}
+                      className="w-full px-3 py-1.5 text-[11px] glass-input rounded-xl focus:outline-none focus:border-[#B91C1C]"
                     />
-                    <button
-                      type="button"
-                      disabled={saving}
-                      onClick={() => void handleQuickAdjustSubmit(item)}
-                      className={`px-3 py-2 text-xs font-bold text-white rounded-xl cursor-pointer ${
-                        adjustMode === 'add'
-                          ? 'bg-emerald-600 hover:bg-emerald-700'
-                          : 'bg-[#B91C1C] hover:bg-[#991B1B]'
-                      }`}
-                    >
-                      {adjustMode === 'add' ? 'যোগ' : 'বাদ'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAdjustingId(null);
-                        setAdjustAmount('');
-                      }}
-                      className="px-2.5 py-2 text-xs font-bold text-slate-600 bg-slate-100 rounded-xl cursor-pointer"
-                    >
-                      বাতিল
-                    </button>
                   </div>
                 ) : (
                   <div className="grid grid-cols-2 gap-2">
@@ -842,6 +1234,7 @@ export function StockView({
                         setAdjustingId(item.id);
                         setAdjustMode('add');
                         setAdjustAmount('');
+                        setAdjustNote('');
                       }}
                       className="py-2 px-3 rounded-full text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 inline-flex items-center justify-center gap-1 cursor-pointer transition-colors"
                     >
@@ -854,6 +1247,7 @@ export function StockView({
                         setAdjustingId(item.id);
                         setAdjustMode('sub');
                         setAdjustAmount('');
+                        setAdjustNote('');
                       }}
                       className="py-2 px-3 rounded-full text-xs font-bold text-[#991B1B] bg-rose-50 hover:bg-rose-100 border border-rose-200 inline-flex items-center justify-center gap-1 cursor-pointer transition-colors"
                     >
@@ -866,6 +1260,193 @@ export function StockView({
             );
           })}
         </div>
+      )}
+
+      {/* Manual Detailed Stock Notes & History */}
+      {onAddStockManualNote && (
+        <section className="glass-card rounded-[28px] overflow-hidden">
+          <div className="px-5 py-3.5 bg-slate-50/90 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <FileText className="w-4 h-4 text-indigo-700" />
+              <div>
+                <h3 className="font-display-bn text-sm sm:text-base font-bold text-slate-900">
+                  ম্যানুয়াল বিস্তারিত নোট ও স্টক খাতা ({formatNumberText(stockManualNotes.length, fmt)})
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  স্টক অটো না হয়ে আপনার নিজের লেখা বিস্তারিত হিসাব ও নোটগুলো এখানে জমা থাকবে
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setManualDateText(getTodayDateLabel(fmt));
+                setManualError(null);
+                setManualLogOpen(true);
+              }}
+              className="px-3.5 py-1.5 text-xs font-bold text-indigo-900 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-full inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>নতুন বিস্তারিত লিখুন</span>
+            </button>
+          </div>
+
+          {stockManualNotes.length === 0 ? (
+            <div className="p-6 text-center text-xs text-slate-500">
+              এখনো কোনো ম্যানুয়াল বিস্তারিত নোট লেখা হয়নি — উপরের “নতুন বিস্তারিত লিখুন” বাটনে ক্লিক করে লিখতে পারেন।
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-200/75">
+              {stockManualNotes.map((entry) =>
+                editingNoteId === entry.id ? (
+                  <div key={entry.id} className="p-4 bg-amber-50/75 space-y-2.5 text-xs">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={editNoteMaterial}
+                        onChange={(e) => setEditNoteMaterial(e.target.value)}
+                        placeholder="মালামাল / শিরোনাম"
+                        maxLength={60}
+                        className="px-3 py-1.5 font-bold glass-input rounded-xl"
+                      />
+                      <input
+                        type="text"
+                        value={editNoteQty}
+                        onChange={(e) => setEditNoteQty(e.target.value)}
+                        placeholder="পরিমাণ (ঐচ্ছিক)"
+                        maxLength={40}
+                        className="px-3 py-1.5 font-mono-num glass-input rounded-xl"
+                      />
+                    </div>
+                    <textarea
+                      rows={3}
+                      value={editNoteDetails}
+                      onChange={(e) => setEditNoteDetails(e.target.value)}
+                      maxLength={600}
+                      className="w-full px-3 py-2 glass-input rounded-xl resize-y"
+                    />
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditingNoteId(null)}
+                        className="px-3 py-1 rounded-full bg-slate-200 text-slate-700 font-bold cursor-pointer"
+                      >
+                        বাতিল
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (onUpdateStockManualNote && editNoteDetails.trim()) {
+                            onUpdateStockManualNote({
+                              ...entry,
+                              materialLabel: editNoteMaterial.trim() || entry.materialLabel,
+                              quantityText: editNoteQty.trim(),
+                              details: editNoteDetails.trim().slice(0, 600),
+                            });
+                          }
+                          setEditingNoteId(null);
+                        }}
+                        className="px-3 py-1 rounded-full bg-emerald-600 text-white font-bold inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        <span>সেভ করুন</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    key={entry.id}
+                    className="px-4 sm:px-5 py-3 flex items-start justify-between gap-3 hover:bg-slate-50/70"
+                  >
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`px-2 py-0.5 text-[10px] font-bold rounded-full ${
+                            entry.actionType === 'in'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : entry.actionType === 'out'
+                                ? 'bg-rose-100 text-[#991B1B]'
+                                : 'bg-indigo-100 text-indigo-800'
+                          }`}
+                        >
+                          {entry.actionType === 'in'
+                            ? '+ স্টক যোগ'
+                            : entry.actionType === 'out'
+                              ? '− স্টক বাদ'
+                              : 'বিস্তারিত নোট'}
+                        </span>
+                        <span className="text-xs sm:text-sm font-bold text-slate-900">
+                          {entry.materialLabel}
+                        </span>
+                        {entry.quantityText && (
+                          <span className="text-xs font-bold font-mono-num text-slate-700 bg-slate-100 px-2 py-0.5 rounded-md">
+                            {formatNumberText(entry.quantityText, fmt)}
+                          </span>
+                        )}
+                        <span className="text-[11px] text-slate-400 font-mono-num">
+                          · {formatNumberText(entry.dateStr, fmt)}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-line break-words">
+                        {entry.details}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      {onUpdateStockManualNote && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingNoteId(entry.id);
+                            setEditNoteMaterial(entry.materialLabel);
+                            setEditNoteQty(entry.quantityText);
+                            setEditNoteDetails(entry.details);
+                            setConfirmDeleteNoteId(null);
+                          }}
+                          title="সম্পাদনা করুন"
+                          className="p-1.5 text-slate-400 hover:text-indigo-700 rounded-full cursor-pointer"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      {onDeleteStockManualNote &&
+                        (confirmDeleteNoteId === entry.id ? (
+                          <div className="flex items-center gap-1 bg-rose-50 border border-rose-200 rounded-full px-1.5 py-0.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onDeleteStockManualNote(entry.id);
+                                setConfirmDeleteNoteId(null);
+                              }}
+                              className="px-2 py-0.5 text-[10px] font-bold text-white bg-[#B91C1C] rounded-full cursor-pointer"
+                            >
+                              মুছুন
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteNoteId(null)}
+                              className="px-1.5 py-0.5 text-[10px] font-bold text-slate-600 cursor-pointer"
+                            >
+                              না
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteNoteId(entry.id)}
+                            title="মুছে ফেলুন"
+                            className="p-1.5 text-slate-400 hover:text-rose-600 rounded-full cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        ))}
+                    </div>
+                  </div>
+                )
+              )}
+            </div>
+          )}
+        </section>
       )}
     </div>
   );

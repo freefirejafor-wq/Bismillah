@@ -80,6 +80,8 @@ import type {
   StaffAttendanceLog,
   StaffMember,
   StockItem,
+  StockManualNote,
+  StockSyncPrefs,
   Supplier,
   SupplierTransaction,
   SupplierTransactionType,
@@ -115,6 +117,11 @@ import {
   saveLocalMap,
   saveLocalPinConfig,
 } from './utils/localFallback.ts';
+import {
+  loadAutoBackupSnapshots,
+  saveAutoBackupSnapshot,
+  type AutoBackupSnapshot,
+} from './utils/backupVault.ts';
 
 const CustomerDetailModal = lazy(() =>
   import('./components/CustomerDetailModal.tsx').then((m) => ({ default: m.CustomerDetailModal }))
@@ -174,6 +181,10 @@ const CalculatorView = lazy(() =>
 type CustomerSortBy = 'serial' | 'due_desc' | 'due_asc' | 'name';
 
 const OWNER_EMAIL = 'claudeai100ss@gmail.com';
+const DEFAULT_STOCK_SYNC_PREFS: StockSyncPrefs = {
+  autoAddOnPurchase: false,
+  autoDeductOnSale: true,
+};
 
 function createClientId(prefix: string): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -276,7 +287,11 @@ export default function App() {
   const [stockCosts, setStockCosts] = useState<Record<string, number>>({});
   const [stockSellRates, setStockSellRates] = useState<Record<string, number>>({});
   const [materialUnits, setMaterialUnits] = useState<Record<string, string>>({});
+  const [stockSyncPrefs, setStockSyncPrefs] = useState<StockSyncPrefs>(DEFAULT_STOCK_SYNC_PREFS);
+  const [stockManualNotes, setStockManualNotes] = useState<StockManualNote[]>([]);
+  const [unSyncedTxIds, setUnSyncedTxIds] = useState<Record<string, true>>({});
   const [creditLimits, setCreditLimits] = useState<Record<string, number>>({});
+  const [autoBackups, setAutoBackups] = useState<AutoBackupSnapshot[]>([]);
   const [paymentAccounts, setPaymentAccounts] = useState<ShopPaymentAccounts>({
     bkash: '',
     nagad: '',
@@ -375,7 +390,11 @@ export default function App() {
       setStockCosts({});
       setStockSellRates({});
       setMaterialUnits({});
+      setStockSyncPrefs(DEFAULT_STOCK_SYNC_PREFS);
+      setStockManualNotes([]);
+      setUnSyncedTxIds({});
       setCreditLimits({});
+      setAutoBackups([]);
       setPaymentAccounts({ bkash: '', nagad: '', rocket: '', bankDetails: '' });
       return;
     }
@@ -391,7 +410,21 @@ export default function App() {
     setStockCosts(loadLocalMap<number>(uid, 'stockCosts'));
     setStockSellRates(loadLocalMap<number>(uid, 'stockSellRates'));
     setMaterialUnits(loadLocalMap<string>(uid, 'materialUnits'));
+    const savedStockPrefs = loadLocalMap<boolean>(uid, 'stockPreferences');
+    setStockSyncPrefs({
+      autoAddOnPurchase:
+        typeof savedStockPrefs.autoAddOnPurchase === 'boolean'
+          ? savedStockPrefs.autoAddOnPurchase
+          : false,
+      autoDeductOnSale:
+        typeof savedStockPrefs.autoDeductOnSale === 'boolean'
+          ? savedStockPrefs.autoDeductOnSale
+          : true,
+    });
+    setStockManualNotes(loadLocalList<StockManualNote>(uid, 'stockManualNotes'));
+    setUnSyncedTxIds(loadLocalMap<true>(uid, 'stockSyncHistory'));
     setCreditLimits(loadLocalMap<number>(uid, 'creditLimits'));
+    void loadAutoBackupSnapshots(uid).then(setAutoBackups);
     const savedPay = loadLocalMap<string>(uid, 'paymentAccounts');
     setPaymentAccounts({
       bkash: savedPay.bkash ?? '',
@@ -942,6 +975,62 @@ export default function App() {
         syncMap<number>('stockSellRates', setStockSellRates);
         syncMap<string>('materialUnits', setMaterialUnits);
         syncMap<number>('creditLimits', setCreditLimits);
+        syncMap<true>('stockSyncHistory', setUnSyncedTxIds);
+
+        const cloudStockPrefs = docsMap.get('stockPreferences') as
+          | Partial<StockSyncPrefs>
+          | undefined;
+        if (cloudStockPrefs) {
+          markMigrated('stockPreferences');
+          const normalizedPrefs: StockSyncPrefs = {
+            autoAddOnPurchase:
+              typeof cloudStockPrefs.autoAddOnPurchase === 'boolean'
+                ? cloudStockPrefs.autoAddOnPurchase
+                : false,
+            autoDeductOnSale:
+              typeof cloudStockPrefs.autoDeductOnSale === 'boolean'
+                ? cloudStockPrefs.autoDeductOnSale
+                : true,
+          };
+          setStockSyncPrefs(normalizedPrefs);
+          saveLocalMap(uid, 'stockPreferences', { ...normalizedPrefs });
+        } else if (!snap.metadata.fromCache && !isMigrated('stockPreferences')) {
+          const localPrefs = loadLocalMap<boolean>(uid, 'stockPreferences');
+          if (Object.keys(localPrefs).length > 0) {
+            void setDoc(doc(db, 'shops', uid, 'settings', 'stockPreferences'), {
+              ownerId: uid,
+              data: localPrefs,
+              updatedAt: serverTimestamp(),
+            })
+              .then(() => markMigrated('stockPreferences'))
+              .catch(() => {});
+          } else {
+            markMigrated('stockPreferences');
+          }
+        }
+
+        const cloudStockNotes = docsMap.get('stockManualNotes') as
+          | { items?: StockManualNote[] }
+          | undefined;
+        if (cloudStockNotes && Array.isArray(cloudStockNotes.items)) {
+          markMigrated('stockManualNotes');
+          setStockManualNotes(cloudStockNotes.items);
+          saveLocalList(uid, 'stockManualNotes', cloudStockNotes.items);
+        } else if (!snap.metadata.fromCache && !isMigrated('stockManualNotes')) {
+          const localNotes = loadLocalList<StockManualNote>(uid, 'stockManualNotes');
+          if (localNotes.length > 0) {
+            void setDoc(doc(db, 'shops', uid, 'settings', 'stockManualNotes'), {
+              ownerId: uid,
+              data: { items: localNotes },
+              updatedAt: serverTimestamp(),
+            })
+              .then(() => markMigrated('stockManualNotes'))
+              .catch(() => {});
+          } else {
+            markMigrated('stockManualNotes');
+          }
+        }
+
         const cloudPay = docsMap.get('paymentAccounts') as Partial<ShopPaymentAccounts> | undefined;
         if (cloudPay) {
           markMigrated('paymentAccounts');
@@ -1130,6 +1219,83 @@ export default function App() {
     }
     return list;
   }, [customersWithDates, statusFilter, areaFilter, siteFilter, searchQuery, sortBy]);
+
+  // Automatic daily local device backup vault (IndexedDB) alongside Firebase
+  useEffect(() => {
+    if (!authReady || !user || !emailVerified || !shop || !activeHalkhata) return;
+    const hasData =
+      customersWithDates.length > 0 ||
+      suppliers.length > 0 ||
+      cashMemos.length > 0 ||
+      expenses.length > 0;
+    if (!hasData) return;
+
+    const timer = window.setTimeout(() => {
+      const todayIso = getTodayIsoDate();
+      const payloadJson = JSON.stringify({
+        version: 4,
+        exportedAt: new Date().toISOString(),
+        shopName: shop.shopName,
+        halkhataTitle: activeHalkhata.title,
+        halkhataDateLabel: activeHalkhata.dateLabel,
+        customers: customersWithDates,
+        transactions,
+        expenses,
+        suppliers,
+        supplierTransactions,
+        cashMemos,
+        stockItems,
+        orders,
+        quotations,
+        staffMembers,
+        staffLogs,
+        stockCosts,
+        stockSellRates,
+        materialUnits,
+        creditLimits,
+        paymentAccounts,
+      });
+      void saveAutoBackupSnapshot(
+        user.uid,
+        {
+          id: `auto_${todayIso}`,
+          isoDate: todayIso,
+          timestamp: Date.now(),
+          label: `দৈনিক অটো ব্যাকআপ (${getTodayDateLabel(shop.numeralFormat)})`,
+          customerCount: customersWithDates.length,
+          transactionCount: transactions.length,
+          supplierCount: suppliers.length,
+          memoCount: cashMemos.length,
+          payloadJson,
+        },
+        { replaceToday: true }
+      ).then(setAutoBackups);
+    }, 3500);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    authReady,
+    user,
+    emailVerified,
+    shop,
+    activeHalkhata,
+    customersWithDates,
+    transactions,
+    expenses,
+    suppliers,
+    supplierTransactions,
+    cashMemos,
+    stockItems,
+    orders,
+    quotations,
+    staffMembers,
+    staffLogs,
+    stockCosts,
+    stockSellRates,
+    materialUnits,
+    creditLimits,
+    paymentAccounts,
+  ]);
 
   const kpi = useMemo(() => {
     const totals = customersWithDates.reduce(
@@ -1387,6 +1553,90 @@ export default function App() {
     for (const def of defaults) {
       await handleUpsertStockItem(def);
     }
+  };
+
+  const saveCloudSettingMap = async (key: string, data: Record<string, unknown>) => {
+    try {
+      await setDoc(doc(db, 'shops', user.uid, 'settings', key), {
+        ownerId: user.uid,
+        data,
+        updatedAt: serverTimestamp(),
+      });
+    } catch {
+      // Fallback already persisted in localStorage
+    }
+  };
+
+  const markUnSyncedTxIds = (ids: string[]) => {
+    if (ids.length === 0) return;
+    setUnSyncedTxIds((prev) => {
+      const next: Record<string, true> = { ...prev };
+      ids.forEach((id) => {
+        if (id) next[id] = true;
+      });
+      const keys = Object.keys(next);
+      if (keys.length > 800) {
+        keys.slice(0, keys.length - 800).forEach((k) => {
+          delete next[k];
+        });
+      }
+      saveLocalMap(user.uid, 'stockSyncHistory', next);
+      void saveCloudSettingMap('stockSyncHistory', next);
+      return next;
+    });
+  };
+
+  const clearUnSyncedTxId = (id: string) => {
+    if (!id) return;
+    setUnSyncedTxIds((prev) => {
+      if (!prev[id]) return prev;
+      const next: Record<string, true> = { ...prev };
+      delete next[id];
+      saveLocalMap(user.uid, 'stockSyncHistory', next);
+      void saveCloudSettingMap('stockSyncHistory', next);
+      return next;
+    });
+  };
+
+  const handleUpdateStockSyncPrefs = (updates: Partial<StockSyncPrefs>) => {
+    setStockSyncPrefs((prev) => {
+      const next: StockSyncPrefs = { ...prev, ...updates };
+      saveLocalMap(user.uid, 'stockPreferences', { ...next });
+      void saveCloudSettingMap('stockPreferences', { ...next });
+      return next;
+    });
+  };
+
+  const handleAddStockManualNote = (entry: Omit<StockManualNote, 'id' | 'createdAt'>) => {
+    const newEntry: StockManualNote = {
+      ...entry,
+      id: createClientId('stknote'),
+      createdAt: Math.floor(Date.now() / 1000),
+    };
+    setStockManualNotes((prev) => {
+      const next = [newEntry, ...prev].slice(0, 300);
+      saveLocalList(user.uid, 'stockManualNotes', next);
+      void saveCloudSettingMap('stockManualNotes', { items: next });
+      return next;
+    });
+  };
+
+  const handleUpdateStockManualNote = (updated: StockManualNote) => {
+    setStockManualNotes((prev) => {
+      const next = prev.map((item) => (item.id === updated.id ? updated : item));
+      saveLocalList(user.uid, 'stockManualNotes', next);
+      void saveCloudSettingMap('stockManualNotes', { items: next });
+      return next;
+    });
+  };
+
+  const handleDeleteStockManualNote = (noteId: string) => {
+    setStockManualNotes((prev) => {
+      const next = prev.filter((item) => item.id !== noteId);
+      saveLocalList(user.uid, 'stockManualNotes', next);
+      void saveCloudSettingMap('stockManualNotes', { items: next });
+      return next;
+    });
   };
 
   const applyStockDeltaByMaterial = async (
@@ -1693,11 +1943,17 @@ export default function App() {
         saveLocalMap(user.uid, 'promiseDates', nextMap);
       }
 
-      if (!skipStockDeduct && (material || stockItemId) && quantity) {
-        if (type === 'due_added') {
-          await applyStockDeltaByMaterial(material, quantity, -1, stockItemId);
-        } else if (type === 'return') {
-          await applyStockDeltaByMaterial(material, quantity, 1, stockItemId);
+      const shouldSkipStock =
+        skipStockDeduct !== undefined ? skipStockDeduct : !stockSyncPrefs.autoDeductOnSale;
+      if ((material || stockItemId) && quantity) {
+        if (!shouldSkipStock) {
+          if (type === 'due_added') {
+            await applyStockDeltaByMaterial(material, quantity, -1, stockItemId);
+          } else if (type === 'return') {
+            await applyStockDeltaByMaterial(material, quantity, 1, stockItemId);
+          }
+        } else if (type === 'due_added' || type === 'return') {
+          markUnSyncedTxIds([txRef.id]);
         }
       }
     } catch (err) {
@@ -1732,12 +1988,14 @@ export default function App() {
         bankPaid: firstCustomer.bankPaid,
       };
 
+      const createdTxItems: Array<{ id: string; item: TransactionSubmitPayload }> = [];
       for (const item of payloads) {
         applyTxEffect(totals, item.type, item.amount, 1);
 
         const txRef = doc(
           collection(db, 'shops', user.uid, 'halkhatas', activeHalkhata.id, 'transactions')
         );
+        createdTxItems.push({ id: txRef.id, item });
         const txPayload: Record<string, unknown> = {
           ownerId: user.uid,
           customerId: firstCustomer.id,
@@ -1785,14 +2043,26 @@ export default function App() {
         saveLocalMap(user.uid, 'promiseDates', nextMap);
       }
 
-      for (const item of payloads) {
-        if (!item.skipStockDeduct && (item.material || item.stockItemId) && item.quantity) {
-          if (item.type === 'due_added') {
-            await applyStockDeltaByMaterial(item.material, item.quantity, -1, item.stockItemId);
-          } else if (item.type === 'return') {
-            await applyStockDeltaByMaterial(item.material, item.quantity, 1, item.stockItemId);
+      const unsyncedBatchIds: string[] = [];
+      for (const { id: txId, item } of createdTxItems) {
+        const shouldSkipStock =
+          item.skipStockDeduct !== undefined
+            ? item.skipStockDeduct
+            : !stockSyncPrefs.autoDeductOnSale;
+        if ((item.material || item.stockItemId) && item.quantity) {
+          if (!shouldSkipStock) {
+            if (item.type === 'due_added') {
+              await applyStockDeltaByMaterial(item.material, item.quantity, -1, item.stockItemId);
+            } else if (item.type === 'return') {
+              await applyStockDeltaByMaterial(item.material, item.quantity, 1, item.stockItemId);
+            }
+          } else if (item.type === 'due_added' || item.type === 'return') {
+            unsyncedBatchIds.push(txId);
           }
         }
+      }
+      if (unsyncedBatchIds.length > 0) {
+        markUnSyncedTxIds(unsyncedBatchIds);
       }
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, path);
@@ -1864,7 +2134,7 @@ export default function App() {
       );
       await batch.commit();
 
-      if ((tx.material || tx.stockItemId) && tx.quantity) {
+      if (!unSyncedTxIds[tx.id] && (tx.material || tx.stockItemId) && tx.quantity) {
         if (tx.type === 'due_added') {
           await applyStockDeltaByMaterial(tx.material, tx.quantity, 1, tx.stockItemId);
         } else if (tx.type === 'return') {
@@ -1967,19 +2237,22 @@ export default function App() {
       batch.update(txRef, txUpdate);
       await batch.commit();
 
-      // Reconcile net stock changes (reverse old stock, then apply new stock)
-      if ((oldTx.material || oldTx.stockItemId) && oldTx.quantity) {
+      // Reconcile net stock changes (reverse old stock if synced, then apply new stock if synced)
+      const oldWasSynced = !unSyncedTxIds[oldTx.id];
+      if (oldWasSynced && (oldTx.material || oldTx.stockItemId) && oldTx.quantity) {
         if (oldTx.type === 'due_added') {
           await applyStockDeltaByMaterial(oldTx.material, oldTx.quantity, 1, oldTx.stockItemId);
         } else if (oldTx.type === 'return') {
           await applyStockDeltaByMaterial(oldTx.material, oldTx.quantity, -1, oldTx.stockItemId);
         }
       }
-      if ((updates.material || updates.stockItemId) && updates.quantity) {
+      if ((oldWasSynced || stockSyncPrefs.autoDeductOnSale) && (updates.material || updates.stockItemId) && updates.quantity) {
         if (updates.type === 'due_added') {
           await applyStockDeltaByMaterial(updates.material, updates.quantity, -1, updates.stockItemId);
+          if (!oldWasSynced) clearUnSyncedTxId(oldTx.id);
         } else if (updates.type === 'return') {
           await applyStockDeltaByMaterial(updates.material, updates.quantity, 1, updates.stockItemId);
+          if (!oldWasSynced) clearUnSyncedTxId(oldTx.id);
         }
       }
     } catch (err) {
@@ -2153,6 +2426,7 @@ export default function App() {
     quantity?: string;
     unit?: string;
     stockItemId?: string;
+    syncStock?: boolean;
   }) => {
     const txId = createClientId('suptx');
     const nextPayable =
@@ -2221,7 +2495,112 @@ export default function App() {
     }
 
     if (payload.type === 'purchase' && (payload.material || payload.stockItemId) && payload.quantity) {
-      await applyStockDeltaByMaterial(payload.material, payload.quantity, 1, payload.stockItemId);
+      const shouldSync = payload.syncStock ?? stockSyncPrefs.autoAddOnPurchase;
+      if (shouldSync) {
+        await applyStockDeltaByMaterial(payload.material, payload.quantity, 1, payload.stockItemId);
+      } else {
+        markUnSyncedTxIds([txId]);
+      }
+    }
+  };
+
+  const handleAddSupplierTransactions = async (
+    payloads: Array<{
+      supplier: Supplier;
+      type: SupplierTransactionType;
+      amount: number;
+      dateStr: string;
+      note: string;
+      material?: string;
+      quantity?: string;
+      unit?: string;
+      stockItemId?: string;
+      syncStock?: boolean;
+    }>
+  ) => {
+    if (payloads.length === 0) return;
+    const sup = payloads[0].supplier;
+    let nextPayable = sup.totalPayable;
+    let nextPaid = sup.totalPaid;
+    const txRecords: SupplierTransaction[] = [];
+
+    const batch = writeBatch(db);
+    payloads.forEach((p, idx) => {
+      if (p.type === 'purchase') nextPayable += p.amount;
+      else nextPaid += p.amount;
+
+      const txId = createClientId(`suptx_${idx}`);
+      txRecords.push({
+        id: txId,
+        ownerId: user.uid,
+        supplierId: sup.id,
+        supplierName: sup.name,
+        type: p.type,
+        amount: p.amount,
+        dateStr: p.dateStr,
+        note: p.note,
+        material: p.material,
+        quantity: p.quantity,
+        unit: p.unit,
+        stockItemId: p.stockItemId,
+        createdAt: Math.floor(Date.now() / 1000) + idx,
+      });
+
+      const txDoc: Record<string, unknown> = {
+        ownerId: user.uid,
+        supplierId: sup.id,
+        supplierName: sup.name.slice(0, 120),
+        type: p.type,
+        amount: p.amount,
+        dateStr: p.dateStr.slice(0, 40),
+        note: p.note.slice(0, 200),
+        createdAt: serverTimestamp(),
+      };
+      if (p.material) txDoc.material = p.material.slice(0, 40);
+      if (p.quantity) txDoc.quantity = p.quantity.slice(0, 30);
+      if (p.unit) txDoc.unit = p.unit.slice(0, 20);
+      if (p.stockItemId) txDoc.stockItemId = p.stockItemId.slice(0, 60);
+      batch.set(doc(db, 'shops', user.uid, 'supplierTransactions', txId), txDoc);
+    });
+
+    batch.update(doc(db, 'shops', user.uid, 'suppliers', sup.id), {
+      totalPayable: nextPayable,
+      totalPaid: nextPaid,
+      updatedAt: serverTimestamp(),
+    });
+
+    try {
+      await batch.commit();
+    } catch (err) {
+      if (isPermissionDeniedError(err)) {
+        const nextSups = suppliers.map((s) =>
+          s.id === sup.id ? { ...s, totalPayable: nextPayable, totalPaid: nextPaid } : s
+        );
+        const nextTxs = [...txRecords.slice().reverse(), ...supplierTransactions];
+        setSuppliers(nextSups);
+        setSupplierTransactions(nextTxs);
+        saveLocalList(user.uid, 'suppliers', nextSups);
+        saveLocalList(user.uid, 'supplierTransactions', nextTxs);
+      } else {
+        throw err;
+      }
+    }
+
+    const unsyncedIds: string[] = [];
+    for (let i = 0; i < payloads.length; i += 1) {
+      const p = payloads[i];
+      const createdId = txRecords[i]?.id;
+      if (p.type === 'purchase' && (p.material || p.stockItemId) && p.quantity) {
+        const shouldSync = p.syncStock ?? stockSyncPrefs.autoAddOnPurchase;
+        if (shouldSync) {
+          await applyStockDeltaByMaterial(p.material, p.quantity, 1, p.stockItemId);
+        } else if (createdId) {
+          unsyncedIds.push(createdId);
+        }
+      }
+    }
+    if (unsyncedIds.length > 0) {
+      markUnSyncedTxIds(unsyncedIds);
     }
   };
 
@@ -2278,7 +2657,7 @@ export default function App() {
       }
     }
 
-    if (tx.type === 'purchase' && (tx.material || tx.stockItemId) && tx.quantity) {
+    if (!unSyncedTxIds[tx.id] && tx.type === 'purchase' && (tx.material || tx.stockItemId) && tx.quantity) {
       await applyStockDeltaByMaterial(tx.material, tx.quantity, -1, tx.stockItemId);
     }
   };
@@ -2341,11 +2720,13 @@ export default function App() {
       }
     }
 
-    if (oldTx.type === 'purchase' && (oldTx.material || oldTx.stockItemId) && oldTx.quantity) {
+    const oldWasSynced = !unSyncedTxIds[oldTx.id];
+    if (oldWasSynced && oldTx.type === 'purchase' && (oldTx.material || oldTx.stockItemId) && oldTx.quantity) {
       await applyStockDeltaByMaterial(oldTx.material, oldTx.quantity, -1, oldTx.stockItemId);
     }
-    if (updates.type === 'purchase' && (updates.material || updates.stockItemId) && updates.quantity) {
+    if ((oldWasSynced || stockSyncPrefs.autoAddOnPurchase) && updates.type === 'purchase' && (updates.material || updates.stockItemId) && updates.quantity) {
       await applyStockDeltaByMaterial(updates.material, updates.quantity, 1, updates.stockItemId);
+      if (!oldWasSynced) clearUnSyncedTxId(oldTx.id);
     }
   };
 
@@ -2362,7 +2743,7 @@ export default function App() {
 
   const handleCreateCashMemo = async (
     payload: Omit<CashMemo, 'id' | 'ownerId' | 'createdAt'>,
-    options?: { customerId?: string; syncDueToLedger?: boolean }
+    options?: { customerId?: string; syncDueToLedger?: boolean; syncStock?: boolean }
   ): Promise<CashMemo> => {
     const id = createClientId('memo');
     const cleanItems = sanitizeMemoItems(payload.items);
@@ -2404,8 +2785,13 @@ export default function App() {
       }
     }
 
-    for (const item of cleanItems) {
-      await applyStockDeltaByMaterial(item.material, item.quantity, -1, item.stockItemId);
+    const shouldSyncMemoStock = options?.syncStock ?? stockSyncPrefs.autoDeductOnSale;
+    if (shouldSyncMemoStock) {
+      for (const item of cleanItems) {
+        await applyStockDeltaByMaterial(item.material, item.quantity, -1, item.stockItemId);
+      }
+    } else {
+      markUnSyncedTxIds([id]);
     }
 
     if (targetCust && preTxRef) {
@@ -2478,11 +2864,17 @@ export default function App() {
     }
 
     // Reconcile net stock changes
-    for (const item of oldMemo.items) {
-      await applyStockDeltaByMaterial(item.material, item.quantity, 1, item.stockItemId);
+    const oldMemoSynced = !unSyncedTxIds[oldMemo.id];
+    if (oldMemoSynced) {
+      for (const item of oldMemo.items) {
+        await applyStockDeltaByMaterial(item.material, item.quantity, 1, item.stockItemId);
+      }
     }
-    for (const item of cleanItems) {
-      await applyStockDeltaByMaterial(item.material, item.quantity, -1, item.stockItemId);
+    if (oldMemoSynced || stockSyncPrefs.autoDeductOnSale) {
+      for (const item of cleanItems) {
+        await applyStockDeltaByMaterial(item.material, item.quantity, -1, item.stockItemId);
+      }
+      if (!oldMemoSynced) clearUnSyncedTxId(oldMemo.id);
     }
 
     // Reconcile linked customer ledger transaction if this memo was synced to ledger
@@ -2599,8 +2991,10 @@ export default function App() {
       }
     }
 
-    for (const item of memo.items) {
-      await applyStockDeltaByMaterial(item.material, item.quantity, 1, item.stockItemId);
+    if (!unSyncedTxIds[memo.id]) {
+      for (const item of memo.items) {
+        await applyStockDeltaByMaterial(item.material, item.quantity, 1, item.stockItemId);
+      }
     }
 
     if (memo.linkedCustomerId && memo.linkedTxId && !isClosed) {
@@ -2920,36 +3314,95 @@ export default function App() {
     }
   };
 
+  const buildBackupJsonString = () =>
+    JSON.stringify(
+      {
+        version: 4,
+        exportedAt: new Date().toISOString(),
+        shopName: shop.shopName,
+        halkhataTitle: activeHalkhata.title,
+        halkhataDateLabel: activeHalkhata.dateLabel,
+        customers: customersWithDates,
+        transactions,
+        expenses,
+        suppliers,
+        supplierTransactions,
+        cashMemos,
+        stockItems,
+        orders,
+        quotations,
+        staffMembers,
+        staffLogs,
+        stockCosts,
+        stockSellRates,
+        materialUnits,
+        stockSyncPrefs,
+        stockManualNotes,
+        creditLimits,
+        paymentAccounts,
+      },
+      null,
+      2
+    );
+
   const handleExportJsonBackup = () => {
-    const payload = {
-      version: 3,
-      exportedAt: new Date().toISOString(),
-      shopName: shop.shopName,
-      halkhataTitle: activeHalkhata.title,
-      halkhataDateLabel: activeHalkhata.dateLabel,
-      customers: customersWithDates,
-      transactions,
-      expenses,
-      suppliers,
-      supplierTransactions,
-      cashMemos,
-      stockItems,
-      orders,
-      quotations,
-      staffMembers,
-      staffLogs,
-      stockCosts,
-      stockSellRates,
-      creditLimits,
-      paymentAccounts,
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+    const blob = new Blob([buildBackupJsonString()], {
       type: 'application/json;charset=utf-8;',
     });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = `${shop.shopName}_ব্যাকআপ_${getTodayIsoDate()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleShareJsonBackup = async () => {
+    const json = buildBackupJsonString();
+    const fileName = `${shop.shopName}_ব্যাকআপ_${getTodayIsoDate()}.json`;
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      const file = new File([json], fileName, { type: 'application/json' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: `${shop.shopName} — সম্পূর্ণ ব্যাকআপ`,
+          text: `${shop.shopName} (${activeHalkhata.title}) ব্যাকআপ ফাইল (${getTodayDateLabel(fmt)})`,
+        });
+        return;
+      }
+    }
+    handleExportJsonBackup();
+  };
+
+  const handleCreateManualVaultBackup = async () => {
+    const todayIso = getTodayIsoDate();
+    const now = Date.now();
+    const timeLabel = new Date(now).toLocaleTimeString('bn-BD', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    const updated = await saveAutoBackupSnapshot(user.uid, {
+      id: `manual_${now}`,
+      isoDate: todayIso,
+      timestamp: now,
+      label: `ম্যানুয়াল ব্যাকআপ (${getTodayDateLabel(fmt)}, ${timeLabel})`,
+      customerCount: customersWithDates.length,
+      transactionCount: transactions.length,
+      supplierCount: suppliers.length,
+      memoCount: cashMemos.length,
+      payloadJson: buildBackupJsonString(),
+    });
+    setAutoBackups(updated);
+  };
+
+  const handleDownloadAutoBackup = (snapshot: AutoBackupSnapshot) => {
+    const blob = new Blob([snapshot.payloadJson], {
+      type: 'application/json;charset=utf-8;',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${shop.shopName}_ব্যাকআপ_${snapshot.isoDate}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -3314,6 +3767,29 @@ export default function App() {
       saveLocalMap(user.uid, 'stockSellRates', next);
       await saveCloudSettingMap('stockSellRates', next);
     }
+    if (parsed.materialUnits && typeof parsed.materialUnits === 'object') {
+      const next = parsed.materialUnits as Record<string, string>;
+      setMaterialUnits(next);
+      saveLocalMap(user.uid, 'materialUnits', next);
+      await saveCloudSettingMap('materialUnits', next);
+    }
+    if (parsed.stockSyncPrefs && typeof parsed.stockSyncPrefs === 'object') {
+      const rawPrefs = parsed.stockSyncPrefs as Partial<StockSyncPrefs>;
+      const next: StockSyncPrefs = {
+        autoAddOnPurchase: Boolean(rawPrefs.autoAddOnPurchase),
+        autoDeductOnSale:
+          typeof rawPrefs.autoDeductOnSale === 'boolean' ? rawPrefs.autoDeductOnSale : true,
+      };
+      setStockSyncPrefs(next);
+      saveLocalMap(user.uid, 'stockPreferences', { ...next });
+      await saveCloudSettingMap('stockPreferences', { ...next });
+    }
+    if (Array.isArray(parsed.stockManualNotes)) {
+      const nextNotes = parsed.stockManualNotes as StockManualNote[];
+      setStockManualNotes(nextNotes);
+      saveLocalList(user.uid, 'stockManualNotes', nextNotes);
+      await saveCloudSettingMap('stockManualNotes', { items: nextNotes });
+    }
     if (parsed.creditLimits && typeof parsed.creditLimits === 'object') {
       const next = parsed.creditLimits as Record<string, number>;
       setCreditLimits(next);
@@ -3615,18 +4091,6 @@ export default function App() {
   const visibleReminders = showAllReminders ? dueReminders : dueReminders.slice(0, 3);
   const todayIso = getTodayIsoDate();
   const todayOpeningCash = cashRegisterMap[todayIso] ?? 0;
-
-  const saveCloudSettingMap = async (key: string, data: Record<string, unknown>) => {
-    try {
-      await setDoc(doc(db, 'shops', user.uid, 'settings', key), {
-        ownerId: user.uid,
-        data,
-        updatedAt: serverTimestamp(),
-      });
-    } catch {
-      // Fallback already persisted in localStorage
-    }
-  };
 
   const handleSaveOpeningCash = (amount: number) => {
     const next = { ...cashRegisterMap, [todayIso]: amount };
@@ -4641,11 +5105,18 @@ export default function App() {
                 suppliers={suppliers}
                 supplierTransactions={supplierTransactions}
                 stockItems={stockItems}
+                stockCosts={stockCosts}
                 materialUnits={materialUnits}
+                autoAddStock={stockSyncPrefs.autoAddOnPurchase}
+                onToggleAutoAddStock={(val) =>
+                  handleUpdateStockSyncPrefs({ autoAddOnPurchase: val })
+                }
                 shop={shop}
                 onAddSupplier={handleAddSupplier}
                 onDeleteSupplier={handleDeleteSupplier}
                 onAddSupplierTransaction={handleAddSupplierTransaction}
+                onAddSupplierTransactions={handleAddSupplierTransactions}
+                onSaveStockCost={handleSaveStockCost}
                 onDeleteSupplierTransaction={handleDeleteSupplierTransaction}
                 onEditSupplierTransaction={handleEditSupplierTransaction}
               />
@@ -4658,6 +5129,10 @@ export default function App() {
                 stockItems={stockItems}
                 stockSellRates={stockSellRates}
                 materialUnits={materialUnits}
+                autoDeductStock={stockSyncPrefs.autoDeductOnSale}
+                onToggleAutoDeductStock={(val) =>
+                  handleUpdateStockSyncPrefs({ autoDeductOnSale: val })
+                }
                 shop={shop}
                 isClosed={isClosed}
                 onCreateCashMemo={handleCreateCashMemo}
@@ -4673,6 +5148,12 @@ export default function App() {
                 stockCosts={stockCosts}
                 stockSellRates={stockSellRates}
                 materialUnits={materialUnits}
+                stockSyncPrefs={stockSyncPrefs}
+                stockManualNotes={stockManualNotes}
+                onUpdateStockSyncPrefs={handleUpdateStockSyncPrefs}
+                onAddStockManualNote={handleAddStockManualNote}
+                onUpdateStockManualNote={handleUpdateStockManualNote}
+                onDeleteStockManualNote={handleDeleteStockManualNote}
                 onSaveStockCost={handleSaveStockCost}
                 onSaveStockSellRate={handleSaveStockSellRate}
                 onUpsertStockItem={handleUpsertStockItem}
@@ -4842,6 +5323,10 @@ export default function App() {
             stockItems={stockItems}
             stockSellRates={stockSellRates}
             materialUnits={materialUnits}
+            defaultDeductStockOnSale={stockSyncPrefs.autoDeductOnSale}
+            onToggleDefaultDeductStock={(val) =>
+              handleUpdateStockSyncPrefs({ autoDeductOnSale: val })
+            }
             isClosed={isClosed}
             creditLimit={creditLimits[selectedCustomerId] ?? 0}
             onUpdateCreditLimit={handleUpdateCreditLimit}
@@ -4898,7 +5383,11 @@ export default function App() {
             onSelectHalkhata={handleSelectHalkhata}
             onSavePinConfig={handleSavePinConfig}
             onExportJsonBackup={handleExportJsonBackup}
+            onShareJsonBackup={handleShareJsonBackup}
             onImportJsonBackup={handleImportJsonBackup}
+            autoBackups={autoBackups}
+            onCreateManualBackup={handleCreateManualVaultBackup}
+            onDownloadAutoBackup={handleDownloadAutoBackup}
             paymentAccounts={paymentAccounts}
             onSavePaymentAccounts={handleSavePaymentAccounts}
           />

@@ -214,6 +214,22 @@ export interface StockItem {
   updatedAt?: unknown;
 }
 
+export interface StockSyncPrefs {
+  autoAddOnPurchase: boolean;
+  autoDeductOnSale: boolean;
+}
+
+export interface StockManualNote {
+  id: string;
+  dateStr: string;
+  isoDate: string;
+  materialLabel: string;
+  actionType: 'note' | 'in' | 'out';
+  quantityText: string;
+  details: string;
+  createdAt: number;
+}
+
 export type TrashItemType =
   | 'customer'
   | 'transaction'

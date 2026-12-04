@@ -2,9 +2,13 @@ import React, { useEffect, useRef, useState } from 'react';
 import { EmailAuthProvider, linkWithCredential } from 'firebase/auth';
 import {
   Download,
+  HardDriveDownload,
+  History,
   KeyRound,
   Lock,
   Plus,
+  RotateCcw,
+  Share2,
   ShieldCheck,
   Unlock,
   Upload,
@@ -17,7 +21,14 @@ import type {
   ShopPaymentAccounts,
   ShopProfile,
 } from '../types.ts';
-import { generatePinSalt, getTodayDateLabel, hashPin, toEnDigits } from '../utils/bengali.ts';
+import type { AutoBackupSnapshot } from '../utils/backupVault.ts';
+import {
+  formatNumberText,
+  generatePinSalt,
+  getTodayDateLabel,
+  hashPin,
+  toEnDigits,
+} from '../utils/bengali.ts';
 
 interface ShopSettingsModalProps {
   open: boolean;
@@ -41,7 +52,11 @@ interface ShopSettingsModalProps {
   onSelectHalkhata: (halkhataId: string) => Promise<void>;
   onSavePinConfig?: (config: { pinEnabled: boolean; pinHash: string; pinSalt: string }) => Promise<void>;
   onExportJsonBackup?: () => void;
+  onShareJsonBackup?: () => Promise<void>;
   onImportJsonBackup?: (fileContent: string) => Promise<string>;
+  autoBackups?: AutoBackupSnapshot[];
+  onCreateManualBackup?: () => Promise<void>;
+  onDownloadAutoBackup?: (snapshot: AutoBackupSnapshot) => void;
   paymentAccounts?: ShopPaymentAccounts;
   onSavePaymentAccounts?: (accounts: ShopPaymentAccounts) => void;
 }
@@ -59,7 +74,11 @@ export function ShopSettingsModal({
   onSelectHalkhata,
   onSavePinConfig,
   onExportJsonBackup,
+  onShareJsonBackup,
   onImportJsonBackup,
+  autoBackups = [],
+  onCreateManualBackup,
+  onDownloadAutoBackup,
   paymentAccounts,
   onSavePaymentAccounts,
 }: ShopSettingsModalProps) {
@@ -91,6 +110,10 @@ export function ShopSettingsModal({
 
   const backupInputRef = useRef<HTMLInputElement | null>(null);
   const [importingBackup, setImportingBackup] = useState(false);
+  const [sharingBackup, setSharingBackup] = useState(false);
+  const [savingVault, setSavingVault] = useState(false);
+  const [restoringSnapshotId, setRestoringSnapshotId] = useState<string | null>(null);
+  const [confirmRestoreId, setConfirmRestoreId] = useState<string | null>(null);
   const [backupMsg, setBackupMsg] = useState<string | null>(null);
 
   const [bkash, setBkash] = useState(paymentAccounts?.bkash ?? '');
@@ -118,6 +141,7 @@ export function ShopSettingsModal({
     setConfirmPin('');
     setPinMsg(null);
     setBackupMsg(null);
+    setConfirmRestoreId(null);
     setBkash(paymentAccounts?.bkash ?? '');
     setNagad(paymentAccounts?.nagad ?? '');
     setRocket(paymentAccounts?.rocket ?? '');
@@ -278,6 +302,59 @@ export function ShopSettingsModal({
       setError(err instanceof Error ? err.message : 'ব্যাকআপ ফাইল রিস্টোর করা যায়নি।');
     } finally {
       setImportingBackup(false);
+    }
+  };
+
+  const handleShareBackup = async () => {
+    if (!onShareJsonBackup) return;
+    setSharingBackup(true);
+    setError(null);
+    setBackupMsg(null);
+    try {
+      await onShareJsonBackup();
+      setBackupMsg('ব্যাকআপ ফাইল শেয়ার / সেভের জন্য প্রস্তুত হয়েছে।');
+    } catch (err) {
+      const name = (err as { name?: string } | null)?.name ?? '';
+      if (name !== 'AbortError') {
+        setError(err instanceof Error ? err.message : 'ব্যাকআপ শেয়ার করা যায়নি।');
+      }
+    } finally {
+      setSharingBackup(false);
+    }
+  };
+
+  const handleCreateSnapshot = async () => {
+    if (!onCreateManualBackup) return;
+    setSavingVault(true);
+    setError(null);
+    setBackupMsg(null);
+    try {
+      await onCreateManualBackup();
+      setBackupMsg('অটো ডিভাইস ভল্টে নতুন ব্যাকআপ স্ন্যাপশট সেভ হয়েছে!');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'ডিভাইস ভল্টে ব্যাকআপ সেভ করা যায়নি।');
+    } finally {
+      setSavingVault(false);
+    }
+  };
+
+  const handleRestoreVaultSnapshot = async (snapshot: AutoBackupSnapshot) => {
+    if (!onImportJsonBackup) return;
+    if (confirmRestoreId !== snapshot.id) {
+      setConfirmRestoreId(snapshot.id);
+      return;
+    }
+    setConfirmRestoreId(null);
+    setRestoringSnapshotId(snapshot.id);
+    setError(null);
+    setBackupMsg(null);
+    try {
+      const summary = await onImportJsonBackup(snapshot.payloadJson);
+      setBackupMsg(`${snapshot.label} থেকে রিস্টোর সম্পন্ন: ${summary}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'স্ন্যাপশট রিস্টোর করা যায়নি।');
+    } finally {
+      setRestoringSnapshotId(null);
     }
   };
 
@@ -669,14 +746,16 @@ export function ShopSettingsModal({
                 </div>
               )}
 
-              {onExportJsonBackup && (
-                <div className="p-4 border border-slate-200/90 rounded-2xl bg-white/85 space-y-3">
-                  <p className="text-xs sm:text-sm font-bold text-slate-900">
-                    সম্পূর্ণ দোকানের JSON ব্যাকআপ ও রিস্টোর
-                  </p>
-                  <p className="text-[11px] text-slate-500 leading-relaxed">
-                    কাস্টমার, লেনদেন, দোকানের খরচ, মহাজন, নগদ মেমো এবং গোডাউন স্টক—সবকিছুর পূর্ণ ব্যাকআপ ফাইল ডাউনলোড করে রাখুন বা আগের ব্যাকআপ থেকে ফিরিয়ে আনুন।
-                  </p>
+              {(onExportJsonBackup || onShareJsonBackup || onCreateManualBackup) && (
+                <div className="p-4 border border-slate-200/90 rounded-2xl bg-white/85 space-y-4">
+                  <div className="space-y-1">
+                    <p className="text-xs sm:text-sm font-bold text-slate-900">
+                      মাল্টি-লেয়ার ব্যাকআপ (ফায়ারবেস + Drive/WhatsApp + অফলাইন ভল্ট)
+                    </p>
+                    <p className="text-[11px] text-slate-500 leading-relaxed">
+                      কাস্টমার, লেনদেন, দোকানের খরচ, মহাজন, নগদ মেমো, স্টক ও একক—সবকিছুর পূর্ণ ব্যাকআপ ডাউনলোড বা সরাসরি Google Drive / WhatsApp-এ পাঠিয়ে রাখুন।
+                    </p>
+                  </div>
                   <input
                     ref={backupInputRef}
                     type="file"
@@ -684,19 +763,32 @@ export function ShopSettingsModal({
                     onChange={handleBackupFileSelected}
                     className="hidden"
                   />
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={onExportJsonBackup}
-                      className="px-4 py-2 text-xs font-bold text-white glass-btn-crimson rounded-full inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      <span>সম্পূর্ণ ব্যাকআপ ডাউনলোড (JSON)</span>
-                    </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {onShareJsonBackup && (
+                      <button
+                        type="button"
+                        disabled={sharingBackup}
+                        onClick={() => void handleShareBackup()}
+                        className="px-4 py-2 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-full inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors"
+                      >
+                        <Share2 className="w-3.5 h-3.5" />
+                        <span>{sharingBackup ? 'প্রস্তুত হচ্ছে...' : 'Drive / WhatsApp-এ পাঠান'}</span>
+                      </button>
+                    )}
+                    {onExportJsonBackup && (
+                      <button
+                        type="button"
+                        onClick={onExportJsonBackup}
+                        className="px-4 py-2 text-xs font-bold text-white glass-btn-crimson rounded-full inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>সম্পূর্ণ ব্যাকআপ ডাউনলোড (JSON)</span>
+                      </button>
+                    )}
                     {onImportJsonBackup && (
                       <button
                         type="button"
-                        disabled={importingBackup}
+                        disabled={importingBackup || Boolean(restoringSnapshotId)}
                         onClick={() => backupInputRef.current?.click()}
                         className="px-4 py-2 text-xs font-bold text-slate-800 glass-btn-frosted rounded-full inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                       >
@@ -705,6 +797,99 @@ export function ShopSettingsModal({
                       </button>
                     )}
                   </div>
+
+                  {/* Auto Device Backup Vault Sub-Card */}
+                  <div className="p-3.5 rounded-2xl border border-amber-200/80 bg-amber-50/50 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <History className="w-4 h-4 text-amber-800 shrink-0" />
+                        <div>
+                          <p className="text-xs font-bold text-slate-900">
+                            অটো ডিভাইস ব্যাকআপ ভল্ট (ফায়ারবেসের পাশাপাশি অফলাইন সুরক্ষা)
+                          </p>
+                          <p className="text-[11px] text-slate-600">
+                            ফায়ারবেসের পাশাপাশি ব্রাউজার/ফোনের নিরাপদ ভল্টে সর্বশেষ ৭ দিনের অটো স্ন্যাপশট জমা থাকে।
+                          </p>
+                        </div>
+                      </div>
+                      {onCreateManualBackup && (
+                        <button
+                          type="button"
+                          disabled={savingVault}
+                          onClick={() => void handleCreateSnapshot()}
+                          className="px-3 py-1.5 text-[11px] font-bold text-amber-950 bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded-full inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors"
+                        >
+                          <HardDriveDownload className="w-3.5 h-3.5" />
+                          <span>{savingVault ? 'সেভ হচ্ছে...' : 'এখনই স্ন্যাপশট সেভ করুন'}</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {autoBackups.length === 0 ? (
+                      <p className="text-[11px] text-slate-500 italic">
+                        এখনও কোনো স্ন্যাপশট নেই—ডাটা থাকলে স্বয়ংক্রিয়ভাবে প্রতিদিন সেভ হবে অথবা উপরের বাটনে ক্লিক করে সেভ করুন।
+                      </p>
+                    ) : (
+                      <div className="space-y-1.5 max-h-52 overflow-y-auto pr-0.5">
+                        {autoBackups.map((snap) => {
+                          const isConfirming = confirmRestoreId === snap.id;
+                          const isRestoring = restoringSnapshotId === snap.id;
+                          return (
+                            <div
+                              key={snap.id}
+                              className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/90 border border-slate-200/80"
+                            >
+                              <div className="min-w-0">
+                                <p className="text-xs font-bold text-slate-800 truncate">
+                                  {snap.label}
+                                </p>
+                                <p className="text-[11px] text-slate-500 font-mono-num">
+                                  কাস্টমার {formatNumberText(snap.customerCount, shop.numeralFormat)} · লেনদেন{' '}
+                                  {formatNumberText(snap.transactionCount, shop.numeralFormat)} · মহাজন{' '}
+                                  {formatNumberText(snap.supplierCount, shop.numeralFormat)} · মেমো{' '}
+                                  {formatNumberText(snap.memoCount, shop.numeralFormat)}
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {onImportJsonBackup && (
+                                  <button
+                                    type="button"
+                                    disabled={isRestoring || importingBackup}
+                                    onClick={() => void handleRestoreVaultSnapshot(snap)}
+                                    className={`px-2.5 py-1 text-[11px] font-bold rounded-full inline-flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-50 ${
+                                      isConfirming
+                                        ? 'bg-[#B91C1C] text-white'
+                                        : 'text-[#991B1B] bg-rose-50 hover:bg-rose-100 border border-rose-200'
+                                    }`}
+                                  >
+                                    <RotateCcw className="w-3 h-3" />
+                                    <span>
+                                      {isRestoring
+                                        ? 'রিস্টোর হচ্ছে...'
+                                        : isConfirming
+                                          ? 'নিশ্চিত রিস্টোর?'
+                                          : 'রিস্টোর'}
+                                    </span>
+                                  </button>
+                                )}
+                                {onDownloadAutoBackup && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onDownloadAutoBackup(snap)}
+                                    className="px-2.5 py-1 text-[11px] font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-full inline-flex items-center gap-1 cursor-pointer transition-colors"
+                                  >
+                                    <Download className="w-3 h-3" />
+                                    <span>ডাউনলোড</span>
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
                   {backupMsg && (
                     <p className="text-xs font-semibold text-emerald-700">{backupMsg}</p>
                   )}

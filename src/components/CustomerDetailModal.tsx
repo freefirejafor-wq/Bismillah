@@ -64,6 +64,8 @@ interface CustomerDetailModalProps {
   stockItems?: StockItem[];
   stockSellRates?: Record<string, number>;
   materialUnits?: Record<string, string>;
+  defaultDeductStockOnSale?: boolean;
+  onToggleDefaultDeductStock?: (val: boolean) => void;
   isClosed: boolean;
   creditLimit?: number;
   onUpdateCreditLimit?: (customerId: string, limit: number) => void;
@@ -131,6 +133,8 @@ export function CustomerDetailModal({
   stockItems = [],
   stockSellRates = {},
   materialUnits = {},
+  defaultDeductStockOnSale = true,
+  onToggleDefaultDeductStock,
   isClosed,
   creditLimit = 0,
   onUpdateCreditLimit,
@@ -165,7 +169,7 @@ export function CustomerDetailModal({
 
   const [transportChargeText, setTransportChargeText] = useState('');
   const [laborChargeText, setLaborChargeText] = useState('');
-  const [deductStockOnSale, setDeductStockOnSale] = useState(true);
+  const [deductStockOnSale, setDeductStockOnSale] = useState(defaultDeductStockOnSale);
 
   // Straight serial construction materials state (ইট → বালু → রড → সিমেন্ট → কনক্রিট → রিং → অন্যান্য)
   const [materialRows, setMaterialRows] = useState<MaterialRowState[]>(() =>
@@ -228,6 +232,10 @@ export function CustomerDetailModal({
     setConfirmDeleteTxId(null);
     setEditingTxId(null);
   }, [customer?.id, fmt]);
+
+  useEffect(() => {
+    setDeductStockOnSale(defaultDeductStockOnSale);
+  }, [defaultDeductStockOnSale, customer?.id]);
 
   // Sync updated shop default market rates & default units live into the serial table
   useEffect(() => {
@@ -1614,7 +1622,11 @@ export function CustomerDetailModal({
                       {stockItems.length > 0 && (
                         <button
                           type="button"
-                          onClick={() => setDeductStockOnSale((v) => !v)}
+                          onClick={() => {
+                            const next = !deductStockOnSale;
+                            setDeductStockOnSale(next);
+                            onToggleDefaultDeductStock?.(next);
+                          }}
                           className={`px-2.5 py-1 rounded-full text-[10px] font-bold cursor-pointer border transition-colors ${
                             deductStockOnSale
                               ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
