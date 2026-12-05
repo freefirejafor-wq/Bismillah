@@ -178,7 +178,7 @@ export function OverviewView({
           onClick={() => onNavigate('ledger')}
           className="glass-card rounded-2xl p-3.5 text-left hover:border-rose-300 transition-all cursor-pointer flex items-center gap-3"
         >
-          <span className="w-10 h-10 rounded-xl bg-rose-100 text-[#991B1B] flex items-center justify-center shrink-0">
+          <span className="w-10 h-10 rounded-xl bg-rose-100 accent-text flex items-center justify-center shrink-0">
             <Wallet className="w-5 h-5" />
           </span>
           <div className="min-w-0">
@@ -426,40 +426,6 @@ export function OverviewView({
               : 'সব স্টক পর্যাপ্ত'}
           </p>
         </button>
-      </section>
-
-      {/* Quick Tools Launchpad */}
-      <section className="glass-card rounded-3xl p-4">
-        <div className="grid grid-cols-5 sm:grid-cols-10 gap-2 text-center">
-          {[
-            { label: 'টালি খাতা', icon: Wallet, tone: 'bg-rose-50 text-rose-700 border-rose-200', onClick: () => onNavigate('ledger') },
-            { label: 'মালের অর্ডার', icon: ClipboardList, tone: 'bg-amber-50 text-amber-700 border-amber-200', onClick: () => onNavigate('orders') },
-            { label: 'মেমো/চালান', icon: Receipt, tone: 'bg-sky-50 text-sky-700 border-sky-200', onClick: () => onNavigate('cashmemo') },
-            { label: 'ক্যালকুলেটর', icon: Calculator, tone: 'bg-violet-50 text-violet-700 border-violet-200', onClick: () => onNavigate('calculator') },
-            { label: 'মহাজন খাতা', icon: Building2, tone: 'bg-indigo-50 text-indigo-700 border-indigo-200', onClick: () => onNavigate('suppliers') },
-            { label: 'খরচ ও স্টাফ', icon: TrendingDown, tone: 'bg-orange-50 text-orange-700 border-orange-200', onClick: () => onNavigate('expenses') },
-            { label: 'গোডাউন স্টক', icon: Boxes, tone: 'bg-emerald-50 text-emerald-700 border-emerald-200', onClick: () => onNavigate('stock') },
-            { label: 'AI স্ক্যান', icon: Camera, tone: 'bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200', onClick: onOpenScanner, disabled: isClosed },
-            { label: 'বাজার দর', icon: Tag, tone: 'bg-yellow-50 text-yellow-700 border-yellow-200', onClick: onOpenMarketRates },
-            { label: 'A4 PDF', icon: FileText, tone: 'bg-teal-50 text-teal-700 border-teal-200', onClick: () => onNavigate('pdf') },
-          ].map((tool) => {
-            const Icon = tool.icon;
-            return (
-              <button
-                key={tool.label}
-                type="button"
-                disabled={tool.disabled}
-                onClick={tool.onClick}
-                className="flex flex-col items-center gap-1.5 p-2 rounded-2xl hover:bg-slate-100/70 transition cursor-pointer disabled:opacity-45"
-              >
-                <div className={`w-10 h-10 rounded-2xl border flex items-center justify-center ${tool.tone}`}>
-                  <Icon className="w-4 h-4" />
-                </div>
-                <span className="text-[11px] font-semibold text-slate-700 leading-tight">{tool.label}</span>
-              </button>
-            );
-          })}
-        </div>
       </section>
 
       {/* Pro Visual Analytics Grid */}

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Camera,
   CheckCircle2,
@@ -82,9 +82,16 @@ export function LedgerScannerModal({
   const [detectedHeader, setDetectedHeader] = useState<string>('');
   const [drafts, setDrafts] = useState<ScannedCustomerDraft[]>([]);
 
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
+
   if (!open) return null;
 
   const resetAll = () => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
     setPreviewUrl(null);
     setScanning(false);
     setImporting(false);
@@ -202,7 +209,7 @@ export function LedgerScannerModal({
         {/* Header */}
         <div className="px-5 py-4 bg-white/95 border-b border-slate-200/80 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-rose-50 border border-rose-200 text-[#B91C1C] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-2xl bg-rose-50 border border-rose-200 accent-text flex items-center justify-center shrink-0">
               <Sparkles className="w-5 h-5" />
             </div>
             <div className="min-w-0">
@@ -244,7 +251,7 @@ export function LedgerScannerModal({
         {/* Body */}
         <div className="p-5 overflow-y-auto flex-1 space-y-4">
           {error && (
-            <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-2xl text-xs sm:text-sm font-semibold text-[#991B1B]">
+            <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-2xl text-xs sm:text-sm font-semibold accent-text">
               {error}
             </div>
           )}
@@ -266,14 +273,14 @@ export function LedgerScannerModal({
               onClick={() => galleryInputRef.current?.click()}
               className="p-4 rounded-2xl glass-btn-frosted text-slate-800 flex items-center justify-center gap-2.5 font-bold text-sm cursor-pointer disabled:opacity-50"
             >
-              <ImageIcon className="w-5 h-5 text-[#991B1B]" />
+              <ImageIcon className="w-5 h-5 accent-text" />
               <span>গ্যালারি থেকে ছবি বাছুন</span>
             </button>
           </div>
 
           {scanning && (
             <div className="glass-card rounded-2xl p-8 text-center space-y-3 border border-rose-200">
-              <Loader2 className="w-8 h-8 text-[#B91C1C] animate-spin mx-auto" />
+              <Loader2 className="w-8 h-8 accent-text animate-spin mx-auto" />
               <p className="font-display-bn text-base font-bold text-slate-900">
                 AI খাতার লেখা পড়ে হিসাব বের করছে...
               </p>
@@ -319,9 +326,9 @@ export function LedgerScannerModal({
                         type="checkbox"
                         checked={draft.selected}
                         onChange={(e) => updateDraft(idx, { selected: e.target.checked })}
-                        className="w-4 h-4 accent-[#B91C1C] rounded"
+                        className="w-4 h-4 accent-[var(--accent-700)] rounded"
                       />
-                      <span className="text-xs font-bold text-[#991B1B] font-mono-num">
+                      <span className="text-xs font-bold accent-text font-mono-num">
                         নং {formatNumberText(draft.serialNo, numeralFormat)}
                       </span>
                     </label>
@@ -340,27 +347,27 @@ export function LedgerScannerModal({
                       value={draft.name}
                       onChange={(e) => updateDraft(idx, { name: e.target.value })}
                       placeholder="কাস্টমারের নাম"
-                      className="px-3 py-1.5 text-xs sm:text-sm font-bold glass-input rounded-xl focus:outline-none focus:border-[#B91C1C]"
+                      className="px-3 py-1.5 text-xs sm:text-sm font-bold glass-input rounded-xl focus:outline-none focus:border-[var(--accent-600)]"
                     />
                     <input
                       type="text"
                       value={draft.address}
                       onChange={(e) => updateDraft(idx, { address: e.target.value })}
                       placeholder="ঠিকানা"
-                      className="px-3 py-1.5 text-xs glass-input rounded-xl focus:outline-none focus:border-[#B91C1C]"
+                      className="px-3 py-1.5 text-xs glass-input rounded-xl focus:outline-none focus:border-[var(--accent-600)]"
                     />
                     <input
                       type="text"
                       value={draft.mobile}
                       onChange={(e) => updateDraft(idx, { mobile: e.target.value })}
                       placeholder="মোবাইল"
-                      className="px-3 py-1.5 text-xs glass-input rounded-xl focus:outline-none focus:border-[#B91C1C] font-mono-num"
+                      className="px-3 py-1.5 text-xs glass-input rounded-xl focus:outline-none focus:border-[var(--accent-600)] font-mono-num"
                     />
                   </div>
 
                   <div className="grid grid-cols-3 gap-2">
                     <div>
-                      <span className="block text-[10px] font-bold text-[#991B1B] mb-0.5">
+                      <span className="block text-[10px] font-bold accent-text mb-0.5">
                         মোট পাওনা (৳)
                       </span>
                       <input
@@ -416,7 +423,7 @@ export function LedgerScannerModal({
           <div className="px-5 py-3.5 bg-white/95 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-3 shrink-0">
             <div className="text-xs font-semibold text-slate-600 font-mono-num">
               নির্বাচিত: <strong className="text-slate-900">{formatNumberText(selectedDrafts.length, numeralFormat)} জন</strong> · মোট পাওনা:{' '}
-              <strong className="text-[#B91C1C]">
+              <strong className="accent-text">
                 ৳ {formatAmount(selectedDrafts.reduce((s, d) => s + d.totalDue, 0), numeralFormat)}
               </strong>
             </div>

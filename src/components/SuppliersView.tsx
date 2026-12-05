@@ -695,7 +695,7 @@ export function SuppliersView({
         <div className="grid grid-cols-3 divide-x divide-slate-200/80 py-4 px-3 text-center bg-white/90">
           <div>
             <p className="text-[11px] font-semibold text-slate-500">মোট দেবো (বাকি)</p>
-            <p className="mt-1 text-lg sm:text-xl font-extrabold text-[#B91C1C] font-mono-num">
+            <p className="mt-1 text-lg sm:text-xl font-extrabold accent-text font-mono-num">
               ৳ {formatAmount(totals.remaining, fmt)}
             </p>
           </div>
@@ -722,7 +722,7 @@ export function SuppliersView({
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder="মহাজনের নাম, কোম্পানি বা মোবাইল খুঁজুন..."
-          className="w-full pl-11 pr-4 py-2.5 text-sm glass-input rounded-full focus:outline-none focus:border-[#B91C1C]"
+          className="w-full pl-11 pr-4 py-2.5 text-sm glass-input rounded-full focus:outline-none focus:border-[var(--accent-600)]"
         />
       </div>
 
@@ -823,7 +823,7 @@ export function SuppliersView({
                       <div>
                         <p
                           className={`text-sm sm:text-base font-bold font-mono-num ${
-                            dueToPay > 0 ? 'text-[#B91C1C]' : 'text-emerald-700'
+                            dueToPay > 0 ? 'accent-text' : 'text-emerald-700'
                           }`}
                         >
                           ৳ {formatAmount(dueToPay, fmt)}
@@ -865,7 +865,7 @@ export function SuppliersView({
             </div>
             <form onSubmit={handleCreateSupplier} className="p-5 space-y-3.5">
               {supplierError && (
-                <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-semibold text-[#991B1B]">
+                <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-semibold accent-text">
                   {supplierError}
                 </div>
               )}
@@ -890,7 +890,7 @@ export function SuppliersView({
                 placeholder="মহাজনের নাম *"
                 required
                 maxLength={120}
-                className="w-full px-3.5 py-2.5 text-sm glass-input rounded-xl focus:outline-none focus:border-[#B91C1C]"
+                className="w-full px-3.5 py-2.5 text-sm glass-input rounded-xl focus:outline-none focus:border-[var(--accent-600)]"
               />
               <input
                 type="text"
@@ -898,7 +898,7 @@ export function SuppliersView({
                 onChange={(e) => setSCompany(e.target.value)}
                 placeholder="প্রতিষ্ঠান / ভাটা / কোম্পানির নাম"
                 maxLength={120}
-                className="w-full px-3.5 py-2.5 text-sm glass-input rounded-xl focus:outline-none focus:border-[#B91C1C]"
+                className="w-full px-3.5 py-2.5 text-sm glass-input rounded-xl focus:outline-none focus:border-[var(--accent-600)]"
               />
               <div className="grid grid-cols-2 gap-3">
                 <input
@@ -907,7 +907,7 @@ export function SuppliersView({
                   onChange={(e) => setSMobile(e.target.value)}
                   placeholder="মোবাইল নম্বর"
                   maxLength={30}
-                  className="w-full px-3.5 py-2.5 text-sm glass-input rounded-xl font-mono-num focus:outline-none focus:border-[#B91C1C]"
+                  className="w-full px-3.5 py-2.5 text-sm glass-input rounded-xl font-mono-num focus:outline-none focus:border-[var(--accent-600)]"
                 />
                 <input
                   type="text"
@@ -915,7 +915,7 @@ export function SuppliersView({
                   onChange={(e) => setSAddress(e.target.value)}
                   placeholder="ঠিকানা"
                   maxLength={120}
-                  className="w-full px-3.5 py-2.5 text-sm glass-input rounded-xl focus:outline-none focus:border-[#B91C1C]"
+                  className="w-full px-3.5 py-2.5 text-sm glass-input rounded-xl focus:outline-none focus:border-[var(--accent-600)]"
                 />
               </div>
               <input
@@ -924,7 +924,7 @@ export function SuppliersView({
                 value={sOpeningPayable}
                 onChange={(e) => setSOpeningPayable(e.target.value)}
                 placeholder="পূর্বের বকেয়া পাওনা (যদি থাকে, ৳)"
-                className="w-full px-3.5 py-2.5 text-sm font-bold glass-input rounded-xl font-mono-num focus:outline-none focus:border-[#B91C1C]"
+                className="w-full px-3.5 py-2.5 text-sm font-bold glass-input rounded-xl font-mono-num focus:outline-none focus:border-[var(--accent-600)]"
               />
               <input
                 type="text"
@@ -932,7 +932,7 @@ export function SuppliersView({
                 onChange={(e) => setSNotes(e.target.value)}
                 placeholder="মন্তব্য / নোট (ঐচ্ছিক)"
                 maxLength={300}
-                className="w-full px-3.5 py-2.5 text-sm glass-input rounded-xl focus:outline-none focus:border-[#B91C1C]"
+                className="w-full px-3.5 py-2.5 text-sm glass-input rounded-xl focus:outline-none focus:border-[var(--accent-600)]"
               />
               <button
                 type="submit"
@@ -1009,7 +1009,7 @@ export function SuppliersView({
                         setSelectedSupplierId(null);
                         await onDeleteSupplier(target);
                       }}
-                      className="px-2.5 py-0.5 text-[11px] font-bold text-white bg-[#B91C1C] rounded-full cursor-pointer"
+                      className="px-2.5 py-0.5 text-[11px] font-bold text-white bg-[var(--accent-700)] rounded-full cursor-pointer"
                     >
                       মুছুন
                     </button>
@@ -1041,7 +1041,7 @@ export function SuppliersView({
                   ৳ {formatAmount(selectedSupplier.totalPaid, fmt)}
                 </strong>
               </span>
-              <span className="text-base font-bold text-[#B91C1C]">
+              <span className="text-base font-bold accent-text">
                 দেবো: ৳ {formatAmount(Math.max(0, selectedSupplier.totalPayable - selectedSupplier.totalPaid), fmt)}
               </span>
             </div>
@@ -1049,7 +1049,7 @@ export function SuppliersView({
             <div className="flex-1 overflow-y-auto divide-y divide-slate-200/80">
               <form onSubmit={handleSubmitTx} className="p-5 space-y-3.5">
                 {txError && (
-                  <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-semibold text-[#991B1B]">
+                  <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-semibold accent-text">
                     {txError}
                   </div>
                 )}
@@ -1137,7 +1137,7 @@ export function SuppliersView({
                           onClick={() => setPurchaseEntryMode('table')}
                           className={`px-3.5 py-1.5 rounded-full cursor-pointer transition-all ${
                             purchaseEntryMode === 'table'
-                              ? 'bg-white text-[#991B1B] shadow-xs'
+                              ? 'bg-white accent-text shadow-xs'
                               : 'text-slate-600 hover:text-slate-900'
                           }`}
                         >
@@ -1148,7 +1148,7 @@ export function SuppliersView({
                           onClick={() => setPurchaseEntryMode('manual')}
                           className={`px-3.5 py-1.5 rounded-full cursor-pointer transition-all ${
                             purchaseEntryMode === 'manual'
-                              ? 'bg-white text-[#991B1B] shadow-xs'
+                              ? 'bg-white accent-text shadow-xs'
                               : 'text-slate-600 hover:text-slate-900'
                           }`}
                         >
@@ -1159,7 +1159,7 @@ export function SuppliersView({
                         <button
                           type="button"
                           onClick={resetPurchaseRows}
-                          className="text-[11px] font-bold text-slate-500 hover:text-[#B91C1C] cursor-pointer"
+                          className="text-[11px] font-bold text-slate-500 hover:accent-text cursor-pointer"
                         >
                           সব মুছুন
                         </button>
@@ -1180,7 +1180,7 @@ export function SuppliersView({
                           <button
                             type="button"
                             onClick={addManualLine}
-                            className="px-3 py-1.5 text-[11px] font-bold text-[#991B1B] bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-full inline-flex items-center gap-1 cursor-pointer shrink-0"
+                            className="px-3 py-1.5 text-[11px] font-bold accent-text bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-full inline-flex items-center gap-1 cursor-pointer shrink-0"
                           >
                             <Plus className="w-3 h-3" />
                             <span>আরও লাইন</span>
@@ -1200,7 +1200,7 @@ export function SuppliersView({
                                 }
                                 placeholder={`${formatNumberText(idx + 1, fmt)}. মালামালের বিবরণ (যেমন: ১নং ইট / শাহ সিমেন্ট)`}
                                 maxLength={40}
-                                className="w-full px-3 py-2 text-xs sm:text-sm glass-input rounded-xl focus:outline-none focus:border-[#B91C1C]"
+                                className="w-full px-3 py-2 text-xs sm:text-sm glass-input rounded-xl focus:outline-none focus:border-[var(--accent-600)]"
                               />
                               <input
                                 type="text"
@@ -1210,7 +1210,7 @@ export function SuppliersView({
                                 }
                                 placeholder="পরিমাণ (যেমন: ২,০০০ পিস)"
                                 maxLength={30}
-                                className="w-full px-3 py-2 text-xs sm:text-sm glass-input rounded-xl font-mono-num focus:outline-none focus:border-[#B91C1C]"
+                                className="w-full px-3 py-2 text-xs sm:text-sm glass-input rounded-xl font-mono-num focus:outline-none focus:border-[var(--accent-600)]"
                               />
                               <input
                                 type="text"
@@ -1221,7 +1221,7 @@ export function SuppliersView({
                                 }
                                 placeholder="টাকা (৳)"
                                 maxLength={15}
-                                className="w-full px-3 py-2 text-xs sm:text-sm font-bold glass-input rounded-xl font-mono-num focus:outline-none focus:border-[#B91C1C]"
+                                className="w-full px-3 py-2 text-xs sm:text-sm font-bold glass-input rounded-xl font-mono-num focus:outline-none focus:border-[var(--accent-600)]"
                               />
                               {manualLines.length > 1 && (
                                 <button
@@ -1279,7 +1279,7 @@ export function SuppliersView({
                                 ? ` + ভাড়া/লেবার ৳${formatAmount(extraChargesTotal, fmt)}`
                                 : ''}
                             </span>
-                            <span className="text-sm font-extrabold text-[#991B1B] font-mono-num">
+                            <span className="text-sm font-extrabold accent-text font-mono-num">
                               মোট বিল: ৳ {formatAmount(effectivePurchaseTotal, fmt)}
                             </span>
                           </div>
@@ -1345,14 +1345,14 @@ export function SuppliersView({
                                   <div className="flex items-baseline gap-1">
                                     <span
                                       className={`text-[11px] font-mono-num shrink-0 ${
-                                        isActiveRow ? 'text-[#B91C1C] font-bold' : 'text-slate-400'
+                                        isActiveRow ? 'accent-text font-bold' : 'text-slate-400'
                                       }`}
                                     >
                                       {formatNumberText(idx + 1, fmt)}.
                                     </span>
                                     <span
                                       className={`text-xs sm:text-sm font-bold truncate ${
-                                        isActiveRow ? 'text-[#991B1B]' : 'text-slate-800'
+                                        isActiveRow ? 'accent-text' : 'text-slate-800'
                                       }`}
                                     >
                                       {preset.label}
@@ -1365,7 +1365,7 @@ export function SuppliersView({
                                         updatePurchaseRow(preset.id, 'unit', e.target.value)
                                       }
                                       aria-label={`${preset.label} একক`}
-                                      className="text-[10px] sm:text-[11px] font-medium text-slate-700 glass-input rounded-md px-1 py-0.5 focus:outline-none focus:border-[#B91C1C]"
+                                      className="text-[10px] sm:text-[11px] font-medium text-slate-700 glass-input rounded-md px-1 py-0.5 focus:outline-none focus:border-[var(--accent-600)]"
                                     >
                                       {getUnitOptionsForMaterial(preset.id, row.unit).map((u) => (
                                         <option key={u} value={u}>
@@ -1391,7 +1391,7 @@ export function SuppliersView({
                                   placeholder="০"
                                   maxLength={20}
                                   aria-label={`${preset.label} পরিমাণ`}
-                                  className={`w-full h-9 px-1.5 text-xs sm:text-sm text-center glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[#B91C1C] font-mono-num ${
+                                  className={`w-full h-9 px-1.5 text-xs sm:text-sm text-center glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[var(--accent-600)] font-mono-num ${
                                     isActiveRow ? 'border-rose-300 font-semibold' : ''
                                   }`}
                                 />
@@ -1406,7 +1406,7 @@ export function SuppliersView({
                                   placeholder="দর"
                                   maxLength={15}
                                   aria-label={`${preset.label} কেনা দর`}
-                                  className={`w-full h-9 px-1.5 text-xs sm:text-sm text-center glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[#B91C1C] font-mono-num ${
+                                  className={`w-full h-9 px-1.5 text-xs sm:text-sm text-center glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[var(--accent-600)] font-mono-num ${
                                     isIncomplete
                                       ? 'border-amber-400'
                                       : isActiveRow
@@ -1425,8 +1425,8 @@ export function SuppliersView({
                                   placeholder="৳"
                                   maxLength={15}
                                   aria-label={`${preset.label} মোট টাকা`}
-                                  className={`w-full h-9 px-1.5 text-xs sm:text-sm text-right font-bold glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[#B91C1C] font-mono-num ${
-                                    isActiveRow ? 'border-rose-400 text-[#991B1B]' : 'text-slate-900'
+                                  className={`w-full h-9 px-1.5 text-xs sm:text-sm text-right font-bold glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[var(--accent-600)] font-mono-num ${
+                                    isActiveRow ? 'border-rose-400 accent-text' : 'text-slate-900'
                                   }`}
                                 />
                               </div>
@@ -1441,7 +1441,7 @@ export function SuppliersView({
                                       onChange={(e) =>
                                         updatePurchaseRow(preset.id, 'stockItemId', e.target.value)
                                       }
-                                      className="w-full sm:w-auto max-w-full px-2.5 py-1 text-[11px] font-bold text-sky-900 bg-sky-50/90 border border-sky-200 rounded-xl focus:outline-none focus:border-[#B91C1C]"
+                                      className="w-full sm:w-auto max-w-full px-2.5 py-1 text-[11px] font-bold text-sky-900 bg-sky-50/90 border border-sky-200 rounded-xl focus:outline-none focus:border-[var(--accent-600)]"
                                     >
                                       <option value="">সাধারণ {preset.label} (কোম্পানি/ব্র্যান্ড বাছুন)</option>
                                       {categoryStocks.map((stk) => {
@@ -1470,7 +1470,7 @@ export function SuppliersView({
                                     }
                                     placeholder="কী মালামাল? (যেমন: পাথর, তারকাটা, টিন...)"
                                     maxLength={40}
-                                    className="w-full px-2.5 py-1.5 text-xs glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[#B91C1C]"
+                                    className="w-full px-2.5 py-1.5 text-xs glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[var(--accent-600)]"
                                   />
                                 </div>
                               )}
@@ -1521,7 +1521,7 @@ export function SuppliersView({
                               ? ` + ভাড়া/লেবার ৳${formatAmount(extraChargesTotal, fmt)}`
                               : ''}
                           </span>
-                          <span className="text-sm font-extrabold text-[#991B1B] font-mono-num">
+                          <span className="text-sm font-extrabold accent-text font-mono-num">
                             মোট বিল: ৳ {formatAmount(effectivePurchaseTotal, fmt)}
                           </span>
                         </div>
@@ -1576,7 +1576,7 @@ export function SuppliersView({
                   {txType === 'purchase' && hasItemizedPurchase ? (
                     <div className="px-3.5 py-2.5 text-xs sm:text-sm font-bold bg-slate-100/90 border border-slate-200 rounded-xl flex items-center justify-between">
                       <span className="text-slate-600">মোট ক্রয় বিল</span>
-                      <span className="text-[#991B1B] font-mono-num">
+                      <span className="accent-text font-mono-num">
                         ৳ {formatAmount(effectivePurchaseTotal, fmt)}
                       </span>
                     </div>
@@ -1591,7 +1591,7 @@ export function SuppliersView({
                           ? 'অথবা সরাসরি মোট টাকা (৳)'
                           : 'টাকার পরিমাণ (৳)'
                       }
-                      className="px-3.5 py-2.5 text-base font-bold glass-input rounded-xl font-mono-num focus:outline-none focus:border-[#B91C1C]"
+                      className="px-3.5 py-2.5 text-base font-bold glass-input rounded-xl font-mono-num focus:outline-none focus:border-[var(--accent-600)]"
                     />
                   )}
                   <input
@@ -1599,7 +1599,7 @@ export function SuppliersView({
                     value={txDate}
                     onChange={(e) => setTxDate(e.target.value)}
                     placeholder="তারিখ"
-                    className="px-3.5 py-2.5 text-sm glass-input rounded-xl font-mono-num focus:outline-none focus:border-[#B91C1C]"
+                    className="px-3.5 py-2.5 text-sm glass-input rounded-xl font-mono-num focus:outline-none focus:border-[var(--accent-600)]"
                   />
                 </div>
 
@@ -1618,7 +1618,7 @@ export function SuppliersView({
                     onChange={(e) => setTxNote(e.target.value)}
                     placeholder="চালান নং, গাড়ি নং, ড্রাইভার, মালামালের গ্রেড/বিবরণ বা অন্যান্য কথা বিস্তারিত লিখুন..."
                     maxLength={200}
-                    className="w-full px-3.5 py-2 text-sm glass-input rounded-xl focus:outline-none focus:border-[#B91C1C] resize-y"
+                    className="w-full px-3.5 py-2 text-sm glass-input rounded-xl focus:outline-none focus:border-[var(--accent-600)] resize-y"
                   />
                 </div>
 
@@ -1676,7 +1676,7 @@ export function SuppliersView({
                             {formatNumberText(item.count, fmt)} চালান/বার
                           </p>
                         </div>
-                        <span className="text-sm font-bold text-[#B91C1C] font-mono-num text-right whitespace-nowrap">
+                        <span className="text-sm font-bold accent-text font-mono-num text-right whitespace-nowrap">
                           ৳ {formatAmount(item.totalAmount, fmt)}
                         </span>
                       </div>
@@ -1827,7 +1827,7 @@ export function SuppliersView({
                           <div className="flex items-center gap-1.5 shrink-0">
                             <span
                               className={`font-bold text-sm font-mono-num ${
-                                tx.type === 'purchase' ? 'text-[#B91C1C]' : 'text-emerald-700'
+                                tx.type === 'purchase' ? 'accent-text' : 'text-emerald-700'
                               }`}
                             >
                               {tx.type === 'purchase' ? '+' : '−'} ৳ {formatAmount(tx.amount, fmt)}
@@ -1851,7 +1851,7 @@ export function SuppliersView({
                                       setConfirmDeleteTxId(null);
                                       await onDeleteSupplierTransaction(tx, selectedSupplier);
                                     }}
-                                    className="px-2 py-0.5 text-[10px] font-bold text-white bg-[#B91C1C] rounded-full cursor-pointer"
+                                    className="px-2 py-0.5 text-[10px] font-bold text-white bg-[var(--accent-700)] rounded-full cursor-pointer"
                                   >
                                     মুছুন
                                   </button>

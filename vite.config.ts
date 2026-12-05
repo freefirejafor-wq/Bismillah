@@ -57,7 +57,8 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          mode: 'production',
+          mode: 'development',
+          disableDevLogs: true,
           sourcemap: false,
           cleanupOutdatedCaches: true,
           clientsClaim: true,
@@ -122,6 +123,19 @@ export default defineConfig(() => {
       target: 'es2020',
       sourcemap: false,
       cssMinify: true,
+      chunkSizeWarningLimit: 600,
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              { name: 'vendor-react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 30 },
+              { name: 'vendor-firestore', test: /node_modules[\\/]@firebase[\\/]firestore[\\/]/, priority: 28 },
+              { name: 'vendor-firebase-core', test: /node_modules[\\/](firebase|@firebase)[\\/]/, priority: 25 },
+              { name: 'vendor-icons', test: /node_modules[\\/]lucide-react[\\/]/, priority: 20 },
+            ],
+          },
+        },
+      },
     },
     resolve: {
       alias: {

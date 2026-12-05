@@ -316,7 +316,7 @@ export function CalculatorView({
             </div>
             <div className="font-mono-num">
               <p className="text-xs text-slate-500">মোট আনুমানিক মূল্য</p>
-              <p className="text-2xl font-extrabold text-[#B91C1C]">
+              <p className="text-2xl font-extrabold accent-text">
                 ৳ {formatAmount(cftResult.price, fmt)}
               </p>
             </div>
@@ -401,7 +401,7 @@ export function CalculatorView({
             </div>
             <div className="font-mono-num">
               <p className="text-xs text-slate-500">মোট দাম</p>
-              <p className="text-2xl font-extrabold text-[#B91C1C]">
+              <p className="text-2xl font-extrabold accent-text">
                 ৳ {formatAmount(rodResult.price, fmt)}
               </p>
             </div>
@@ -685,7 +685,7 @@ export function CalculatorView({
                 placeholder="শর্তাবলি / নোট"
                 className="flex-1 min-w-[200px] px-3 py-2 text-xs glass-input rounded-xl"
               />
-              <span className="font-display-bn text-lg font-extrabold text-[#991B1B] font-mono-num">
+              <span className="font-display-bn text-lg font-extrabold accent-text font-mono-num">
                 মোট দরপত্র: ৳ {formatAmount(qTotal, fmt)}
               </span>
             </div>
@@ -735,7 +735,7 @@ export function CalculatorView({
                       </div>
 
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-bold text-sm text-[#991B1B] font-mono-num mr-1">
+                        <span className="font-bold text-sm accent-text font-mono-num mr-1">
                           ৳ {formatAmount(q.totalAmount, fmt)}
                         </span>
                         <button
@@ -773,7 +773,7 @@ export function CalculatorView({
                                 setConfirmDeleteQuoteId(null);
                                 onDeleteQuotation(q.id);
                               }}
-                              className="px-2 py-0.5 text-[11px] font-bold text-white bg-[#B91C1C] rounded-full cursor-pointer"
+                              className="px-2 py-0.5 text-[11px] font-bold text-white bg-[var(--accent-700)] rounded-full cursor-pointer"
                             >
                               মুছুন
                             </button>

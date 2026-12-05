@@ -103,7 +103,7 @@ export function MarketRatesModal({
             </button>
             <div className="min-w-0">
               <h2 className="font-display-bn text-base sm:text-lg font-bold text-slate-900 flex items-center gap-1.5">
-                <Tag className="w-4 h-4 text-[#991B1B] shrink-0" />
+                <Tag className="w-4 h-4 accent-text shrink-0" />
                 <span className="truncate">আজকের বাজার দর ও একক</span>
               </h2>
               <p className="text-[11px] text-slate-500">
@@ -116,7 +116,7 @@ export function MarketRatesModal({
             <button
               type="button"
               onClick={handleClearAll}
-              className="text-xs font-bold text-[#B91C1C] hover:underline cursor-pointer shrink-0 px-2"
+              className="text-xs font-bold accent-text hover:underline cursor-pointer shrink-0 px-2"
             >
               দর মুছুন
             </button>
@@ -125,7 +125,7 @@ export function MarketRatesModal({
 
         <form onSubmit={handleSubmit} className="overflow-y-auto p-3.5 sm:p-5 space-y-4">
           {error && (
-            <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-semibold text-[#991B1B]">
+            <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-semibold accent-text">
               {error}
             </div>
           )}
@@ -169,7 +169,7 @@ export function MarketRatesModal({
                         }))
                       }
                       aria-label={`${mat.label} মূল একক`}
-                      className="w-full h-9 px-1.5 text-xs font-semibold text-slate-800 glass-input rounded-xl focus:outline-none focus:border-[#B91C1C]"
+                      className="w-full h-9 px-1.5 text-xs font-semibold text-slate-800 glass-input rounded-xl focus:outline-none focus:border-[var(--accent-600)]"
                     >
                       {unitOptions.map((u) => (
                         <option key={u} value={u}>
@@ -196,8 +196,8 @@ export function MarketRatesModal({
                       placeholder="দর লিখুন"
                       maxLength={15}
                       aria-label={`${mat.label} ডিফল্ট দর`}
-                      className={`w-full min-w-0 h-9 pl-6 pr-2 text-xs sm:text-sm text-right glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[#B91C1C] font-mono-num ${
-                        hasRate ? 'border-rose-300 font-bold text-[#991B1B]' : 'text-slate-900'
+                      className={`w-full min-w-0 h-9 pl-6 pr-2 text-xs sm:text-sm text-right glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[var(--accent-600)] font-mono-num ${
+                        hasRate ? 'border-rose-300 font-bold accent-text' : 'text-slate-900'
                       }`}
                     />
                   </div>

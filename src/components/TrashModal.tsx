@@ -14,7 +14,7 @@ interface TrashModalProps {
 }
 
 const TYPE_LABELS: Record<TrashItemType, { label: string; tone: string }> = {
-  customer: { label: 'কাস্টমার', tone: 'bg-rose-50 text-[#991B1B] border-rose-200' },
+  customer: { label: 'কাস্টমার', tone: 'bg-rose-50 accent-text border-rose-200' },
   transaction: { label: 'লেনদেন', tone: 'bg-sky-50 text-sky-800 border-sky-200' },
   expense: { label: 'দোকানের খরচ', tone: 'bg-amber-50 text-amber-800 border-amber-200' },
   supplier: { label: 'মহাজন', tone: 'bg-indigo-50 text-indigo-800 border-indigo-200' },
@@ -89,7 +89,7 @@ export function TrashModal({
                     type="button"
                     disabled={busyId === '__all__'}
                     onClick={() => void handleEmptyAll()}
-                    className="px-3 py-1.5 text-xs font-bold text-white bg-[#B91C1C] rounded-full cursor-pointer"
+                    className="px-3 py-1.5 text-xs font-bold text-white bg-[var(--accent-700)] rounded-full cursor-pointer"
                   >
                     নিশ্চিত মুছুন
                   </button>
@@ -105,7 +105,7 @@ export function TrashModal({
                 <button
                   type="button"
                   onClick={() => setConfirmEmpty(true)}
-                  className="px-3 py-1.5 text-xs font-bold text-[#991B1B] bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-full cursor-pointer"
+                  className="px-3 py-1.5 text-xs font-bold accent-text bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-full cursor-pointer"
                 >
                   সব খালি করুন
                 </button>

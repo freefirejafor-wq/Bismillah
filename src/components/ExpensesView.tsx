@@ -433,7 +433,7 @@ export function ExpensesView({
           </div>
           <div className="py-1 sm:py-0">
             <p className="text-[11px] font-semibold text-slate-500">− আজ খরচ ও মহাজন</p>
-            <p className="mt-1 text-base sm:text-lg font-bold text-[#B91C1C] font-mono-num">
+            <p className="mt-1 text-base sm:text-lg font-bold accent-text font-mono-num">
               − ৳ {formatAmount(todayStats.totalCashOut, fmt)}
             </p>
             {todayStats.supplierCashToday > 0 && (
@@ -446,7 +446,7 @@ export function ExpensesView({
             <p className="text-[11px] font-semibold text-slate-500">নিট ক্যাশব্যালেন্স</p>
             <p
               className={`mt-1 text-base sm:text-lg font-bold font-mono-num ${
-                todayStats.netCashInHand >= 0 ? 'text-slate-900' : 'text-[#B91C1C]'
+                todayStats.netCashInHand >= 0 ? 'text-slate-900' : 'accent-text'
               }`}
             >
               ৳ {formatAmount(todayStats.netCashInHand, fmt)}
@@ -540,7 +540,7 @@ export function ExpensesView({
               </div>
               <div>
                 <p className="text-[11px] font-semibold text-slate-500">বাকি বেতন পাবে</p>
-                <p className="mt-0.5 text-base sm:text-lg font-extrabold text-[#B91C1C] font-mono-num">
+                <p className="mt-0.5 text-base sm:text-lg font-extrabold accent-text font-mono-num">
                   ৳ {formatAmount(staffMonthlySummary.totalRemaining, fmt)}
                 </p>
               </div>
@@ -643,7 +643,7 @@ export function ExpensesView({
                   type="checkbox"
                   checked={attendanceSyncExpense}
                   onChange={(e) => setAttendanceSyncExpense(e.target.checked)}
-                  className="w-4 h-4 accent-[#991B1B] rounded"
+                  className="w-4 h-4 accent-[var(--accent-700)] rounded"
                 />
                 <span>হাজিরা বা খোরাকি দিলে অটো দোকানের দৈনিক খরচে যোগ করুন</span>
               </label>
@@ -683,7 +683,7 @@ export function ExpensesView({
                                 setModalPayDate(staffDate);
                                 setModalPayAmount('');
                               }}
-                              className="font-display-bn font-bold text-base text-slate-900 hover:text-[#991B1B] cursor-pointer text-left"
+                              className="font-display-bn font-bold text-base text-slate-900 hover:accent-text cursor-pointer text-left"
                             >
                               {m.name}
                             </button>
@@ -763,7 +763,7 @@ export function ExpensesView({
                               <span className="text-slate-300">·</span>
                               <span
                                 className={`font-extrabold ${
-                                  mStats.remaining >= 0 ? 'text-[#B91C1C]' : 'text-emerald-700'
+                                  mStats.remaining >= 0 ? 'accent-text' : 'text-emerald-700'
                                 }`}
                               >
                                 {mStats.remaining >= 0
@@ -796,7 +796,7 @@ export function ExpensesView({
                                     setConfirmDeleteStaffId(null);
                                     onDeleteStaff(m.id);
                                   }}
-                                  className="px-2 py-0.5 text-[10px] font-bold text-white bg-[#B91C1C] rounded-full cursor-pointer"
+                                  className="px-2 py-0.5 text-[10px] font-bold text-white bg-[var(--accent-700)] rounded-full cursor-pointer"
                                 >
                                   মুছুন
                                 </button>
@@ -971,7 +971,7 @@ export function ExpensesView({
                     </div>
                     <div>
                       <p className="text-[10px] font-bold text-slate-500">মাস শেষে পাবে</p>
-                      <p className="text-sm sm:text-base font-extrabold text-[#B91C1C]">
+                      <p className="text-sm sm:text-base font-extrabold accent-text">
                         ৳ {formatAmount(mStats.remaining, fmt)}
                       </p>
                     </div>
@@ -1026,7 +1026,7 @@ export function ExpensesView({
                             type="checkbox"
                             checked={modalSyncExpense}
                             onChange={(e) => setModalSyncExpense(e.target.checked)}
-                            className="accent-[#991B1B]"
+                            className="accent-[var(--accent-700)]"
                           />
                           <span>দোকানের দৈনিক খরচেও যোগ করুন</span>
                         </label>
@@ -1079,7 +1079,7 @@ export function ExpensesView({
                                 )}
                               </div>
                               <div className="flex items-center gap-2 shrink-0">
-                                <span className="font-extrabold text-[#B91C1C] font-mono-num">
+                                <span className="font-extrabold accent-text font-mono-num">
                                   ৳ {formatAmount(log.advancePaid, fmt)}
                                 </span>
                                 {onDeleteStaffLog && (
@@ -1091,7 +1091,7 @@ export function ExpensesView({
                                           setConfirmDeleteLogId(null);
                                           onDeleteStaffLog(log.id);
                                         }}
-                                        className="px-1.5 py-0.5 text-[10px] font-bold text-white bg-[#B91C1C] rounded-full cursor-pointer"
+                                        className="px-1.5 py-0.5 text-[10px] font-bold text-white bg-[var(--accent-700)] rounded-full cursor-pointer"
                                       >
                                         মুছুন
                                       </button>
@@ -1132,13 +1132,13 @@ export function ExpensesView({
           <section className="no-print glass-card rounded-[28px] p-5 space-y-4">
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-display-bn text-base font-bold text-slate-900 inline-flex items-center gap-2">
-                <TrendingDown className="w-4 h-4 text-[#B91C1C]" />
+                <TrendingDown className="w-4 h-4 accent-text" />
                 <span>নতুন খরচ যোগ করুন</span>
               </h3>
             </div>
 
             {error && (
-              <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-semibold text-[#991B1B]">
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-semibold accent-text">
                 {error}
               </div>
             )}
@@ -1170,7 +1170,7 @@ export function ExpensesView({
                     value={amountText}
                     onChange={(e) => setAmountText(e.target.value)}
                     placeholder="যেমন: ৫০০"
-                    className="w-full px-3.5 py-2.5 text-base font-bold glass-input rounded-xl focus:outline-none focus:border-[#B91C1C] font-mono-num"
+                    className="w-full px-3.5 py-2.5 text-base font-bold glass-input rounded-xl focus:outline-none focus:border-[var(--accent-600)] font-mono-num"
                   />
                 </div>
 
@@ -1182,7 +1182,7 @@ export function ExpensesView({
                       type="date"
                       value={isoDate}
                       onChange={(e) => setIsoDate(e.target.value)}
-                      className="w-full pl-9 pr-3 py-2.5 text-sm font-semibold glass-input rounded-xl focus:outline-none focus:border-[#B91C1C] font-mono-num"
+                      className="w-full pl-9 pr-3 py-2.5 text-sm font-semibold glass-input rounded-xl focus:outline-none focus:border-[var(--accent-600)] font-mono-num"
                     />
                   </div>
                 </div>
@@ -1195,7 +1195,7 @@ export function ExpensesView({
                     onChange={(e) => setNote(e.target.value)}
                     placeholder="যেমন: ইট আনলোড ৪ জন লেবার"
                     maxLength={200}
-                    className="w-full px-3.5 py-2.5 text-sm glass-input rounded-xl focus:outline-none focus:border-[#B91C1C]"
+                    className="w-full px-3.5 py-2.5 text-sm glass-input rounded-xl focus:outline-none focus:border-[var(--accent-600)]"
                   />
                 </div>
               </div>
@@ -1218,7 +1218,7 @@ export function ExpensesView({
             <section className="lg:col-span-5 glass-card rounded-[28px] p-5 space-y-3.5">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-display-bn text-base font-bold text-slate-900">খাতভিত্তিক খরচ</h3>
-                <span className="text-sm font-bold text-[#B91C1C] font-mono-num">
+                <span className="text-sm font-bold accent-text font-mono-num">
                   ৳ {formatAmount(filteredTotal, fmt)}
                 </span>
               </div>
@@ -1272,13 +1272,13 @@ export function ExpensesView({
                       <div key={row.category} className="space-y-1">
                         <div className="flex items-center justify-between text-xs font-bold">
                           <span className="text-slate-800">{row.category}</span>
-                          <span className="text-[#B91C1C] font-mono-num">
+                          <span className="accent-text font-mono-num">
                             ৳ {formatAmount(row.total, fmt)}
                           </span>
                         </div>
                         <div className="h-2 bg-slate-200/80 rounded-full overflow-hidden">
                           <div
-                            className="h-full bg-gradient-to-r from-[#B91C1C] to-amber-500 rounded-full"
+                            className="h-full bg-gradient-to-r from-[var(--accent-700)] to-amber-500 rounded-full"
                             style={{ width: `${pct}%` }}
                           />
                         </div>
@@ -1292,7 +1292,7 @@ export function ExpensesView({
             <section className="lg:col-span-7 glass-card rounded-[28px] overflow-hidden">
               <div className="px-5 py-3.5 bg-slate-50/90 border-b border-slate-200/80 flex items-center justify-between">
                 <h3 className="font-display-bn text-base font-bold text-slate-900 inline-flex items-center gap-2">
-                  <Receipt className="w-4 h-4 text-[#991B1B]" />
+                  <Receipt className="w-4 h-4 accent-text" />
                   <span>খরচের তালিকা ({formatNumberText(filteredExpenses.length, fmt)})</span>
                 </h3>
               </div>
@@ -1320,7 +1320,7 @@ export function ExpensesView({
                         )}
                       </div>
                       <div className="flex items-center gap-2.5 shrink-0">
-                        <span className="text-sm sm:text-base font-bold text-[#B91C1C] font-mono-num">
+                        <span className="text-sm sm:text-base font-bold accent-text font-mono-num">
                           − ৳ {formatAmount(exp.amount, fmt)}
                         </span>
                         {confirmDeleteExpId === exp.id ? (
@@ -1337,7 +1337,7 @@ export function ExpensesView({
                                   setDeletingId(null);
                                 }
                               }}
-                              className="px-2 py-0.5 text-[11px] font-bold text-white bg-[#B91C1C] rounded-full cursor-pointer"
+                              className="px-2 py-0.5 text-[11px] font-bold text-white bg-[var(--accent-700)] rounded-full cursor-pointer"
                             >
                               মুছুন
                             </button>
@@ -1355,7 +1355,7 @@ export function ExpensesView({
                             disabled={deletingId === exp.id}
                             onClick={() => setConfirmDeleteExpId(exp.id)}
                             title="খরচ মুছে ফেলুন"
-                            className="p-1.5 text-slate-400 hover:text-[#B91C1C] hover:bg-rose-50 rounded-full cursor-pointer transition-colors"
+                            className="p-1.5 text-slate-400 hover:accent-text hover:bg-rose-50 rounded-full cursor-pointer transition-colors"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>

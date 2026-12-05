@@ -391,7 +391,7 @@ export function StockView({
           <div className="px-2 py-1.5">
             <p
               className={`font-display-bn text-xl sm:text-2xl font-extrabold font-mono-num ${
-                lowStockItems.length > 0 ? 'text-[#B91C1C]' : 'text-emerald-700'
+                lowStockItems.length > 0 ? 'accent-text' : 'text-emerald-700'
               }`}
             >
               {formatNumberText(lowStockItems.length, fmt)} টি
@@ -476,7 +476,7 @@ export function StockView({
                   type="button"
                   disabled={initializing}
                   onClick={handleInitDefaults}
-                  className="px-3.5 py-2 text-xs font-bold text-[#991B1B] glass-btn-frosted rounded-full inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  className="px-3.5 py-2 text-xs font-bold accent-text glass-btn-frosted rounded-full inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
                   <span>{initializing ? 'সেটআপ হচ্ছে...' : 'ডিফল্ট মালামাল সেটআপ'}</span>
@@ -552,9 +552,9 @@ export function StockView({
       {lowStockItems.length > 0 && (
         <section className="rounded-3xl bg-rose-50/90 border border-rose-200 px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-start gap-2.5">
-            <AlertTriangle className="w-5 h-5 text-[#B91C1C] shrink-0 mt-0.5" />
+            <AlertTriangle className="w-5 h-5 accent-text shrink-0 mt-0.5" />
             <div>
-              <p className="text-xs sm:text-sm font-bold text-[#991B1B]">
+              <p className="text-xs sm:text-sm font-bold accent-text">
                 স্টক ফুরিয়ে আসছে ({formatNumberText(lowStockItems.length, fmt)}টি আইটেম)
               </p>
               <p className="text-xs text-rose-900/80 mt-0.5">
@@ -592,7 +592,7 @@ export function StockView({
           </div>
 
           {error && (
-            <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-semibold text-[#991B1B]">
+            <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-semibold accent-text">
               {error}
             </div>
           )}
@@ -603,7 +603,7 @@ export function StockView({
               <select
                 value={materialId}
                 onChange={(e) => handleMaterialChange(e.target.value)}
-                className="w-full px-3.5 py-2.5 text-sm font-semibold glass-input rounded-xl focus:outline-none focus:border-[#B91C1C]"
+                className="w-full px-3.5 py-2.5 text-sm font-semibold glass-input rounded-xl focus:outline-none focus:border-[var(--accent-600)]"
               >
                 {CONSTRUCTION_MATERIALS.map((m) => (
                   <option key={m.id} value={m.id}>
@@ -624,7 +624,7 @@ export function StockView({
                   onChange={(e) => setCustomLabel(e.target.value)}
                   placeholder="যেমন: পাথর, টিন, পাইপ"
                   maxLength={40}
-                  className="w-full px-3.5 py-2.5 text-sm glass-input rounded-xl focus:outline-none focus:border-[#B91C1C]"
+                  className="w-full px-3.5 py-2.5 text-sm glass-input rounded-xl focus:outline-none focus:border-[var(--accent-600)]"
                 />
               </div>
             ) : (
@@ -644,7 +644,7 @@ export function StockView({
                       : 'ফাঁকা রাখলে সাধারণ নাম থাকবে'
                   }
                   maxLength={35}
-                  className="w-full px-3.5 py-2.5 text-sm glass-input rounded-xl focus:outline-none focus:border-[#B91C1C]"
+                  className="w-full px-3.5 py-2.5 text-sm glass-input rounded-xl focus:outline-none focus:border-[var(--accent-600)]"
                 />
               </div>
             )}
@@ -654,7 +654,7 @@ export function StockView({
               <select
                 value={unit}
                 onChange={(e) => setUnit(e.target.value)}
-                className="w-full px-3.5 py-2.5 text-sm font-semibold glass-input rounded-xl focus:outline-none focus:border-[#B91C1C]"
+                className="w-full px-3.5 py-2.5 text-sm font-semibold glass-input rounded-xl focus:outline-none focus:border-[var(--accent-600)]"
               >
                 {getUnitOptionsForMaterial(materialId, unit).map((u) => (
                   <option key={u} value={u}>
@@ -678,7 +678,7 @@ export function StockView({
                     onClick={() => setBrandName(b)}
                     className={`px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer border transition-colors ${
                       brandName === b
-                        ? 'bg-[#991B1B] text-white border-[#991B1B]'
+                        ? 'bg-[var(--accent-800)] text-white border-[var(--accent-700)]'
                         : 'bg-white text-slate-700 border-slate-200 hover:border-rose-300'
                     }`}
                   >
@@ -700,7 +700,7 @@ export function StockView({
                 value={qtyText}
                 onChange={(e) => setQtyText(e.target.value)}
                 placeholder="যেমন: ২০০"
-                className="w-full px-3.5 py-2.5 text-sm font-bold glass-input rounded-xl focus:outline-none focus:border-[#B91C1C] font-mono-num"
+                className="w-full px-3.5 py-2.5 text-sm font-bold glass-input rounded-xl focus:outline-none focus:border-[var(--accent-600)] font-mono-num"
               />
             </div>
 
@@ -714,7 +714,7 @@ export function StockView({
                 value={buyRateText}
                 onChange={(e) => setBuyRateText(e.target.value)}
                 placeholder="যেমন: ৫২০"
-                className="w-full px-3.5 py-2.5 text-sm font-bold glass-input rounded-xl focus:outline-none focus:border-[#B91C1C] font-mono-num"
+                className="w-full px-3.5 py-2.5 text-sm font-bold glass-input rounded-xl focus:outline-none focus:border-[var(--accent-600)] font-mono-num"
               />
             </div>
 
@@ -742,7 +742,7 @@ export function StockView({
                 value={minText}
                 onChange={(e) => setMinText(e.target.value)}
                 placeholder="যেমন: ২৫"
-                className="w-full px-3.5 py-2.5 text-sm font-bold glass-input rounded-xl focus:outline-none focus:border-[#B91C1C] font-mono-num"
+                className="w-full px-3.5 py-2.5 text-sm font-bold glass-input rounded-xl focus:outline-none focus:border-[var(--accent-600)] font-mono-num"
               />
             </div>
           </div>
@@ -757,7 +757,7 @@ export function StockView({
               onChange={(e) => setAddItemDetails(e.target.value)}
               placeholder="যেমন: ডিলার আকরাম থেকে ২০০ বস্তা, গাড়ি ঢাকা মেট্রো-ট-১১-২২৩৩"
               maxLength={600}
-              className="w-full px-3.5 py-2 text-xs sm:text-sm glass-input rounded-xl focus:outline-none focus:border-[#B91C1C]"
+              className="w-full px-3.5 py-2 text-xs sm:text-sm glass-input rounded-xl focus:outline-none focus:border-[var(--accent-600)]"
             />
           </div>
 
@@ -808,7 +808,7 @@ export function StockView({
           </div>
 
           {manualError && (
-            <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-xs font-semibold text-[#991B1B]">
+            <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-xs font-semibold accent-text">
               {manualError}
             </div>
           )}
@@ -841,7 +841,7 @@ export function StockView({
               onClick={() => setManualActionType('out')}
               className={`py-2 rounded-full cursor-pointer transition-all ${
                 manualActionType === 'out'
-                  ? 'bg-[#B91C1C] text-white shadow-xs'
+                  ? 'bg-[var(--accent-700)] text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -958,7 +958,7 @@ export function StockView({
       {/* Stock Cards Grid */}
       {stockItems.length === 0 ? (
         <section className="glass-card rounded-[28px] p-8 sm:p-12 text-center space-y-4">
-          <div className="w-14 h-14 rounded-2xl bg-rose-50 border border-rose-200 text-[#B91C1C] flex items-center justify-center mx-auto">
+          <div className="w-14 h-14 rounded-2xl bg-rose-50 border border-rose-200 accent-text flex items-center justify-center mx-auto">
             <Boxes className="w-7 h-7" />
           </div>
           <div className="space-y-1.5">
@@ -984,7 +984,7 @@ export function StockView({
               onClick={() => handleOpenCementBrandForm()}
               className="px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-800 glass-btn-frosted rounded-full inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <Plus className="w-4 h-4 text-[#991B1B]" />
+              <Plus className="w-4 h-4 accent-text" />
               <span>সিমেন্ট কোম্পানি যোগ</span>
             </button>
           </div>
@@ -1017,7 +1017,7 @@ export function StockView({
                         </span>
                       )}
                       {isLow && (
-                        <span className="px-2 py-0.5 text-[10px] font-bold bg-[#B91C1C] text-white rounded-full shrink-0">
+                        <span className="px-2 py-0.5 text-[10px] font-bold bg-[var(--accent-700)] text-white rounded-full shrink-0">
                           স্টক কম
                         </span>
                       )}
@@ -1107,7 +1107,7 @@ export function StockView({
                       <button
                         type="button"
                         onClick={() => void onDeleteStockItem(item)}
-                        className="px-2.5 py-1 text-[11px] font-bold text-white bg-[#B91C1C] rounded-full cursor-pointer"
+                        className="px-2.5 py-1 text-[11px] font-bold text-white bg-[var(--accent-700)] rounded-full cursor-pointer"
                       >
                         মুছুন
                       </button>
@@ -1136,7 +1136,7 @@ export function StockView({
                   <div>
                     <span
                       className={`font-display-bn text-2xl font-extrabold font-mono-num ${
-                        isLow ? 'text-[#B91C1C]' : 'text-emerald-700'
+                        isLow ? 'accent-text' : 'text-emerald-700'
                       }`}
                     >
                       {formatNumberText(item.quantity, fmt)}
@@ -1173,7 +1173,7 @@ export function StockView({
                         setEditingMinId(item.id);
                         setEditingMinVal(String(item.minThreshold));
                       }}
-                      className="text-[11px] font-semibold text-slate-500 hover:text-[#991B1B] cursor-pointer font-mono-num"
+                      className="text-[11px] font-semibold text-slate-500 hover:accent-text cursor-pointer font-mono-num"
                     >
                       সতর্কতা ≤ {formatNumberText(item.minThreshold, fmt)}
                     </button>
@@ -1191,7 +1191,7 @@ export function StockView({
                         value={adjustAmount}
                         onChange={(e) => setAdjustAmount(e.target.value)}
                         placeholder={adjustMode === 'add' ? 'নতুন মাল কত এল?' : 'কত বাদ দেবেন?'}
-                        className="flex-1 px-3 py-2 text-xs font-bold glass-input rounded-xl font-mono-num focus:outline-none focus:border-[#B91C1C]"
+                        className="flex-1 px-3 py-2 text-xs font-bold glass-input rounded-xl font-mono-num focus:outline-none focus:border-[var(--accent-600)]"
                       />
                       <button
                         type="button"
@@ -1200,7 +1200,7 @@ export function StockView({
                         className={`px-3 py-2 text-xs font-bold text-white rounded-xl cursor-pointer ${
                           adjustMode === 'add'
                             ? 'bg-emerald-600 hover:bg-emerald-700'
-                            : 'bg-[#B91C1C] hover:bg-[#991B1B]'
+                            : 'bg-[var(--accent-700)] hover:bg-[var(--accent-800)]'
                         }`}
                       >
                         {adjustMode === 'add' ? 'যোগ' : 'বাদ'}
@@ -1223,7 +1223,7 @@ export function StockView({
                       onChange={(e) => setAdjustNote(e.target.value)}
                       placeholder="বিস্তারিত নোট (ডিলার / গাড়ি / সাইট — ঐচ্ছিক)"
                       maxLength={300}
-                      className="w-full px-3 py-1.5 text-[11px] glass-input rounded-xl focus:outline-none focus:border-[#B91C1C]"
+                      className="w-full px-3 py-1.5 text-[11px] glass-input rounded-xl focus:outline-none focus:border-[var(--accent-600)]"
                     />
                   </div>
                 ) : (
@@ -1249,7 +1249,7 @@ export function StockView({
                         setAdjustAmount('');
                         setAdjustNote('');
                       }}
-                      className="py-2 px-3 rounded-full text-xs font-bold text-[#991B1B] bg-rose-50 hover:bg-rose-100 border border-rose-200 inline-flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                      className="py-2 px-3 rounded-full text-xs font-bold accent-text bg-rose-50 hover:bg-rose-100 border border-rose-200 inline-flex items-center justify-center gap-1 cursor-pointer transition-colors"
                     >
                       <Minus className="w-3.5 h-3.5" />
                       <span>স্টক বাদ (-)</span>
@@ -1365,7 +1365,7 @@ export function StockView({
                             entry.actionType === 'in'
                               ? 'bg-emerald-100 text-emerald-800'
                               : entry.actionType === 'out'
-                                ? 'bg-rose-100 text-[#991B1B]'
+                                ? 'bg-rose-100 accent-text'
                                 : 'bg-indigo-100 text-indigo-800'
                           }`}
                         >
@@ -1418,7 +1418,7 @@ export function StockView({
                                 onDeleteStockManualNote(entry.id);
                                 setConfirmDeleteNoteId(null);
                               }}
-                              className="px-2 py-0.5 text-[10px] font-bold text-white bg-[#B91C1C] rounded-full cursor-pointer"
+                              className="px-2 py-0.5 text-[10px] font-bold text-white bg-[var(--accent-700)] rounded-full cursor-pointer"
                             >
                               মুছুন
                             </button>

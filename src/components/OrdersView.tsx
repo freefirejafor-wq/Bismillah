@@ -491,7 +491,7 @@ export function OrdersView({
                               value={row.unit}
                               onChange={(e) => updateRow(preset.id, 'unit', e.target.value)}
                               aria-label={`${preset.label} একক`}
-                              className="mt-0.5 text-[10px] font-medium text-slate-700 glass-input rounded-md px-1 py-0.5 focus:outline-none focus:border-[#B91C1C]"
+                              className="mt-0.5 text-[10px] font-medium text-slate-700 glass-input rounded-md px-1 py-0.5 focus:outline-none focus:border-[var(--accent-600)]"
                             >
                               {getUnitOptionsForMaterial(preset.id, row.unit).map((u) => (
                                 <option key={u} value={u}>
@@ -522,7 +522,7 @@ export function OrdersView({
                             value={row.amount}
                             onChange={(e) => updateRow(preset.id, 'amount', e.target.value)}
                             placeholder="০"
-                            className="w-full h-9 px-2 text-xs sm:text-sm text-right font-bold glass-input rounded-xl font-mono-num text-[#991B1B]"
+                            className="w-full h-9 px-2 text-xs sm:text-sm text-right font-bold glass-input rounded-xl font-mono-num accent-text"
                           />
                         </div>
                         {preset.id === 'অন্যান্য' && active && (
@@ -540,7 +540,7 @@ export function OrdersView({
                 </div>
                 <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-sm font-bold">
                   <span className="text-slate-700">অর্ডার মোট মূল্য:</span>
-                  <span className="text-lg text-[#991B1B] font-mono-num">
+                  <span className="text-lg accent-text font-mono-num">
                     ৳ {formatAmount(totalAmount, fmt)}
                   </span>
                 </div>
@@ -715,7 +715,7 @@ export function OrdersView({
                                   setConfirmDeleteOrderId(null);
                                   onDeleteOrder(order.id);
                                 }}
-                                className="px-2 py-0.5 text-[11px] font-bold text-white bg-[#B91C1C] rounded-full cursor-pointer"
+                                className="px-2 py-0.5 text-[11px] font-bold text-white bg-[var(--accent-700)] rounded-full cursor-pointer"
                               >
                                 মুছুন
                               </button>

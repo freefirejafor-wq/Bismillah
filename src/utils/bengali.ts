@@ -312,11 +312,66 @@ export function generatePinSalt(): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-export async function hashPin(pin: string, salt: string): Promise<string> {
+async function legacySha256Pin(pin: string, salt: string): Promise<string> {
   const data = new TextEncoder().encode(`${salt}:${pin}`);
   const hashBuffer = await crypto.subtle.digest('SHA-256', data);
   const hashArray = Array.from(new Uint8Array(hashBuffer));
   return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+const PIN_PBKDF2_ITERATIONS = 100_000;
+
+export async function hashPin(pin: string, salt: string): Promise<string> {
+  try {
+    if (typeof crypto !== 'undefined' && crypto.subtle && typeof crypto.subtle.importKey === 'function') {
+      const enc = new TextEncoder();
+      const keyMaterial = await crypto.subtle.importKey('raw', enc.encode(pin), 'PBKDF2', false, [
+        'deriveBits',
+      ]);
+      const derived = await crypto.subtle.deriveBits(
+        {
+          name: 'PBKDF2',
+          salt: enc.encode(salt),
+          iterations: PIN_PBKDF2_ITERATIONS,
+          hash: 'SHA-256',
+        },
+        keyMaterial,
+        256
+      );
+      const hex = Array.from(new Uint8Array(derived), (b) => b.toString(16).padStart(2, '0')).join('');
+      return `pbkdf2$${PIN_PBKDF2_ITERATIONS}$${hex}`;
+    }
+  } catch {
+    // Fallback to SHA-256 if PBKDF2 is unavailable
+  }
+  return legacySha256Pin(pin, salt);
+}
+
+export async function verifyPin(pin: string, salt: string, storedHash: string): Promise<boolean> {
+  if (!storedHash) return false;
+  if (storedHash.startsWith('pbkdf2$')) {
+    const parts = storedHash.split('$');
+    const iterations = Number(parts[1]) || PIN_PBKDF2_ITERATIONS;
+    const expectedHex = parts[2] ?? '';
+    const enc = new TextEncoder();
+    const keyMaterial = await crypto.subtle.importKey('raw', enc.encode(pin), 'PBKDF2', false, [
+      'deriveBits',
+    ]);
+    const derived = await crypto.subtle.deriveBits(
+      {
+        name: 'PBKDF2',
+        salt: enc.encode(salt),
+        iterations,
+        hash: 'SHA-256',
+      },
+      keyMaterial,
+      256
+    );
+    const actualHex = Array.from(new Uint8Array(derived), (b) => b.toString(16).padStart(2, '0')).join('');
+    return actualHex === expectedHex;
+  }
+  const legacy = await legacySha256Pin(pin, salt);
+  return legacy === storedHash;
 }
 
 /**

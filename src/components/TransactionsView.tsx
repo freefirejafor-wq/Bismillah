@@ -101,7 +101,7 @@ export function TransactionsView({
                 className={`px-3 py-1.5 rounded-full cursor-pointer transition-all ${
                   typeFilter === 'due_added'
                     ? 'glass-btn-crimson text-white'
-                    : 'text-[#B91C1C] hover:bg-rose-50'
+                    : 'accent-text hover:bg-rose-50'
                 }`}
               >
                 দিলাম / বাকি
@@ -151,7 +151,7 @@ export function TransactionsView({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="নাম, মালামাল, তারিখ বা নোট খুঁজুন..."
-              className="w-full pl-10 pr-4 py-2 text-sm glass-input rounded-full placeholder:text-slate-400 focus:outline-none focus:border-[#B91C1C]"
+              className="w-full pl-10 pr-4 py-2 text-sm glass-input rounded-full placeholder:text-slate-400 focus:outline-none focus:border-[var(--accent-600)]"
             />
           </div>
         </div>
@@ -175,7 +175,7 @@ export function TransactionsView({
             </div>
             <div>
               <span className="text-slate-500">দিলাম/বাকি: </span>
-              <span className="font-bold text-[#B91C1C]">
+              <span className="font-bold accent-text">
                 ৳ {formatAmount(summary.dueAdded, numeralFormat)}
               </span>
             </div>
@@ -221,7 +221,7 @@ export function TransactionsView({
                       {initial}
                     </div>
                     <div className="min-w-0">
-                      <p className="font-bold text-sm sm:text-base text-slate-900 group-hover:text-[#991B1B] truncate inline-flex items-center gap-1 transition-colors">
+                      <p className="font-bold text-sm sm:text-base text-slate-900 group-hover:accent-text truncate inline-flex items-center gap-1 transition-colors">
                         <span>{tx.customerName}</span>
                         <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                       </p>
@@ -236,7 +236,7 @@ export function TransactionsView({
                               ? 'text-amber-700'
                               : tx.type === 'discount'
                               ? 'text-purple-700'
-                              : 'text-[#B91C1C]'
+                              : 'accent-text'
                           }`}
                         >
                           {tx.type === 'cash'
@@ -277,7 +277,7 @@ export function TransactionsView({
                   <span
                     className={`text-sm sm:text-base font-bold font-mono-num shrink-0 ${
                       isDue
-                        ? 'text-[#B91C1C]'
+                        ? 'accent-text'
                         : tx.type === 'return'
                         ? 'text-amber-700'
                         : tx.type === 'discount'

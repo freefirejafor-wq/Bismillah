@@ -183,7 +183,7 @@ export function LedgerTable({
                 type="button"
                 onClick={onSeedInitial}
                 disabled={seeding}
-                className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-bold text-[#991B1B] glass-btn-frosted disabled:opacity-60 rounded-full cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-bold accent-text glass-btn-frosted disabled:opacity-60 rounded-full cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" />
                 <span>
@@ -263,7 +263,7 @@ export function LedgerTable({
                   className={`font-display-bn font-bold text-sm sm:text-base truncate transition-colors ${
                     isPaid
                       ? 'text-slate-800 group-hover:text-emerald-800'
-                      : 'text-slate-900 group-hover:text-[#991B1B]'
+                      : 'text-slate-900 group-hover:accent-text'
                   }`}
                 >
                   {c.name}
@@ -284,7 +284,7 @@ export function LedgerTable({
                   <span
                     className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold font-mono-num shrink-0 ${
                       promiseStatus === 'overdue'
-                        ? 'bg-rose-100 text-[#991B1B] border border-rose-200'
+                        ? 'bg-rose-100 accent-text border border-rose-200'
                         : promiseStatus === 'today'
                         ? 'bg-amber-100 text-amber-800 border border-amber-200'
                         : 'bg-sky-50 text-sky-700 border border-sky-200'
@@ -305,7 +305,7 @@ export function LedgerTable({
                     title={`সর্বশেষ লেনদেন থেকে ${aging.label} বাকি`}
                     className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold font-mono-num shrink-0 ${
                       aging.bucket === '90+'
-                        ? 'bg-rose-100 text-[#991B1B] border border-rose-200'
+                        ? 'bg-rose-100 accent-text border border-rose-200'
                         : aging.bucket === '60+'
                         ? 'bg-orange-100 text-orange-800 border border-orange-200'
                         : 'bg-amber-100 text-amber-800 border border-amber-200'
@@ -444,7 +444,7 @@ export function LedgerTable({
             <div>
               <div
                 className={`text-sm sm:text-base font-bold font-mono-num ${
-                  advance > 0 ? 'text-sky-700' : isPaid ? 'text-emerald-700' : 'text-[#B91C1C]'
+                  advance > 0 ? 'text-sky-700' : isPaid ? 'text-emerald-700' : 'accent-text'
                 }`}
               >
                 {advance > 0
@@ -494,7 +494,7 @@ export function LedgerTable({
             )}
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
-            <span className="text-[#B91C1C]">পাবো</span>
+            <span className="accent-text">পাবো</span>
             <span className="text-slate-400">/</span>
             <span className="text-emerald-700">পরিশোধ</span>
           </div>
@@ -539,7 +539,7 @@ export function LedgerTable({
               {formatMaskedAmount(totals.cashPaid + totals.bankPaid, fmt, hideBalances)} ৳
             </strong>
           </span>
-          <span className="font-bold text-[#B91C1C] text-sm">
+          <span className="font-bold accent-text text-sm">
             মোট পাবো: ৳ {formatMaskedAmount(totals.remaining, fmt, hideBalances)}
           </span>
         </div>
@@ -554,19 +554,19 @@ export function LedgerTable({
         <table className="w-full border-collapse text-xs sm:text-sm">
           <thead>
             <tr className="text-white text-xs sm:text-[13px] font-bold">
-              <th className="py-3 px-2.5 text-center w-12 bg-[#991B1B] border-r border-white/15 whitespace-nowrap">
+              <th className="py-3 px-2.5 text-center w-12 bg-[var(--accent-800)] border-r border-white/15 whitespace-nowrap">
                 নং
               </th>
-              <th className="py-3 px-2.5 text-center w-16 bg-[#991B1B] border-r border-white/15 whitespace-nowrap">
+              <th className="py-3 px-2.5 text-center w-16 bg-[var(--accent-800)] border-r border-white/15 whitespace-nowrap">
                 পৃষ্ঠা
               </th>
-              <th className="py-3 px-3 text-left min-w-[220px] bg-[#991B1B] border-r border-white/15 whitespace-nowrap">
+              <th className="py-3 px-3 text-left min-w-[220px] bg-[var(--accent-800)] border-r border-white/15 whitespace-nowrap">
                 নাম (ক্লিক করে বিস্তারিত)
               </th>
-              <th className="py-3 px-3 text-left min-w-[130px] bg-[#991B1B] border-r border-white/15 whitespace-nowrap">
+              <th className="py-3 px-3 text-left min-w-[130px] bg-[var(--accent-800)] border-r border-white/15 whitespace-nowrap">
                 ঠিকানা
               </th>
-              <th className="py-3 px-3 text-left min-w-[120px] bg-[#991B1B] border-r border-white/15 whitespace-nowrap">
+              <th className="py-3 px-3 text-left min-w-[120px] bg-[var(--accent-800)] border-r border-white/15 whitespace-nowrap">
                 মোবাইল
               </th>
               <th className="py-3 px-3 text-right min-w-[105px] bg-indigo-900 border-r border-white/15 whitespace-nowrap">
@@ -607,7 +607,7 @@ export function LedgerTable({
                       : 'odd:bg-white/75 even:bg-slate-50/75 hover:bg-rose-50/60 transition-colors'
                   }
                 >
-                  <td className="py-2.5 px-2.5 text-center font-bold text-[#991B1B] font-mono-num border-r border-slate-200/80 whitespace-nowrap">
+                  <td className="py-2.5 px-2.5 text-center font-bold accent-text font-mono-num border-r border-slate-200/80 whitespace-nowrap">
                     {formatSerial(c.serialNo, fmt)}
                   </td>
                   <td className="py-2.5 px-2.5 text-center font-medium text-slate-600 font-mono-num border-r border-slate-200/80 whitespace-nowrap">
@@ -620,7 +620,7 @@ export function LedgerTable({
                       title="ক্লিক করলে বিস্তারিত · চেপে ধরলে ডিলিট"
                       className="group text-left w-full cursor-pointer focus:outline-none focus-visible:underline select-none active:scale-[0.99] transition-transform"
                     >
-                      <div className="font-display-bn font-bold text-slate-900 group-hover:text-[#991B1B] group-hover:underline leading-snug inline-flex flex-wrap items-center gap-1.5">
+                      <div className="font-display-bn font-bold text-slate-900 group-hover:accent-text group-hover:underline leading-snug inline-flex flex-wrap items-center gap-1.5">
                         <span>{c.name}</span>
                         {isPaid && (
                           <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 no-underline">
@@ -632,7 +632,7 @@ export function LedgerTable({
                           <span
                             className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold font-mono-num no-underline ${
                               aging.bucket === '90+'
-                                ? 'bg-rose-100 text-[#991B1B]'
+                                ? 'bg-rose-100 accent-text'
                                 : aging.bucket === '60+'
                                 ? 'bg-orange-100 text-orange-800'
                                 : 'bg-amber-100 text-amber-800'
@@ -652,7 +652,7 @@ export function LedgerTable({
                         <div
                           className={`text-[10px] font-bold font-mono-num mt-0.5 ${
                             getPromiseDateStatus(c.promiseDate, remaining) === 'overdue'
-                              ? 'text-[#B91C1C]'
+                              ? 'accent-text'
                               : getPromiseDateStatus(c.promiseDate, remaining) === 'today'
                               ? 'text-amber-700'
                               : 'text-sky-700'
@@ -702,7 +702,7 @@ export function LedgerTable({
                           ? 'text-emerald-700'
                           : status === 'partial'
                           ? 'text-amber-700'
-                          : 'text-[#B91C1C]'
+                          : 'accent-text'
                       }`}
                     >
                       {advance > 0

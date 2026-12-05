@@ -154,7 +154,7 @@ export function CustomerModal({
               {previewInitial}
             </div>
             <div className="grid grid-cols-2 gap-2.5 flex-1">
-              <div className="flex items-center gap-2 px-3 py-2 glass-input rounded-xl focus-within:border-[#B91C1C]">
+              <div className="flex items-center gap-2 px-3 py-2 glass-input rounded-xl focus-within:border-[var(--accent-600)]">
                 <Hash className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                 <input
                   type="text"
@@ -164,7 +164,7 @@ export function CustomerModal({
                   className="w-full text-sm font-semibold text-slate-900 placeholder:text-slate-400 bg-transparent focus:outline-none font-mono-num"
                 />
               </div>
-              <div className="flex items-center gap-2 px-3 py-2 glass-input rounded-xl focus-within:border-[#B91C1C]">
+              <div className="flex items-center gap-2 px-3 py-2 glass-input rounded-xl focus-within:border-[var(--accent-600)]">
                 <BookOpen className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                 <input
                   type="text"
@@ -179,13 +179,13 @@ export function CustomerModal({
           </div>
 
           {error && (
-            <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-semibold text-[#991B1B]">
+            <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-semibold accent-text">
               {error}
             </div>
           )}
 
           {/* Icon-prefixed Glass Inputs */}
-          <div className="flex items-center gap-3 px-4 py-3 glass-input rounded-2xl focus-within:border-[#B91C1C]">
+          <div className="flex items-center gap-3 px-4 py-3 glass-input rounded-2xl focus-within:border-[var(--accent-600)]">
             <User className="w-4 h-4 text-slate-400 shrink-0" />
             <input
               type="text"
@@ -198,7 +198,7 @@ export function CustomerModal({
             />
           </div>
 
-          <div className="flex items-center gap-3 px-4 py-3 glass-input rounded-2xl focus-within:border-[#B91C1C]">
+          <div className="flex items-center gap-3 px-4 py-3 glass-input rounded-2xl focus-within:border-[var(--accent-600)]">
             <Phone className="w-4 h-4 text-slate-400 shrink-0" />
             <input
               type="text"
@@ -210,7 +210,7 @@ export function CustomerModal({
             />
           </div>
 
-          <div className="flex items-center gap-3 px-4 py-3 glass-input rounded-2xl focus-within:border-[#B91C1C]">
+          <div className="flex items-center gap-3 px-4 py-3 glass-input rounded-2xl focus-within:border-[var(--accent-600)]">
             <MapPin className="w-4 h-4 text-slate-400 shrink-0" />
             <input
               type="text"
@@ -222,7 +222,7 @@ export function CustomerModal({
             />
           </div>
 
-          <div className="flex items-center gap-3 px-4 py-3 glass-input rounded-2xl focus-within:border-[#B91C1C]">
+          <div className="flex items-center gap-3 px-4 py-3 glass-input rounded-2xl focus-within:border-[var(--accent-600)]">
             <Building2 className="w-4 h-4 text-slate-400 shrink-0" />
             <input
               type="text"
@@ -238,12 +238,12 @@ export function CustomerModal({
           {customer && (
             <div className="p-3 bg-amber-50 border border-amber-200 rounded-2xl text-[11px] text-amber-900 leading-relaxed">
               <strong className="text-amber-950">টিপস:</strong> নতুন মাল বাকি বা নতুন জমা আগের টাকার সাথে অটো যোগ করতে কাস্টমারের কার্ডে ঢুকে{' '}
-              <strong className="text-[#991B1B]">+ নতুন বাকি</strong> বা <strong className="text-emerald-800">+ টাকা জমা</strong> ঘর ব্যবহার করুন। এখানে শুধু মোবাইল নম্বর যোগ বা ভুল সংশোধন করুন।
+              <strong className="accent-text">+ নতুন বাকি</strong> বা <strong className="text-emerald-800">+ টাকা জমা</strong> ঘর ব্যবহার করুন। এখানে শুধু মোবাইল নম্বর যোগ বা ভুল সংশোধন করুন।
             </div>
           )}
           <div className="grid grid-cols-3 gap-2.5 pt-1">
             <div>
-              <label className="block text-[11px] font-bold text-[#991B1B] mb-1">
+              <label className="block text-[11px] font-bold accent-text mb-1">
                 মোট পাওনা (৳)
               </label>
               <input
@@ -251,7 +251,7 @@ export function CustomerModal({
                 value={totalDue}
                 onChange={(e) => setTotalDue(e.target.value)}
                 placeholder="০"
-                className="w-full px-3 py-2.5 text-sm font-bold glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[#B91C1C] font-mono-num"
+                className="w-full px-3 py-2.5 text-sm font-bold glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[var(--accent-600)] font-mono-num"
               />
             </div>
             <div>
@@ -280,7 +280,7 @@ export function CustomerModal({
             </div>
           </div>
 
-          <div className="flex items-center gap-3 px-4 py-3 glass-input rounded-2xl focus-within:border-[#B91C1C]">
+          <div className="flex items-center gap-3 px-4 py-3 glass-input rounded-2xl focus-within:border-[var(--accent-600)]">
             <StickyNote className="w-4 h-4 text-slate-400 shrink-0" />
             <input
               type="text"
@@ -296,8 +296,8 @@ export function CustomerModal({
             <label className="block text-[11px] font-bold text-slate-600 pl-1">
               তাগাদার / টাকা দেওয়ার সম্ভাব্য তারিখ (ঐচ্ছিক)
             </label>
-            <div className="flex items-center gap-3 px-4 py-2.5 glass-input rounded-2xl focus-within:border-[#B91C1C]">
-              <CalendarClock className="w-4 h-4 text-[#B91C1C] shrink-0" />
+            <div className="flex items-center gap-3 px-4 py-2.5 glass-input rounded-2xl focus-within:border-[var(--accent-600)]">
+              <CalendarClock className="w-4 h-4 accent-text shrink-0" />
               <input
                 type="date"
                 value={promiseDate}
@@ -308,7 +308,7 @@ export function CustomerModal({
                 <button
                   type="button"
                   onClick={() => setPromiseDate('')}
-                  className="text-[11px] font-bold text-slate-500 hover:text-[#B91C1C] cursor-pointer shrink-0"
+                  className="text-[11px] font-bold text-slate-500 hover:accent-text cursor-pointer shrink-0"
                 >
                   মুছুন
                 </button>

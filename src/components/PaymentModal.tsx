@@ -301,14 +301,14 @@ export function PaymentModal({
             </div>
             <div>
               <p className="text-xs text-slate-500">বর্তমান বাকি</p>
-              <p className="text-sm font-bold text-[#B91C1C] font-mono-num">
+              <p className="text-sm font-bold accent-text font-mono-num">
                 {formatAmount(currentRemaining, numeralFormat)}
               </p>
             </div>
           </div>
 
           {error && (
-            <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-semibold text-[#991B1B]">
+            <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-semibold accent-text">
               {error}
             </div>
           )}
@@ -442,7 +442,7 @@ export function PaymentModal({
                       setAmountText('');
                       setError(null);
                     }}
-                    className="text-[11px] font-bold text-[#B91C1C] hover:underline cursor-pointer shrink-0"
+                    className="text-[11px] font-bold accent-text hover:underline cursor-pointer shrink-0"
                   >
                     সব মুছুন
                   </button>
@@ -484,14 +484,14 @@ export function PaymentModal({
                           <div className="flex items-baseline gap-1">
                             <span
                               className={`text-[11px] font-mono-num shrink-0 ${
-                                isActiveRow ? 'text-[#B91C1C] font-bold' : 'text-slate-400'
+                                isActiveRow ? 'accent-text font-bold' : 'text-slate-400'
                               }`}
                             >
                               {formatNumberText(idx + 1, numeralFormat)}.
                             </span>
                             <span
                               className={`text-xs sm:text-sm font-bold truncate ${
-                                isActiveRow ? 'text-[#991B1B]' : 'text-slate-800'
+                                isActiveRow ? 'accent-text' : 'text-slate-800'
                               }`}
                             >
                               {preset.label}
@@ -504,7 +504,7 @@ export function PaymentModal({
                                 updateMaterialRow(preset.id, 'unit', e.target.value)
                               }
                               aria-label={`${preset.label} একক`}
-                              className="text-[10px] font-medium text-slate-700 glass-input rounded-md px-1 py-0.5 focus:outline-none focus:border-[#B91C1C]"
+                              className="text-[10px] font-medium text-slate-700 glass-input rounded-md px-1 py-0.5 focus:outline-none focus:border-[var(--accent-600)]"
                             >
                               {getUnitOptionsForMaterial(preset.id, row.unit).map((u) => (
                                 <option key={u} value={u}>
@@ -523,7 +523,7 @@ export function PaymentModal({
                           placeholder="০"
                           maxLength={20}
                           aria-label={`${preset.label} পরিমাণ`}
-                          className={`w-full h-9 px-1.5 text-xs sm:text-sm text-center glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[#B91C1C] font-mono-num ${
+                          className={`w-full h-9 px-1.5 text-xs sm:text-sm text-center glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[var(--accent-600)] font-mono-num ${
                             isActiveRow ? 'border-rose-300 font-semibold' : ''
                           }`}
                         />
@@ -536,7 +536,7 @@ export function PaymentModal({
                           placeholder="দর"
                           maxLength={15}
                           aria-label={`${preset.label} দর`}
-                          className={`w-full h-9 px-1.5 text-xs sm:text-sm text-center glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[#B91C1C] font-mono-num ${
+                          className={`w-full h-9 px-1.5 text-xs sm:text-sm text-center glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[var(--accent-600)] font-mono-num ${
                             isIncomplete
                               ? 'border-amber-400'
                               : isActiveRow
@@ -553,9 +553,9 @@ export function PaymentModal({
                           placeholder="০"
                           maxLength={15}
                           aria-label={`${preset.label} মোট টাকা`}
-                          className={`w-full h-9 px-2 text-xs sm:text-sm text-right glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[#B91C1C] font-mono-num ${
+                          className={`w-full h-9 px-2 text-xs sm:text-sm text-right glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[var(--accent-600)] font-mono-num ${
                             isActiveRow
-                              ? 'border-rose-300 text-[#991B1B] font-bold'
+                              ? 'border-rose-300 accent-text font-bold'
                               : isIncomplete
                               ? 'border-amber-400 text-slate-900'
                               : 'text-slate-900'
@@ -573,7 +573,7 @@ export function PaymentModal({
                             }
                             placeholder="অন্যান্য মালামালের নাম লিখুন (যেমন: পাথর, টিন...)"
                             maxLength={40}
-                            className="w-full px-3 py-1.5 text-xs glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[#B91C1C]"
+                            className="w-full px-3 py-1.5 text-xs glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[var(--accent-600)]"
                           />
                         </div>
                       )}
@@ -587,7 +587,7 @@ export function PaymentModal({
                   <span className="font-semibold text-slate-700">
                     মোট {formatNumberText(filledMaterialRows.length, numeralFormat)}টি মালামাল
                   </span>
-                  <span className="font-bold text-[#991B1B] font-mono-num text-sm">
+                  <span className="font-bold accent-text font-mono-num text-sm">
                     সর্বমোট: ৳ {formatAmount(materialsTotal, numeralFormat)}
                   </span>
                 </div>
@@ -618,7 +618,7 @@ export function PaymentModal({
                 onChange={(e) => setAmountText(e.target.value)}
                 placeholder="যেমন: ৫০০০"
                 autoFocus={type !== 'due_added'}
-                className="w-full px-3 py-2.5 text-base font-bold glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[#B91C1C] font-mono-num"
+                className="w-full px-3 py-2.5 text-base font-bold glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[var(--accent-600)] font-mono-num"
               />
               {type !== 'due_added' && currentRemaining > 0 && (
                 <button
@@ -638,7 +638,7 @@ export function PaymentModal({
                 onChange={(e) => setDateStr(e.target.value)}
                 placeholder="১৮/১১/২৬"
                 maxLength={40}
-                className="w-full px-3 py-2.5 text-sm glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[#B91C1C] font-mono-num"
+                className="w-full px-3 py-2.5 text-sm glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[var(--accent-600)] font-mono-num"
               />
             </div>
           </div>
@@ -651,7 +651,7 @@ export function PaymentModal({
               onChange={(e) => setNote(e.target.value)}
               placeholder="যেমন: বিকাশ / ব্যাংক রসিদ / ট্রাক ভাড়াসহ"
               maxLength={140}
-              className="w-full px-3 py-2 text-sm glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[#B91C1C]"
+              className="w-full px-3 py-2 text-sm glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[var(--accent-600)]"
             />
           </div>
 
@@ -678,7 +678,7 @@ export function PaymentModal({
               {type === 'due_added' && (
                 <span>
                   আগের পাওনা {formatAmount(customer.totalDue, numeralFormat)} + নতুন{' '}
-                  <strong className="text-[#B91C1C]">
+                  <strong className="accent-text">
                     {formatAmount(parsedAmount, numeralFormat)}
                   </strong>{' '}
                   = মোট পাওনা <strong className="text-slate-900">{formatAmount(nextDue, numeralFormat)} ৳</strong>

@@ -465,7 +465,7 @@ export function ReceiptModal({
 
         <div className="overflow-y-auto flex-1 bg-slate-100/85">
           {pdfError && (
-            <div className="mx-5 mt-4 p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-semibold text-[#991B1B]">
+            <div className="mx-5 mt-4 p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-semibold accent-text">
               {pdfError}
             </div>
           )}
@@ -568,8 +568,8 @@ export function ReceiptModal({
               {/* 1. Split 2-Column Masthead */}
               <div className="grid grid-cols-12 gap-2 items-stretch pb-1">
                 {/* Left: Royal Crimson Shop Name, Tagline, Sky Pill Address */}
-                <div className="col-span-8 pr-2 sm:pr-3 border-r-2 border-[#991B1B] flex flex-col items-center justify-center text-center">
-                  <h3 className="font-display-bn text-xl sm:text-[26px] leading-tight font-extrabold text-[#991B1B] tracking-tight">
+                <div className="col-span-8 pr-2 sm:pr-3 border-r-2 border-[var(--accent-700)] flex flex-col items-center justify-center text-center">
+                  <h3 className="font-display-bn text-xl sm:text-[26px] leading-tight font-extrabold accent-text tracking-tight">
                     {shop.shopName}
                   </h3>
                   {shop.shopTagline && (
@@ -587,7 +587,7 @@ export function ReceiptModal({
                 {/* Right: Royal Crimson ক্যাশ মেমো Badge, Emerald Proprietor, Stacked Phones */}
                 <div className="col-span-4 pl-1 flex flex-col items-center justify-between text-center">
                   <div className="flex flex-col items-center gap-1">
-                    <div className="bg-[#991B1B] text-white text-[11px] sm:text-xs font-bold px-3.5 py-0.5 rounded-md tracking-wide">
+                    <div className="bg-[var(--accent-800)] text-white text-[11px] sm:text-xs font-bold px-3.5 py-0.5 rounded-md tracking-wide">
                       ক্যাশ মেমো
                     </div>
                     {remaining === 0 && (
@@ -621,7 +621,7 @@ export function ReceiptModal({
               <div className="flex items-end justify-between gap-2 pt-0.5">
                 <div className="text-xs sm:text-[13px] font-semibold text-slate-700 whitespace-nowrap">
                   <span>ক্রমিক নং: </span>
-                  <span className="font-mono-num font-extrabold text-[#991B1B] text-sm sm:text-base ml-1">
+                  <span className="font-mono-num font-extrabold accent-text text-sm sm:text-base ml-1">
                     {formatSerial(customer.serialNo, fmt)}
                   </span>
                 </div>
@@ -630,7 +630,7 @@ export function ReceiptModal({
 
                 <div className="text-xs sm:text-[13px] font-semibold text-slate-700 whitespace-nowrap flex items-baseline gap-1">
                   <span>তারিখ :</span>
-                  <span className="font-mono-num font-bold text-slate-950 border-b border-dotted border-[#B91C1C] px-2">
+                  <span className="font-mono-num font-bold text-slate-950 border-b border-dotted border-[var(--accent-600)] px-2">
                     {getTodayDateLabel(fmt)}
                   </span>
                 </div>
@@ -638,8 +638,8 @@ export function ReceiptModal({
 
               {/* 3. Two Rounded Pill-Tagged Buyer Bars (Pure White + Royal Crimson) */}
               <div className="space-y-1.5">
-                <div className="flex items-center border-[1.5px] border-[#991B1B] rounded-full overflow-hidden bg-white">
-                  <span className="bg-[#991B1B] text-white text-[11px] sm:text-xs font-bold px-3 py-1 rounded-full shrink-0">
+                <div className="flex items-center border-[1.5px] border-[var(--accent-700)] rounded-full overflow-hidden bg-white">
+                  <span className="bg-[var(--accent-800)] text-white text-[11px] sm:text-xs font-bold px-3 py-1 rounded-full shrink-0">
                     ক্রেতার নাম :
                   </span>
                   <div className="flex-1 px-3 py-1 flex items-center justify-between gap-2 min-w-0">
@@ -654,8 +654,8 @@ export function ReceiptModal({
                   </div>
                 </div>
 
-                <div className="flex items-center border-[1.5px] border-[#991B1B] rounded-full overflow-hidden bg-white">
-                  <span className="bg-[#991B1B] text-white text-[11px] sm:text-xs font-bold px-3 py-1 rounded-full shrink-0">
+                <div className="flex items-center border-[1.5px] border-[var(--accent-700)] rounded-full overflow-hidden bg-white">
+                  <span className="bg-[var(--accent-800)] text-white text-[11px] sm:text-xs font-bold px-3 py-1 rounded-full shrink-0">
                     ঠিকানা :
                   </span>
                   <div className="flex-1 px-3 py-1 flex items-center justify-between gap-2 min-w-0">
@@ -675,7 +675,7 @@ export function ReceiptModal({
               <div className="space-y-1">
                 {/* Separate Rounded Pill Headers */}
                 <div className="grid grid-cols-12 gap-1 text-[11px] sm:text-xs font-bold text-white text-center">
-                  <div className="col-span-6 bg-[#991B1B] border border-[#991B1B] rounded-full py-1">
+                  <div className="col-span-6 bg-[var(--accent-800)] border border-[var(--accent-700)] rounded-full py-1">
                     বিবরণ
                   </div>
                   <div className="col-span-2 bg-[#047857] border border-[#047857] rounded-full py-1">
@@ -692,11 +692,11 @@ export function ReceiptModal({
                 {/* Tall Pure-White Rounded Column Body Container */}
                 <div className="relative grid grid-cols-12 gap-1 min-h-[300px] sm:min-h-[350px]">
                   {/* Column 1 Box: বিবরণ */}
-                  <div className="col-span-6 relative border-[1.5px] border-[#991B1B] rounded-xl bg-white overflow-hidden flex flex-col justify-between">
+                  <div className="col-span-6 relative border-[1.5px] border-[var(--accent-700)] rounded-xl bg-white overflow-hidden flex flex-col justify-between">
                     {/* Subtle Center Watermark */}
                     <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center opacity-[0.06] select-none px-3 text-center">
                       <CashMemoMaterialsSvg className="w-40 h-12" />
-                      <span className="font-display-bn text-lg font-black text-[#991B1B] mt-1">
+                      <span className="font-display-bn text-lg font-black accent-text mt-1">
                         {shop.shopName}
                       </span>
                     </div>
@@ -843,7 +843,7 @@ export function ReceiptModal({
                       </div>
                       <div
                         className={`${
-                          remaining > 0 ? 'bg-[#991B1B]' : 'bg-[#047857]'
+                          remaining > 0 ? 'bg-[var(--accent-800)]' : 'bg-[#047857]'
                         } text-white text-[10px] sm:text-xs font-bold text-center py-1 rounded-full`}
                       >
                         বাকি
@@ -890,7 +890,7 @@ export function ReceiptModal({
                       <div
                         className={`border text-[10px] sm:text-xs font-bold font-mono-num text-right px-1.5 sm:px-2 py-1 rounded-full whitespace-nowrap ${
                           remaining > 0
-                            ? 'bg-rose-50 border-[#991B1B] text-[#B91C1C]'
+                            ? 'bg-rose-50 border-[var(--accent-700)] accent-text'
                             : 'bg-emerald-50 border-[#047857] text-[#065F46]'
                         }`}
                       >
@@ -902,8 +902,8 @@ export function ReceiptModal({
               </div>
 
               {/* 5. Full-Width Rounded কথায় : Bar */}
-              <div className="border-[1.5px] border-[#991B1B] rounded-full bg-rose-50/60 px-3.5 py-1.5 text-xs sm:text-[13px] flex items-baseline gap-1.5">
-                <span className="font-bold text-[#991B1B] shrink-0">কথায় :</span>
+              <div className="border-[1.5px] border-[var(--accent-700)] rounded-full bg-rose-50/60 px-3.5 py-1.5 text-xs sm:text-[13px] flex items-baseline gap-1.5">
+                <span className="font-bold accent-text shrink-0">কথায় :</span>
                 <span className="font-semibold text-slate-900">{amountWordsText}</span>
               </div>
 

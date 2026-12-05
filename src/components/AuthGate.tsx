@@ -172,7 +172,7 @@ export function AuthGate({
               referrerPolicy="no-referrer"
               className="w-16 h-16 rounded-2xl mx-auto ring-2 ring-rose-200 shadow-lg mb-3"
             />
-            <p className="text-xs font-bold text-[#991B1B]">ইমেইল ভেরিফিকেশন প্রয়োজন</p>
+            <p className="text-xs font-bold accent-text">ইমেইল ভেরিফিকেশন প্রয়োজন</p>
             <h2 className="font-display-bn text-2xl font-bold text-slate-900">
               আপনার ইমেইল নিশ্চিত করুন
             </h2>
@@ -182,7 +182,7 @@ export function AuthGate({
           </div>
 
           {error && (
-            <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-medium text-[#991B1B]">
+            <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-medium accent-text">
               {error}
             </div>
           )}
@@ -253,8 +253,8 @@ export function AuthGate({
         </div>
       </div>
 
-      {/* Main Liquid Glass Showcase + Login Card */}
-      <div className="relative z-10 max-w-5xl w-full mx-auto glass-panel rounded-[32px] overflow-hidden grid grid-cols-1 lg:grid-cols-12">
+      {/* Main Fintech Brand Showcase + Login Card */}
+      <div className="relative z-10 max-w-5xl w-full mx-auto glass-panel rounded-3xl overflow-hidden grid grid-cols-1 lg:grid-cols-12">
         {/* Left Liquid Glass Brand Showcase */}
         <div className="lg:col-span-7 p-7 sm:p-10 flex flex-col justify-between gap-8 border-b lg:border-b-0 lg:border-r border-slate-200/80">
           <div className="space-y-4 text-center lg:text-left">
@@ -264,12 +264,12 @@ export function AuthGate({
               referrerPolicy="no-referrer"
               className="w-20 h-20 rounded-3xl mx-auto lg:mx-0 ring-2 ring-rose-200 shadow-[0_12px_28px_rgba(185,28,28,0.22)] object-cover"
             />
-            <p className="text-xs font-bold text-[#991B1B] tracking-wide">
+            <p className="text-xs font-bold accent-text tracking-wide">
               ডিজিটাল লাল-খাতা ও টালি · বিসমিল্লাহ এন্টারপ্রাইজ
             </p>
             <h1 className="font-display-bn text-3xl sm:text-4xl font-extrabold text-slate-900 leading-[1.18]">
               দোকানের বাকি, নগদ আদায় ও{' '}
-              <span className="text-[#B91C1C]">হালখাতার স্মার্ট অ্যাপ।</span>
+              <span className="accent-text">হালখাতার স্মার্ট অ্যাপ।</span>
             </h1>
             <p className="text-sm sm:text-base text-slate-600 leading-relaxed max-w-xl mx-auto lg:mx-0">
               দিলাম/পেলাম হিসাব, ইট-বালু-রড-সিমেন্ট-কনক্রিট-রিং সিলেকশন, ক্যাশবক্স, গ্রুপ তাগাদা এবং ঝকঝকে A4 PDF প্রিন্ট — সবকিছু একদম হাতের মুঠোয়।
@@ -279,7 +279,7 @@ export function AuthGate({
           <div className="space-y-3.5 border-t border-slate-200/80 pt-6">
             <div className="flex items-start gap-3.5">
               <div className="p-2.5 rounded-2xl bg-rose-50 border border-rose-200 shrink-0">
-                <Package className="w-4 h-4 text-[#991B1B]" />
+                <Package className="w-4 h-4 accent-text" />
               </div>
               <div>
                 <p className="text-sm font-bold text-slate-900">দিলাম / পেলাম ও মালামাল সিলেকশন</p>
@@ -291,7 +291,7 @@ export function AuthGate({
 
             <div className="flex items-start gap-3.5">
               <div className="p-2.5 rounded-2xl bg-rose-50 border border-rose-200 shrink-0">
-                <FileText className="w-4 h-4 text-[#991B1B]" />
+                <FileText className="w-4 h-4 accent-text" />
               </div>
               <div>
                 <p className="text-sm font-bold text-slate-900">রঙিন A4 PDF শিট ও আলাদা কাস্টমার রসিদ</p>
@@ -303,7 +303,7 @@ export function AuthGate({
 
             <div className="flex items-start gap-3.5">
               <div className="p-2.5 rounded-2xl bg-rose-50 border border-rose-200 shrink-0">
-                <BookOpen className="w-4 h-4 text-[#991B1B]" />
+                <BookOpen className="w-4 h-4 accent-text" />
               </div>
               <div>
                 <p className="text-sm font-bold text-slate-900">ক্লাউড সিঙ্ক, অফলাইন মোড ও ১-ট্যাপ তাগাদা</p>
@@ -327,7 +327,7 @@ export function AuthGate({
           </div>
 
           {error && (
-            <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-medium text-[#991B1B] leading-relaxed">
+            <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-medium accent-text leading-relaxed">
               {error}
             </div>
           )}
@@ -377,7 +377,7 @@ export function AuthGate({
                 setNotice(null);
               }}
               className={`py-2 rounded-full cursor-pointer transition-all ${
-                authMode === 'signup' ? 'bg-white text-[#B91C1C] shadow-sm' : 'text-slate-600'
+                authMode === 'signup' ? 'bg-white accent-text shadow-sm' : 'text-slate-600'
               }`}
             >
               নতুন অ্যাকাউন্ট
@@ -397,7 +397,7 @@ export function AuthGate({
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@example.com"
-                  className="w-full pl-10 pr-3 py-2.5 text-sm glass-input placeholder:text-slate-400 rounded-2xl focus:outline-none focus:ring-2 focus:ring-rose-500/30 focus:border-[#B91C1C]"
+                  className="w-full pl-10 pr-3 py-2.5 text-sm glass-input placeholder:text-slate-400 rounded-2xl focus:outline-none focus:ring-2 focus:ring-rose-500/30 focus:border-[var(--accent-600)]"
                 />
               </div>
             </div>
@@ -409,7 +409,7 @@ export function AuthGate({
                   <button
                     type="button"
                     onClick={handleForgotPassword}
-                    className="text-[11px] font-semibold text-[#B91C1C] hover:underline cursor-pointer"
+                    className="text-[11px] font-semibold accent-text hover:underline cursor-pointer"
                   >
                     পাসওয়ার্ড ভুলে গেছেন?
                   </button>
@@ -424,7 +424,7 @@ export function AuthGate({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="কমপক্ষে ৬ অক্ষর"
-                  className="w-full pl-10 pr-10 py-2.5 text-sm glass-input placeholder:text-slate-400 rounded-2xl focus:outline-none focus:ring-2 focus:ring-rose-500/30 focus:border-[#B91C1C]"
+                  className="w-full pl-10 pr-10 py-2.5 text-sm glass-input placeholder:text-slate-400 rounded-2xl focus:outline-none focus:ring-2 focus:ring-rose-500/30 focus:border-[var(--accent-600)]"
                 />
                 <button
                   type="button"

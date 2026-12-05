@@ -33,7 +33,7 @@ export class ErrorBoundary extends React.Component<
             <p className="text-sm text-slate-600 leading-relaxed">
               অনুগ্রহ করে পেজটি রিলোড করুন। যদি Firestore অনুমতির সমস্যা হয়ে থাকে, তাহলে পুনরায় সাইন-ইন করে চেষ্টা করুন।
             </p>
-            <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-mono-num text-[#991B1B] break-words max-h-32 overflow-auto">
+            <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-mono-num accent-text break-words max-h-32 overflow-auto">
               {this.state.errorMessage}
             </div>
             <button

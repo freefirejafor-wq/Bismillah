@@ -214,7 +214,7 @@ export function MenuDrawer({
               onClick={() => handleGo('cashmemo')}
               className="w-full px-3 py-2.5 rounded-2xl hover:bg-slate-100/90 flex items-center gap-3.5 text-sm font-semibold text-slate-800 cursor-pointer text-left transition-colors"
             >
-              <Receipt className="w-4 h-4 text-[#B91C1C]" />
+              <Receipt className="w-4 h-4 accent-text" />
               <span>নগদ মেমো ও ডেলিভারি চালান</span>
             </button>
 
@@ -246,7 +246,7 @@ export function MenuDrawer({
                 <span>গোডাউন স্টক ও মালামাল</span>
               </span>
               {lowStockCount > 0 && (
-                <span className="px-2 py-0.5 text-[10px] font-bold bg-rose-100 text-[#991B1B] rounded-full font-mono-num">
+                <span className="px-2 py-0.5 text-[10px] font-bold bg-rose-100 accent-text rounded-full font-mono-num">
                   {formatNumberText(lowStockCount, fmt)} কম
                 </span>
               )}
@@ -351,7 +351,7 @@ export function MenuDrawer({
                 }}
                 className="w-full px-3 py-2.5 rounded-2xl hover:bg-rose-50/90 flex items-center gap-3.5 text-sm font-semibold text-slate-800 cursor-pointer text-left transition-colors"
               >
-                <Camera className="w-4 h-4 text-[#B91C1C]" />
+                <Camera className="w-4 h-4 accent-text" />
                 <span>AI খাতার ছবি স্ক্যান করুন</span>
               </button>
             )}
@@ -398,7 +398,7 @@ export function MenuDrawer({
                 }}
                 className="w-full px-3 py-2.5 rounded-2xl hover:bg-slate-100/90 flex items-center gap-3.5 text-sm font-semibold text-slate-800 cursor-pointer text-left transition-colors"
               >
-                <Lock className="w-4 h-4 text-[#991B1B]" />
+                <Lock className="w-4 h-4 accent-text" />
                 <span>এখনই অ্যাপ লক করুন</span>
               </button>
             )}

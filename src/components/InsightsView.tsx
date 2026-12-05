@@ -455,7 +455,7 @@ export function InsightsView({
 
         <div className="px-5 py-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-full bg-rose-50 border border-rose-200 text-[#B91C1C] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-full bg-rose-50 border border-rose-200 accent-text flex items-center justify-center shrink-0">
               <ArrowUpRight className="w-5 h-5" />
             </div>
             <div>
@@ -465,7 +465,7 @@ export function InsightsView({
               </p>
             </div>
           </div>
-          <span className="text-sm sm:text-base font-bold text-[#B91C1C] font-mono-num">
+          <span className="text-sm sm:text-base font-bold accent-text font-mono-num">
             ৳ {formatAmount(collectionStats.totalRemaining, fmt)}
           </span>
         </div>
@@ -498,7 +498,7 @@ export function InsightsView({
           <div className="flex items-center gap-2 font-mono-num">
             <span
               className={`text-sm sm:text-base font-bold ${
-                dailyCash.netCashInHand >= 0 ? 'text-emerald-700' : 'text-[#B91C1C]'
+                dailyCash.netCashInHand >= 0 ? 'text-emerald-700' : 'accent-text'
               }`}
             >
               ৳ {formatMaskedAmount(dailyCash.netCashInHand, fmt, hideBalances)}
@@ -555,7 +555,7 @@ export function InsightsView({
           <div className="flex items-center gap-2 font-mono-num">
             <span
               className={`text-xs sm:text-sm font-bold ${
-                extraStats.lowStockCount > 0 ? 'text-[#B91C1C]' : 'text-emerald-700'
+                extraStats.lowStockCount > 0 ? 'accent-text' : 'text-emerald-700'
               }`}
             >
               {extraStats.lowStockCount > 0
@@ -635,14 +635,14 @@ export function InsightsView({
           >
             <p
               className={`text-[11px] font-bold ${
-                pnlReport.netProfit >= 0 ? 'text-emerald-800' : 'text-[#991B1B]'
+                pnlReport.netProfit >= 0 ? 'text-emerald-800' : 'accent-text'
               }`}
             >
               {pnlReport.netProfit >= 0 ? 'মাসিক নিট লাভ' : 'মাসিক নিট ক্ষতি'}
             </p>
             <p
               className={`mt-1 text-base sm:text-lg font-extrabold font-mono-num ${
-                pnlReport.netProfit >= 0 ? 'text-emerald-900' : 'text-[#B91C1C]'
+                pnlReport.netProfit >= 0 ? 'text-emerald-900' : 'accent-text'
               }`}
             >
               ৳ {formatMaskedAmount(Math.abs(pnlReport.netProfit), fmt, hideBalances)}
@@ -659,7 +659,7 @@ export function InsightsView({
               </span>
             </div>
             {(pnlReport.returnsTotal > 0 || pnlReport.discountsTotal > 0) && (
-              <div className="flex justify-between text-[#B91C1C]">
+              <div className="flex justify-between accent-text">
                 <span>বাদ: মাল ফেরত ও ছাড়</span>
                 <span className="font-bold">
                   − ৳{' '}
@@ -719,7 +719,7 @@ export function InsightsView({
         <section className="lg:col-span-5 glass-card rounded-3xl p-5 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#991B1B]">
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold accent-text">
                 <Package className="w-3.5 h-3.5" />
                 <span>নির্মাণ সামগ্রী হিসাব</span>
               </div>
@@ -728,7 +728,7 @@ export function InsightsView({
               </h3>
             </div>
             {materialStats.grandTotal > 0 && (
-              <span className="text-xs font-bold text-[#B91C1C] font-mono-num">
+              <span className="text-xs font-bold accent-text font-mono-num">
                 ৳ {formatAmount(materialStats.grandTotal, fmt)}
               </span>
             )}
@@ -760,13 +760,13 @@ export function InsightsView({
                           {formatNumberText(item.customerIds.size, fmt)} জন
                         </span>
                       </div>
-                      <span className="font-bold text-[#B91C1C] font-mono-num shrink-0">
+                      <span className="font-bold accent-text font-mono-num shrink-0">
                         ৳ {formatAmount(item.amount, fmt)}
                       </span>
                     </div>
                     <div className="h-2 w-full bg-slate-200/80 rounded-full overflow-hidden">
                       <div
-                        className="h-full bg-gradient-to-r from-[#B91C1C] to-amber-500 rounded-full"
+                        className="h-full bg-gradient-to-r from-[var(--accent-700)] to-amber-500 rounded-full"
                         style={{ width: `${pct}%` }}
                       />
                     </div>
@@ -828,7 +828,7 @@ export function InsightsView({
                     <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
                       <span
                         className={`text-sm font-bold font-mono-num ${
-                          row.remaining > 0 ? 'text-[#B91C1C]' : 'text-emerald-700'
+                          row.remaining > 0 ? 'accent-text' : 'text-emerald-700'
                         }`}
                       >
                         ৳ {formatAmount(row.remaining, fmt)}
@@ -837,7 +837,7 @@ export function InsightsView({
                         <button
                           type="button"
                           onClick={() => onFilterByArea(row.area)}
-                          className="px-3 py-1.5 text-xs font-bold text-[#991B1B] bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-full inline-flex items-center gap-1 cursor-pointer whitespace-nowrap transition-colors"
+                          className="px-3 py-1.5 text-xs font-bold accent-text bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-full inline-flex items-center gap-1 cursor-pointer whitespace-nowrap transition-colors"
                         >
                           <span>খাতায় দেখুন</span>
                           <ArrowRight className="w-3.5 h-3.5" />
@@ -897,7 +897,7 @@ export function InsightsView({
                       {initial}
                     </div>
                     <div className="min-w-0">
-                      <p className="font-bold text-sm sm:text-base text-slate-900 group-hover:text-[#991B1B] truncate transition-colors">
+                      <p className="font-bold text-sm sm:text-base text-slate-900 group-hover:accent-text truncate transition-colors">
                         {c.name}
                       </p>
                       <p className="text-xs text-slate-500 font-mono-num truncate">
@@ -908,7 +908,7 @@ export function InsightsView({
                   </button>
 
                   <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0">
-                    <span className="text-sm sm:text-base font-bold text-[#B91C1C] font-mono-num">
+                    <span className="text-sm sm:text-base font-bold accent-text font-mono-num">
                       ৳ {formatAmount(remaining, fmt)}
                     </span>
 
@@ -992,7 +992,7 @@ export function InsightsView({
                     </p>
                   </button>
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className="font-bold text-sm text-[#B91C1C] font-mono-num">
+                    <span className="font-bold text-sm accent-text font-mono-num">
                       ৳ {formatAmount(rem, fmt)}
                     </span>
                     {waHref && (

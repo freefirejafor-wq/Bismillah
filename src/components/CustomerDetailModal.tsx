@@ -782,7 +782,7 @@ export function CustomerDetailModal({
                   <button
                     type="button"
                     onClick={() => onEditCustomer(customer)}
-                    className="inline-flex items-center gap-1 text-[11px] font-bold text-[#991B1B] bg-rose-50 hover:bg-rose-100 border border-rose-200 px-2.5 py-0.5 rounded-full cursor-pointer transition-colors"
+                    className="inline-flex items-center gap-1 text-[11px] font-bold accent-text bg-rose-50 hover:bg-rose-100 border border-rose-200 px-2.5 py-0.5 rounded-full cursor-pointer transition-colors"
                   >
                     <Phone className="w-3 h-3 shrink-0" />
                     <span>+ মোবাইল নম্বর যোগ করুন</span>
@@ -856,7 +856,7 @@ export function CustomerDetailModal({
                   currentAdvance > 0
                     ? 'text-sky-700'
                     : currentRemaining > 0
-                    ? 'text-[#B91C1C]'
+                    ? 'accent-text'
                     : 'text-emerald-700'
                 }`}
               >
@@ -878,7 +878,7 @@ export function CustomerDetailModal({
                 <span
                   className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold font-mono-num ${
                     agingInfo.bucket === '90+'
-                      ? 'bg-rose-100 text-[#991B1B] border border-rose-200'
+                      ? 'bg-rose-100 accent-text border border-rose-200'
                       : agingInfo.bucket === '60+'
                       ? 'bg-orange-100 text-orange-800 border border-orange-200'
                       : 'bg-amber-100 text-amber-800 border border-amber-200'
@@ -902,7 +902,7 @@ export function CustomerDetailModal({
             onClick={() => onShowReceipt(customer)}
             className="px-3.5 py-2 glass-btn-frosted text-slate-800 rounded-full text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-all"
           >
-            <FileText className="w-4 h-4 text-[#991B1B]" />
+            <FileText className="w-4 h-4 accent-text" />
             <span>স্টেটমেন্ট PDF</span>
           </button>
         </div>
@@ -914,7 +914,7 @@ export function CustomerDetailModal({
               <CalendarClock
                 className={`w-4 h-4 shrink-0 ${
                   getPromiseDateStatus(customer.promiseDate, currentRemaining) === 'overdue'
-                    ? 'text-[#B91C1C]'
+                    ? 'accent-text'
                     : getPromiseDateStatus(customer.promiseDate, currentRemaining) === 'today'
                     ? 'text-amber-600'
                     : 'text-slate-500'
@@ -925,7 +925,7 @@ export function CustomerDetailModal({
                 <span
                   className={`px-2 py-0.5 rounded-full text-[11px] font-bold font-mono-num ${
                     getPromiseDateStatus(customer.promiseDate, currentRemaining) === 'overdue'
-                      ? 'bg-rose-100 text-[#991B1B]'
+                      ? 'bg-rose-100 accent-text'
                       : getPromiseDateStatus(customer.promiseDate, currentRemaining) === 'today'
                       ? 'bg-amber-100 text-amber-800'
                       : 'bg-sky-50 text-sky-800'
@@ -957,7 +957,7 @@ export function CustomerDetailModal({
                     }
                   }}
                   aria-label="তাগাদার তারিখ নির্বাচন"
-                  className="px-2 py-1 text-[11px] font-semibold glass-input rounded-lg font-mono-num focus:outline-none focus:border-[#B91C1C]"
+                  className="px-2 py-1 text-[11px] font-semibold glass-input rounded-lg font-mono-num focus:outline-none focus:border-[var(--accent-600)]"
                 />
                 {customer.promiseDate && (
                   <button
@@ -971,7 +971,7 @@ export function CustomerDetailModal({
                         setSavingPromiseDate(false);
                       }
                     }}
-                    className="text-[11px] font-bold text-slate-500 hover:text-[#B91C1C] cursor-pointer px-1"
+                    className="text-[11px] font-bold text-slate-500 hover:accent-text cursor-pointer px-1"
                   >
                     মুছুন
                   </button>
@@ -994,7 +994,7 @@ export function CustomerDetailModal({
                 <span
                   className={`px-2 py-0.5 rounded-full text-[11px] font-bold font-mono-num ${
                     currentRemaining >= creditLimit
-                      ? 'bg-[#B91C1C] text-white'
+                      ? 'bg-[var(--accent-700)] text-white'
                       : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
                   }`}
                 >
@@ -1034,7 +1034,7 @@ export function CustomerDetailModal({
                   setLimitInput(creditLimit > 0 ? String(creditLimit) : '');
                   setEditingLimit(true);
                 }}
-                className="text-[11px] font-bold text-[#991B1B] hover:underline cursor-pointer"
+                className="text-[11px] font-bold accent-text hover:underline cursor-pointer"
               >
                 {creditLimit > 0 ? 'পরিবর্তন' : '+ সীমা সেট করুন'}
               </button>
@@ -1059,7 +1059,7 @@ export function CustomerDetailModal({
                     className={`py-1.5 px-2 rounded-full cursor-pointer transition-all ${
                       activeSide === 'dilam'
                         ? 'glass-btn-crimson text-white'
-                        : 'text-[#991B1B] hover:bg-rose-50'
+                        : 'accent-text hover:bg-rose-50'
                     }`}
                   >
                     + দিলাম / বাকি
@@ -1103,15 +1103,15 @@ export function CustomerDetailModal({
                     onClick={() => setActiveSide('dilam')}
                     className={`rounded-2xl border-2 px-3.5 py-2.5 transition-all cursor-text ${
                       activeSide === 'dilam'
-                        ? 'border-[#B91C1C] bg-rose-50/85 shadow-[0_6px_20px_rgba(185,28,28,0.10)]'
+                        ? 'border-[var(--accent-600)] bg-rose-50/85 shadow-[0_6px_20px_rgba(185,28,28,0.10)]'
                         : 'border-slate-200 bg-white/80 hover:border-slate-300'
                     }`}
                   >
-                    <label className="block text-[11px] font-bold text-[#991B1B] mb-0.5">
+                    <label className="block text-[11px] font-bold accent-text mb-0.5">
                       + নতুন বাকি / মাল নিলে
                     </label>
                     <div className="flex items-center gap-1.5">
-                      <span className="text-lg font-bold text-[#B91C1C]">৳</span>
+                      <span className="text-lg font-bold accent-text">৳</span>
                       <input
                         type="text"
                         inputMode="decimal"
@@ -1131,7 +1131,7 @@ export function CustomerDetailModal({
                         className="w-full text-base sm:text-lg font-bold text-slate-900 placeholder:text-slate-400 bg-transparent focus:outline-none font-mono-num"
                       />
                     </div>
-                    <p className="text-[10px] text-[#991B1B]/80 font-medium mt-0.5">
+                    <p className="text-[10px] accent-text/80 font-medium mt-0.5">
                       আগের টাকার সাথে যোগ হবে
                     </p>
                   </div>
@@ -1410,7 +1410,7 @@ export function CustomerDetailModal({
                         <button
                           type="button"
                           onClick={resetMaterialRows}
-                          className="text-[11px] font-bold text-slate-500 hover:text-[#B91C1C] cursor-pointer"
+                          className="text-[11px] font-bold text-slate-500 hover:accent-text cursor-pointer"
                         >
                           মুছুন
                         </button>
@@ -1467,14 +1467,14 @@ export function CustomerDetailModal({
                               <div className="flex items-baseline gap-1">
                                 <span
                                   className={`text-[11px] font-mono-num shrink-0 ${
-                                    isActiveRow ? 'text-[#B91C1C] font-bold' : 'text-slate-400'
+                                    isActiveRow ? 'accent-text font-bold' : 'text-slate-400'
                                   }`}
                                 >
                                   {formatNumberText(idx + 1, fmt)}.
                                 </span>
                                 <span
                                   className={`text-xs sm:text-sm font-bold truncate ${
-                                    isActiveRow ? 'text-[#991B1B]' : 'text-slate-800'
+                                    isActiveRow ? 'accent-text' : 'text-slate-800'
                                   }`}
                                 >
                                   {preset.label}
@@ -1487,7 +1487,7 @@ export function CustomerDetailModal({
                                     updateMaterialRow(preset.id, 'unit', e.target.value)
                                   }
                                   aria-label={`${preset.label} একক`}
-                                  className="text-[10px] sm:text-[11px] font-medium text-slate-700 glass-input rounded-md px-1 py-0.5 focus:outline-none focus:border-[#B91C1C]"
+                                  className="text-[10px] sm:text-[11px] font-medium text-slate-700 glass-input rounded-md px-1 py-0.5 focus:outline-none focus:border-[var(--accent-600)]"
                                 >
                                   {getUnitOptionsForMaterial(preset.id, row.unit).map((u) => (
                                     <option key={u} value={u}>
@@ -1520,7 +1520,7 @@ export function CustomerDetailModal({
                               placeholder="০"
                               maxLength={20}
                               aria-label={`${preset.label} পরিমাণ`}
-                              className={`w-full h-9 px-1.5 text-xs sm:text-sm text-center glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[#B91C1C] font-mono-num ${
+                              className={`w-full h-9 px-1.5 text-xs sm:text-sm text-center glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[var(--accent-600)] font-mono-num ${
                                 isActiveRow ? 'border-rose-300 font-semibold' : ''
                               }`}
                             />
@@ -1534,7 +1534,7 @@ export function CustomerDetailModal({
                               placeholder="দর"
                               maxLength={15}
                               aria-label={`${preset.label} দর`}
-                              className={`w-full h-9 px-1.5 text-xs sm:text-sm text-center glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[#B91C1C] font-mono-num ${
+                              className={`w-full h-9 px-1.5 text-xs sm:text-sm text-center glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[var(--accent-600)] font-mono-num ${
                                 isIncomplete
                                   ? 'border-amber-400'
                                   : isActiveRow
@@ -1554,9 +1554,9 @@ export function CustomerDetailModal({
                               placeholder="০"
                               maxLength={15}
                               aria-label={`${preset.label} মোট টাকা`}
-                              className={`w-full h-9 px-2 text-xs sm:text-sm text-right glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[#B91C1C] font-mono-num ${
+                              className={`w-full h-9 px-2 text-xs sm:text-sm text-right glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[var(--accent-600)] font-mono-num ${
                                 isActiveRow
-                                  ? 'border-rose-300 text-[#991B1B] font-bold'
+                                  ? 'border-rose-300 accent-text font-bold'
                                   : isIncomplete
                                   ? 'border-amber-400 text-slate-900'
                                   : 'text-slate-900'
@@ -1574,7 +1574,7 @@ export function CustomerDetailModal({
                                     updateMaterialRow(preset.id, 'stockItemId', e.target.value)
                                   }
                                   aria-label={`${preset.label} কোম্পানি বা স্টক নির্বাচন`}
-                                  className="w-full sm:w-auto max-w-full px-2.5 py-1 text-[11px] font-bold text-sky-900 bg-sky-50/90 border border-sky-200 rounded-xl focus:outline-none focus:border-[#B91C1C]"
+                                  className="w-full sm:w-auto max-w-full px-2.5 py-1 text-[11px] font-bold text-sky-900 bg-sky-50/90 border border-sky-200 rounded-xl focus:outline-none focus:border-[var(--accent-600)]"
                                 >
                                   <option value="">সাধারণ {preset.label} (ব্র্যান্ড বাছুন)</option>
                                   {categoryStocks.map((stk) => {
@@ -1604,7 +1604,7 @@ export function CustomerDetailModal({
                                 }
                                 placeholder="অন্যান্য মালামালের নাম লিখুন (যেমন: পাথর, টিন...)"
                                 maxLength={40}
-                                className="w-full px-3 py-1.5 text-xs glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[#B91C1C]"
+                                className="w-full px-3 py-1.5 text-xs glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[var(--accent-600)]"
                               />
                             </div>
                           )}
@@ -1684,7 +1684,7 @@ export function CustomerDetailModal({
                         মাল {formatNumberText(filledMaterialRows.length, fmt)}টি (৳{formatAmount(materialsTotal, fmt)})
                         {extraChargesTotal > 0 && ` + ভাড়া/লেবার ৳${formatAmount(extraChargesTotal, fmt)}`}
                       </span>
-                      <span className="font-bold text-[#991B1B] font-mono-num text-sm">
+                      <span className="font-bold accent-text font-mono-num text-sm">
                         সর্বমোট: ৳ {formatAmount(parsedAmount, fmt)}
                       </span>
                     </div>
@@ -1693,7 +1693,7 @@ export function CustomerDetailModal({
               )}
 
               {(activeSide === 'dilam' || (activeSide === 'adjust' && adjustType === 'return')) && (
-                <div className="flex items-center gap-2.5 px-3.5 py-2.5 glass-input focus-within:border-[#B91C1C] rounded-2xl">
+                <div className="flex items-center gap-2.5 px-3.5 py-2.5 glass-input focus-within:border-[var(--accent-600)] rounded-2xl">
                   <Building2 className="w-4 h-4 text-slate-400 shrink-0" />
                   <input
                     type="text"
@@ -1708,8 +1708,8 @@ export function CustomerDetailModal({
 
               {/* Floating-Label "বিবরণ" Glass Input Box */}
               <div className="space-y-1">
-                <label className="block text-[11px] font-bold text-[#991B1B] pl-1">বিবরণ</label>
-                <div className="flex items-center gap-2.5 px-3.5 py-3 glass-input focus-within:border-[#B91C1C] rounded-2xl">
+                <label className="block text-[11px] font-bold accent-text pl-1">বিবরণ</label>
+                <div className="flex items-center gap-2.5 px-3.5 py-3 glass-input focus-within:border-[var(--accent-600)] rounded-2xl">
                   <NotebookPen className="w-4 h-4 text-slate-400 shrink-0" />
                   <input
                     type="text"
@@ -1737,7 +1737,7 @@ export function CustomerDetailModal({
                   onClick={() => setShowDateInput((v) => !v)}
                   className="px-3.5 py-2 glass-btn-frosted rounded-full text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer font-mono-num"
                 >
-                  <Calendar className="w-3.5 h-3.5 text-[#991B1B]" />
+                  <Calendar className="w-3.5 h-3.5 accent-text" />
                   <span>{dateStr || getTodayDateLabel(fmt)}</span>
                 </button>
 
@@ -1750,7 +1750,7 @@ export function CustomerDetailModal({
                     <span>টালি-মেসেজ (SMS)</span>
                     <span
                       className={`w-9 h-5 rounded-full relative transition-colors ${
-                        sendSmsAfterSave ? 'bg-[#B91C1C]' : 'bg-slate-300'
+                        sendSmsAfterSave ? 'bg-[var(--accent-700)]' : 'bg-slate-300'
                       }`}
                     >
                       <span
@@ -1773,7 +1773,7 @@ export function CustomerDetailModal({
                     value={dateStr}
                     onChange={(e) => setDateStr(e.target.value)}
                     maxLength={40}
-                    className="flex-1 px-3 py-1.5 text-xs glass-input rounded-xl focus:outline-none focus:border-[#B91C1C] font-mono-num"
+                    className="flex-1 px-3 py-1.5 text-xs glass-input rounded-xl focus:outline-none focus:border-[var(--accent-600)] font-mono-num"
                   />
                 </div>
               )}
@@ -1805,7 +1805,7 @@ export function CustomerDetailModal({
                     <span>
                       আগের পাওনা <strong className="text-slate-900">{formatAmount(customer.totalDue, fmt)}</strong> +{' '}
                       {selectedMaterialsSummaryLabel}{' '}
-                      <strong className="text-[#B91C1C]">{formatAmount(parsedAmount, fmt)}</strong>{' '}
+                      <strong className="accent-text">{formatAmount(parsedAmount, fmt)}</strong>{' '}
                       = মোট{' '}
                       <strong className="text-slate-900">{formatAmount(nextTotalDue, fmt)} ৳</strong>
                     </span>
@@ -1835,7 +1835,7 @@ export function CustomerDetailModal({
                       নতুন পাবো:{' '}
                       <strong
                         className={`text-sm ${
-                          nextRemaining > 0 ? 'text-[#B91C1C]' : 'text-emerald-700'
+                          nextRemaining > 0 ? 'accent-text' : 'text-emerald-700'
                         }`}
                       >
                         ৳ {formatAmount(nextRemaining, fmt)}
@@ -1852,7 +1852,7 @@ export function CustomerDetailModal({
                 </div>
               )}
               {error && (
-                <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-semibold text-[#991B1B]">
+                <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-semibold accent-text">
                   {error}
                 </div>
               )}
@@ -1923,7 +1923,7 @@ export function CustomerDetailModal({
                         {formatNumberText(item.count, fmt)} বার
                       </p>
                     </div>
-                    <span className="text-sm font-bold text-[#B91C1C] font-mono-num text-right whitespace-nowrap">
+                    <span className="text-sm font-bold accent-text font-mono-num text-right whitespace-nowrap">
                       ৳ {formatAmount(item.totalAmount, fmt)}
                     </span>
                   </div>
@@ -2078,7 +2078,7 @@ export function CustomerDetailModal({
                               isCash
                                 ? 'text-emerald-700'
                                 : isDue
-                                ? 'text-[#B91C1C]'
+                                ? 'accent-text'
                                 : isReturn
                                 ? 'text-amber-700'
                                 : isDiscount
@@ -2123,7 +2123,7 @@ export function CustomerDetailModal({
                         <span
                           className={`text-sm font-bold font-mono-num ${
                             isDue
-                              ? 'text-[#B91C1C]'
+                              ? 'accent-text'
                               : isReturn
                               ? 'text-amber-700'
                               : isDiscount
@@ -2169,7 +2169,7 @@ export function CustomerDetailModal({
                                 type="button"
                                 onClick={() => setConfirmDeleteTxId(tx.id)}
                                 title="মুছে ফেলুন"
-                                className="p-1.5 text-slate-400 hover:text-[#B91C1C] hover:bg-rose-50 rounded-lg cursor-pointer transition-colors"
+                                className="p-1.5 text-slate-400 hover:accent-text hover:bg-rose-50 rounded-lg cursor-pointer transition-colors"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>

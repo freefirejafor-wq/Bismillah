@@ -441,7 +441,7 @@ export function CashMemoChallanView({
     <div className="space-y-4">
       {/* Header Banner */}
       <section className="glass-panel rounded-[28px] overflow-hidden">
-        <div className="px-5 py-4 bg-gradient-to-r from-[#991B1B] via-[#B91C1C] to-sky-900 text-white flex flex-wrap items-center justify-between gap-3">
+        <div className="px-5 py-4 bg-gradient-to-r from-[var(--accent-800)] via-[var(--accent-700)] to-sky-900 text-white flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-full bg-white/15 border border-white/25 flex items-center justify-center">
               {docType === 'challan' ? (
@@ -491,7 +491,7 @@ export function CashMemoChallanView({
           </div>
           <span className="text-xs font-bold text-slate-600 font-mono-num">
             {docType === 'challan' ? 'চালান নং:' : 'মেমো নং:'}{' '}
-            <strong className="text-[#991B1B]">{formatNumberText(nextMemoNo, fmt)}</strong>
+            <strong className="accent-text">{formatNumberText(nextMemoNo, fmt)}</strong>
           </span>
         </div>
       </section>
@@ -514,7 +514,7 @@ export function CashMemoChallanView({
           </div>
         )}
         {error && (
-          <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-semibold text-[#991B1B]">
+          <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-semibold accent-text">
             {error}
           </div>
         )}
@@ -552,7 +552,7 @@ export function CashMemoChallanView({
             placeholder="ক্রেতার নাম *"
             required
             maxLength={120}
-            className="px-3.5 py-2.5 text-sm glass-input rounded-xl focus:outline-none focus:border-[#B91C1C]"
+            className="px-3.5 py-2.5 text-sm glass-input rounded-xl focus:outline-none focus:border-[var(--accent-600)]"
           />
           <input
             type="text"
@@ -560,7 +560,7 @@ export function CashMemoChallanView({
             onChange={(e) => setCustomerMobile(e.target.value)}
             placeholder="ক্রেতার মোবাইল (ঐচ্ছিক)"
             maxLength={30}
-            className="px-3.5 py-2.5 text-sm glass-input rounded-xl font-mono-num focus:outline-none focus:border-[#B91C1C]"
+            className="px-3.5 py-2.5 text-sm glass-input rounded-xl font-mono-num focus:outline-none focus:border-[var(--accent-600)]"
           />
           <input
             type="text"
@@ -568,7 +568,7 @@ export function CashMemoChallanView({
             onChange={(e) => setCustomerAddress(e.target.value)}
             placeholder={docType === 'challan' ? 'ডেলিভারি সাইট / ঠিকানা' : 'ঠিকানা (ঐচ্ছিক)'}
             maxLength={160}
-            className="px-3.5 py-2.5 text-sm glass-input rounded-xl focus:outline-none focus:border-[#B91C1C]"
+            className="px-3.5 py-2.5 text-sm glass-input rounded-xl focus:outline-none focus:border-[var(--accent-600)]"
           />
           <input
             type="text"
@@ -576,7 +576,7 @@ export function CashMemoChallanView({
             onChange={(e) => setSiteName(e.target.value)}
             placeholder="প্রজেক্ট / সাইট (ঐচ্ছিক)"
             maxLength={100}
-            className="px-3.5 py-2.5 text-sm glass-input rounded-xl focus:outline-none focus:border-[#B91C1C]"
+            className="px-3.5 py-2.5 text-sm glass-input rounded-xl focus:outline-none focus:border-[var(--accent-600)]"
           />
         </div>
 
@@ -651,7 +651,7 @@ export function CashMemoChallanView({
                           value={row.unit}
                           onChange={(e) => updateRow(preset.id, 'unit', e.target.value)}
                           aria-label={`${preset.label} একক`}
-                          className="text-[10px] text-slate-600 glass-input rounded px-1 py-0.5 focus:outline-none focus:border-[#B91C1C]"
+                          className="text-[10px] text-slate-600 glass-input rounded px-1 py-0.5 focus:outline-none focus:border-[var(--accent-600)]"
                         >
                           {getUnitOptionsForMaterial(preset.id, row.unit).map((u) => (
                             <option key={u} value={u}>
@@ -688,7 +688,7 @@ export function CashMemoChallanView({
                       value={row.amount}
                       onChange={(e) => updateRow(preset.id, 'amount', e.target.value)}
                       placeholder="০"
-                      className="w-full h-9 px-2 text-xs sm:text-sm text-right font-bold glass-input rounded-xl font-mono-num text-[#991B1B]"
+                      className="w-full h-9 px-2 text-xs sm:text-sm text-right font-bold glass-input rounded-xl font-mono-num accent-text"
                     />
                   </div>
                   {categoryStocks.length > 0 &&
@@ -697,7 +697,7 @@ export function CashMemoChallanView({
                         <select
                           value={row.stockItemId}
                           onChange={(e) => updateRow(preset.id, 'stockItemId', e.target.value)}
-                          className="w-full sm:w-auto max-w-full px-2.5 py-1 text-[11px] font-bold text-sky-900 bg-sky-50/90 border border-sky-200 rounded-xl focus:outline-none focus:border-[#B91C1C]"
+                          className="w-full sm:w-auto max-w-full px-2.5 py-1 text-[11px] font-bold text-sky-900 bg-sky-50/90 border border-sky-200 rounded-xl focus:outline-none focus:border-[var(--accent-600)]"
                         >
                           <option value="">সাধারণ {preset.label} (কোম্পানি বাছুন)</option>
                           {categoryStocks.map((stk) => {
@@ -769,7 +769,7 @@ export function CashMemoChallanView({
                 ` + ভাড়া/লেবার ৳${formatAmount(transportCharge + laborCharge, fmt)}`}
               {' · '}সর্বমোট বিল:
             </span>
-            <span className="text-lg text-[#991B1B] font-mono-num">
+            <span className="text-lg accent-text font-mono-num">
               ৳ {formatAmount(totalAmount, fmt)}
             </span>
           </div>
@@ -821,7 +821,7 @@ export function CashMemoChallanView({
               type="checkbox"
               checked={syncDueToLedger}
               onChange={(e) => setSyncDueToLedger(e.target.checked)}
-              className="w-4 h-4 accent-[#991B1B] rounded"
+              className="w-4 h-4 accent-[var(--accent-700)] rounded"
             />
             <span>
               অপরিশোধিত বাকি ৳ {formatAmount(remainingDue, fmt)} স্বয়ংক্রিয়ভাবে কাস্টমারের হালখাতায় যোগ করুন
@@ -899,7 +899,7 @@ export function CashMemoChallanView({
                       className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                         memo.docType === 'challan'
                           ? 'bg-sky-50 text-sky-800 border border-sky-200'
-                          : 'bg-rose-50 text-[#991B1B] border border-rose-200'
+                          : 'bg-rose-50 accent-text border border-rose-200'
                       }`}
                     >
                       {memo.docType === 'challan' ? 'চালান' : 'ক্যাশ মেমো'} · {memo.memoNo}
@@ -975,7 +975,7 @@ export function CashMemoChallanView({
                           setConfirmDeleteMemoId(null);
                           await onDeleteCashMemo(memo);
                         }}
-                        className="px-2 py-0.5 text-[11px] font-bold text-white bg-[#B91C1C] rounded-full cursor-pointer"
+                        className="px-2 py-0.5 text-[11px] font-bold text-white bg-[var(--accent-700)] rounded-full cursor-pointer"
                       >
                         মুছুন
                       </button>

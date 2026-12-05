@@ -50,7 +50,7 @@ export function ShopOnboarding({ userEmail, onCreateShop }: ShopOnboardingProps)
     <div className="min-h-screen relative flex items-center justify-center p-4">
       <div className="glass-backdrop" aria-hidden="true" />
       <div className="relative z-10 max-w-lg w-full glass-panel rounded-3xl overflow-hidden">
-        <div className="bg-gradient-to-r from-[#B91C1C] via-[#991B1B] to-[#7F1D1D] text-white px-6 py-5 flex items-center justify-between gap-4">
+        <div className="bg-gradient-to-r from-[var(--accent-700)] via-[var(--accent-800)] to-[var(--accent-900)] text-white px-6 py-5 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
               <Store className="w-5 h-5 text-[#FCE89C]" />
@@ -78,14 +78,14 @@ export function ShopOnboarding({ userEmail, onCreateShop }: ShopOnboardingProps)
           </p>
 
           {error && (
-            <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-medium text-[#991B1B]">
+            <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-medium accent-text">
               {error}
             </div>
           )}
 
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">
-              দোকানের নাম <span className="text-[#B91C1C]">*</span>
+              দোকানের নাম <span className="accent-text">*</span>
             </label>
             <input
               type="text"
@@ -94,7 +94,7 @@ export function ShopOnboarding({ userEmail, onCreateShop }: ShopOnboardingProps)
               onChange={(e) => setShopName(e.target.value)}
               placeholder="যেমন: ভাই ভাই এন্টারপ্রাইজ"
               maxLength={120}
-              className="w-full px-3.5 py-2.5 text-sm glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[#B91C1C]"
+              className="w-full px-3.5 py-2.5 text-sm glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[var(--accent-600)]"
             />
           </div>
 
@@ -107,7 +107,7 @@ export function ShopOnboarding({ userEmail, onCreateShop }: ShopOnboardingProps)
                 onChange={(e) => setShopAddress(e.target.value)}
                 placeholder="যেমন: বাজার রোড, থানা, জেলা"
                 maxLength={200}
-                className="w-full px-3.5 py-2.5 text-sm glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[#B91C1C]"
+                className="w-full px-3.5 py-2.5 text-sm glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[var(--accent-600)]"
               />
             </div>
             <div>
@@ -118,7 +118,7 @@ export function ShopOnboarding({ userEmail, onCreateShop }: ShopOnboardingProps)
                 onChange={(e) => setShopPhone(e.target.value)}
                 placeholder="017XXXXXXXX"
                 maxLength={30}
-                className="w-full px-3.5 py-2.5 text-sm glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[#B91C1C] font-mono-num"
+                className="w-full px-3.5 py-2.5 text-sm glass-input rounded-xl placeholder:text-slate-400 focus:outline-none focus:border-[var(--accent-600)] font-mono-num"
               />
             </div>
           </div>
@@ -131,7 +131,7 @@ export function ShopOnboarding({ userEmail, onCreateShop }: ShopOnboardingProps)
                 value={halkhataTitle}
                 onChange={(e) => setHalkhataTitle(e.target.value)}
                 maxLength={120}
-                className="w-full px-3.5 py-2.5 text-sm glass-input rounded-xl focus:outline-none focus:border-[#B91C1C]"
+                className="w-full px-3.5 py-2.5 text-sm glass-input rounded-xl focus:outline-none focus:border-[var(--accent-600)]"
               />
             </div>
             <div>
@@ -141,7 +141,7 @@ export function ShopOnboarding({ userEmail, onCreateShop }: ShopOnboardingProps)
                 value={dateLabel}
                 onChange={(e) => setDateLabel(e.target.value)}
                 maxLength={40}
-                className="w-full px-3.5 py-2.5 text-sm glass-input rounded-xl focus:outline-none focus:border-[#B91C1C] font-mono-num"
+                className="w-full px-3.5 py-2.5 text-sm glass-input rounded-xl focus:outline-none focus:border-[var(--accent-600)] font-mono-num"
               />
             </div>
           </div>

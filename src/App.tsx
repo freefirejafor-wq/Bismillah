@@ -48,13 +48,14 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { AppShellHeader } from './components/AppShellHeader.tsx';
 import { AuthGate } from './components/AuthGate.tsx';
 import { CustomerModal } from './components/CustomerModal.tsx';
 import { LedgerTable } from './components/LedgerTable.tsx';
 import { MenuDrawer } from './components/MenuDrawer.tsx';
+import { MobileBottomNav } from './components/MobileBottomNav.tsx';
 import { OfflineIndicator } from './components/OfflineIndicator.tsx';
 import { PaymentModal } from './components/PaymentModal.tsx';
-import { PWAInstallButton } from './components/PWAInstallButton.tsx';
 import { QuickActionModal } from './components/QuickActionModal.tsx';
 import { SidebarNav } from './components/SidebarNav.tsx';
 import {
@@ -4352,197 +4353,62 @@ export default function App() {
         onToggleHideBalances={handleToggleHideBalances}
       />
 
-      <div className="flex-1 min-w-0 flex flex-col pb-28 lg:pb-12 relative z-10">
-        {/* Top Bar (Mobile/Tablet Capsule + Desktop Utility Header) */}
-        <header className="no-print sticky top-2.5 sm:top-3 z-30 px-3 sm:px-6">
-          <div className="max-w-6xl mx-auto glass-header-bar rounded-full px-3 sm:px-4 py-2 flex items-center justify-between gap-2.5 sm:gap-4">
-            {/* Left: Mobile Back / Brand Selector & Desktop Back / Active Tab Heading */}
-            {activeTab !== 'ledger' ? (
-              <div className="lg:hidden flex items-center gap-2.5 min-w-0">
-                <button
-                  type="button"
-                  onClick={handleGoBack}
-                  aria-label="ফিরে যান"
-                  title="ফিরে যান"
-                  className="w-9 h-9 rounded-full bg-white/20 hover:bg-white/30 border border-white/30 text-white flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition-all"
-                >
-                  <ArrowLeft className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={handleGoBack}
-                  className="min-w-0 text-left cursor-pointer"
-                >
-                  <span className="block font-display-bn text-sm font-bold text-white truncate max-w-[160px] sm:max-w-[240px]">
-                    {activeTabTitle[activeTab]}
-                  </span>
-                  <span className="block text-[10px] font-medium text-white/80 truncate leading-tight">
-                    ← ফিরে যান · {shop.shopName}
-                  </span>
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setSettingsOpen(true)}
-                className="lg:hidden flex items-center gap-2.5 min-w-0 text-left group cursor-pointer"
-              >
-                <img
-                  src="./halkhata-icon-192.png"
-                  alt={shop.shopName}
-                  referrerPolicy="no-referrer"
-                  className="w-9 h-9 rounded-full ring-2 ring-white/35 shadow-md shrink-0 object-cover bg-[#8b0c14]"
-                />
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1">
-                    <span className="font-display-bn text-sm font-bold text-white truncate max-w-[135px] sm:max-w-[210px]">
-                      {shop.shopName}
-                    </span>
-                    <ChevronDown className="w-3.5 h-3.5 text-white/75 shrink-0" />
-                  </div>
-                  <p className="text-[10px] font-medium text-white/80 truncate max-w-[155px] sm:max-w-xs leading-tight">
-                    {formatNumberText(activeHalkhata.title, fmt)} · {isClosed ? 'আর্কাইভ' : 'চলমান'}
-                  </p>
-                </div>
-              </button>
-            )}
-
-            <div className="hidden lg:flex items-center gap-2.5 min-w-0 pl-1">
-              {activeTab !== 'ledger' && (
-                <button
-                  type="button"
-                  onClick={handleGoBack}
-                  aria-label="ফিরে যান"
-                  title="ফিরে যান"
-                  className="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 border border-white/30 text-white flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition-all"
-                >
-                  <ArrowLeft className="w-4 h-4" />
-                </button>
-              )}
-              <span className="font-display-bn text-sm xl:text-base font-bold text-white truncate">
-                {activeTabTitle[activeTab]}
-              </span>
-              <span className="px-2.5 py-0.5 rounded-full bg-white/15 border border-white/20 text-[11px] font-semibold text-white/90 whitespace-nowrap">
-                {formatNumberText(activeHalkhata.title, fmt)}
-              </span>
-            </div>
-
-            {/* Right: Quick Controls */}
-            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={handleToggleHideBalances}
-                title={uiPrefs.hideBalances ? 'টাকা দেখান' : 'টাকা লুকান (প্রাইভেসি)'}
-                aria-label="প্রাইভেসি টগল"
-                className="w-8 h-8 rounded-full glass-btn-header flex items-center justify-center cursor-pointer"
-              >
-                {uiPrefs.hideBalances ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleToggleColorMode}
-                title={uiPrefs.colorMode === 'dark' ? 'লাইট মোড' : 'ডার্ক মোড'}
-                aria-label="থিম মোড পরিবর্তন"
-                className="w-8 h-8 rounded-full glass-btn-header flex items-center justify-center cursor-pointer"
-              >
-                {uiPrefs.colorMode === 'dark' ? (
-                  <Sun className="w-4 h-4 text-amber-300" />
-                ) : (
-                  <Moon className="w-4 h-4" />
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleToggleNumeralFormat}
-                title="সংখ্যা ফরম্যাট পরিবর্তন (বাংলা / ইংরেজি)"
-                className="p-0.5 rounded-full bg-black/30 border border-white/25 inline-flex items-center text-[11px] font-bold cursor-pointer"
-              >
-                <span
-                  className={`px-2 py-1 rounded-full transition-colors ${
-                    fmt === 'bn' ? 'bg-white text-zinc-950 shadow-xs' : 'text-white/75'
-                  }`}
-                >
-                  বাং
-                </span>
-                <span
-                  className={`px-2 py-1 rounded-full transition-colors ${
-                    fmt === 'en' ? 'bg-white text-zinc-950 shadow-xs' : 'text-white/75'
-                  }`}
-                >
-                  EN
-                </span>
-              </button>
-
-              <div className="hidden md:flex items-center gap-2">
-                <PWAInstallButton />
-                <button
-                  type="button"
-                  onClick={() => setQuickActionOpen(true)}
-                  className="px-3.5 py-2 text-xs sm:text-sm font-bold text-white glass-btn-crimson rounded-full inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-all"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>দ্রুত এন্ট্রি</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMenuDrawerOpen(true)}
-                  aria-label="মেনু খুলুন"
-                  className="lg:hidden p-2 text-white/90 hover:text-white hover:bg-white/15 rounded-full cursor-pointer transition-colors"
-                >
-                  <Menu className="w-5 h-5" />
-                </button>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setSettingsOpen(true)}
-                aria-label="সেটিংস"
-                className="md:hidden w-8 h-8 rounded-full glass-btn-header text-white flex items-center justify-center cursor-pointer"
-              >
-                <Settings className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        </header>
+      <div className="flex-1 min-w-0 flex flex-col pb-24 lg:pb-10 relative z-10">
+        <AppShellHeader
+          shop={shop}
+          activeHalkhata={activeHalkhata}
+          activeTab={activeTab}
+          isClosed={isClosed}
+          colorMode={uiPrefs.colorMode}
+          hideBalances={uiPrefs.hideBalances}
+          onGoBack={handleGoBack}
+          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenQuickAction={() => setQuickActionOpen(true)}
+          onOpenMenu={() => setMenuDrawerOpen(true)}
+          onToggleHideBalances={handleToggleHideBalances}
+          onToggleColorMode={handleToggleColorMode}
+          onToggleNumeral={handleToggleNumeralFormat}
+        />
 
         {/* Main Content Container */}
         <main className="max-w-6xl w-full mx-auto px-3 sm:px-6 pt-4 sm:pt-5 space-y-4">
           {activeTab === 'ledger' && (
             <>
-              {/* Pro Split Balance Card with Privacy Toggle & Today Cash Pulse */}
-              <section className="no-print glass-panel rounded-[28px] overflow-hidden">
-                <div className="grid grid-cols-2 divide-x divide-slate-200/80 py-4 sm:py-5 px-4 text-center">
-                  <div className="px-2">
-                    <p className="font-display-bn text-2xl sm:text-4xl font-extrabold text-[#B91C1C] font-mono-num tracking-tight">
+              {/* Fintech Split Balance Card */}
+              <section className="no-print glass-panel rounded-2xl overflow-hidden">
+                <div className="grid grid-cols-2 divide-x divide-slate-200/80 py-5 px-4 sm:px-6">
+                  <div className="pr-3 sm:pr-6">
+                    <p className="text-[11px] sm:text-xs font-semibold text-slate-500 mb-1">
+                      মোট পাবো (অবশিষ্ট বাকি)
+                    </p>
+                    <p className="font-display-bn text-2xl sm:text-3xl lg:text-4xl font-extrabold text-rose-600 font-mono-num tracking-tight">
                       ৳ {formatMaskedAmount(kpi.remaining, fmt, uiPrefs.hideBalances)}
                     </p>
-                    <p className="mt-1 text-xs sm:text-sm font-semibold text-slate-600">
-                      মোট পাবো (বাকি)
-                    </p>
                   </div>
-                  <div className="px-2">
-                    <p className="font-display-bn text-2xl sm:text-4xl font-extrabold text-emerald-700 font-mono-num tracking-tight">
+                  <div className="pl-3 sm:pl-6">
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <p className="text-[11px] sm:text-xs font-semibold text-slate-500">মোট আদায়</p>
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold font-mono-num">
+                        {formatNumberText(kpi.collectionPct, fmt)}%
+                      </span>
+                    </div>
+                    <p className="font-display-bn text-2xl sm:text-3xl lg:text-4xl font-extrabold text-emerald-600 font-mono-num tracking-tight">
                       ৳ {formatMaskedAmount(kpi.totalCollected, fmt, uiPrefs.hideBalances)}
-                    </p>
-                    <p className="mt-1 text-xs sm:text-sm font-semibold text-slate-600">
-                      মোট আদায় ({formatNumberText(kpi.collectionPct, fmt)}%)
                     </p>
                   </div>
                 </div>
 
                 {/* Crisp Collection Progress Track */}
-                <div className="px-5 pb-3">
-                  <div className="h-2 w-full bg-slate-200/80 rounded-full overflow-hidden">
+                <div className="px-4 sm:px-6 pb-3.5">
+                  <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
                     <div
-                      className="h-full bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 rounded-full transition-all duration-300"
+                      className="h-full bg-emerald-500 rounded-full transition-all duration-300"
                       style={{ width: `${Math.min(100, Math.max(0, kpi.collectionPct))}%` }}
                     />
                   </div>
                 </div>
 
-                <div className="px-4 sm:px-5 py-2.5 bg-slate-50/85 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-[11px] sm:text-xs text-slate-600 font-mono-num">
+                <div className="px-4 sm:px-6 py-2.5 bg-slate-50 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-[11px] sm:text-xs text-slate-600 font-mono-num">
                   <span>
                     মোট পাওনা{' '}
                     <strong className="text-slate-900">
@@ -4572,7 +4438,7 @@ export default function App() {
                       onClick={() => navigateToTab('overview')}
                       className="font-bold accent-text hover:underline cursor-pointer"
                     >
-                      গল্লা ও ড্যাশবোর্ড →
+                      ড্যাশবোর্ড ও গল্লা →
                     </button>
                   </div>
                 </div>
@@ -4587,7 +4453,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => setAlertsExpanded((v) => !v)}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-100 text-[#991B1B] text-xs font-bold cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-100 accent-text text-xs font-bold cursor-pointer"
                         >
                           <CalendarClock className="w-3.5 h-3.5" />
                           <span>
@@ -4638,13 +4504,13 @@ export default function App() {
                               className="text-left min-w-0 flex-1 cursor-pointer group"
                             >
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="font-bold text-xs sm:text-sm text-slate-900 group-hover:text-[#991B1B] truncate">
+                                <span className="font-bold text-xs sm:text-sm text-slate-900 group-hover:accent-text truncate">
                                   {c.name}
                                 </span>
                                 <span
                                   className={`px-2 py-0.5 text-[10px] font-bold rounded-full font-mono-num ${
                                     pStatus === 'overdue'
-                                      ? 'bg-rose-100 text-[#991B1B]'
+                                      ? 'bg-rose-100 accent-text'
                                       : 'bg-amber-100 text-amber-800'
                                   }`}
                                 >
@@ -4653,7 +4519,7 @@ export default function App() {
                                     : 'আজ তাগাদা'}
                                 </span>
                               </div>
-                              <p className="text-[11px] font-bold text-[#B91C1C] font-mono-num">
+                              <p className="text-[11px] font-bold accent-text font-mono-num">
                                 বাকি: ৳ {formatMaskedAmount(rem, fmt, uiPrefs.hideBalances)}
                               </p>
                             </button>
@@ -4709,37 +4575,7 @@ export default function App() {
                 </section>
               )}
 
-              {/* Compact 1-Row Quick Action Strip (keeps customer list above the fold!) */}
-              <section className="no-print flex items-center gap-2 overflow-x-auto pb-1">
-                {[
-                  { label: 'ড্যাশবোর্ড', icon: LayoutDashboard, onClick: () => navigateToTab('overview') },
-                  { label: 'মালের অর্ডার', icon: ClipboardList, onClick: () => navigateToTab('orders') },
-                  { label: 'মেমো/চালান', icon: Receipt, onClick: () => navigateToTab('cashmemo') },
-                  { label: 'ক্যালকুলেটর', icon: Calculator, onClick: () => navigateToTab('calculator') },
-                  { label: 'দোকান খরচ', icon: TrendingDown, onClick: () => navigateToTab('expenses') },
-                  { label: 'মহাজন', icon: Building2, onClick: () => navigateToTab('suppliers') },
-                  { label: 'স্টক', icon: Boxes, onClick: () => navigateToTab('stock') },
-                  { label: 'AI স্ক্যান', icon: Camera, onClick: () => setScannerOpen(true), disabled: isClosed },
-                  { label: 'বাজার দর', icon: Tag, onClick: () => setMarketRatesOpen(true) },
-                  { label: 'A4 PDF', icon: FileText, onClick: () => navigateToTab('pdf') },
-                ].map((chip) => {
-                  const Icon = chip.icon;
-                  return (
-                    <button
-                      key={chip.label}
-                      type="button"
-                      disabled={chip.disabled}
-                      onClick={chip.onClick}
-                      className="px-3 py-2 rounded-full glass-card hover:bg-slate-50/80 text-xs font-bold text-slate-700 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-45 transition-all"
-                    >
-                      <Icon className="w-3.5 h-3.5 accent-text" />
-                      <span>{chip.label}</span>
-                    </button>
-                  );
-                })}
-              </section>
-
-            {/* Frosted White Glass Search Pill + Action Circles */}
+            {/* Search & Action Toolbar */}
             <section className="no-print space-y-2.5">
               <div className="flex items-center gap-2">
                 <div className="relative flex-1">
@@ -4750,7 +4586,7 @@ export default function App() {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="খোঁজ (নাম, পৃষ্ঠা নং, মোবাইল, এলাকা বা সাইট)..."
-                    className="w-full pl-11 pr-10 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 glass-input rounded-full focus:outline-none focus:border-[#B91C1C] focus:ring-2 focus:ring-rose-500/20 transition-all"
+                    className="w-full pl-11 pr-10 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 glass-input rounded-full focus:outline-none focus:border-[var(--accent-600)] focus:ring-2 focus:ring-rose-500/20 transition-all"
                   />
                   {searchQuery && (
                     <button
@@ -4785,12 +4621,12 @@ export default function App() {
                 >
                   {viewMode === 'tally' ? (
                     <>
-                      <Table2 className="w-4 h-4 text-[#991B1B]" />
+                      <Table2 className="w-4 h-4 accent-text" />
                       <span className="hidden sm:inline">খাতা টেবিল</span>
                     </>
                   ) : (
                     <>
-                      <LayoutList className="w-4 h-4 text-[#991B1B]" />
+                      <LayoutList className="w-4 h-4 accent-text" />
                       <span className="hidden sm:inline">টালি তালিকা</span>
                     </>
                   )}
@@ -4826,7 +4662,7 @@ export default function App() {
                     className={`px-3 py-1.5 rounded-full cursor-pointer transition-all ${
                       statusFilter === 'unpaid'
                         ? 'glass-btn-crimson text-white'
-                        : 'text-[#B91C1C] hover:bg-rose-50'
+                        : 'accent-text hover:bg-rose-50'
                     }`}
                   >
                     পাবো ({formatNumberText(kpi.unpaidCount, fmt)})
@@ -4878,7 +4714,7 @@ export default function App() {
                       setStatusFilter('all');
                       setSortBy('serial');
                     }}
-                    className="text-xs font-bold text-[#991B1B] hover:underline cursor-pointer px-2"
+                    className="text-xs font-bold accent-text hover:underline cursor-pointer px-2"
                   >
                     ফিল্টার রিসেট
                   </button>
@@ -5192,66 +5028,13 @@ export default function App() {
         </main>
       </div>
 
-      {/* Pro Floating Mobile & Tablet Bottom Dock */}
-      <nav className="no-print lg:hidden fixed bottom-3 inset-x-3 z-30 max-w-md mx-auto glass-dock rounded-full p-1.5 flex items-center justify-between gap-1">
-        <button
-          type="button"
-          onClick={() => navigateToTab('ledger')}
-          className={`flex-1 flex flex-col items-center justify-center gap-0.5 py-2 px-2 rounded-full cursor-pointer transition-all ${
-            activeTab === 'ledger'
-              ? 'accent-pill-active shadow-xs'
-              : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <BookOpen className="w-4 h-4" />
-          <span className="text-[10px] font-bold leading-none">টালি</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => navigateToTab('overview')}
-          className={`flex-1 flex flex-col items-center justify-center gap-0.5 py-2 px-2 rounded-full cursor-pointer transition-all ${
-            activeTab === 'overview'
-              ? 'accent-pill-active shadow-xs'
-              : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <LayoutDashboard className="w-4 h-4" />
-          <span className="text-[10px] font-bold leading-none">ড্যাশবোর্ড</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setQuickActionOpen(true)}
-          aria-label="দ্রুত এন্ট্রি"
-          title="দ্রুত এন্ট্রি (জমা / বাকি / খরচ)"
-          className="w-12 h-12 rounded-full glass-btn-crimson text-white flex items-center justify-center shrink-0 active:scale-95 transition-transform cursor-pointer shadow-md"
-        >
-          <Plus className="w-5 h-5" />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => navigateToTab('cashmemo')}
-          className={`flex-1 flex flex-col items-center justify-center gap-0.5 py-2 px-2 rounded-full cursor-pointer transition-all ${
-            activeTab === 'cashmemo'
-              ? 'accent-pill-active shadow-xs'
-              : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <Receipt className="w-4 h-4" />
-          <span className="text-[10px] font-bold leading-none">মেমো</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setMenuDrawerOpen(true)}
-          className="flex-1 flex flex-col items-center justify-center gap-0.5 py-2 px-2 rounded-full text-slate-600 hover:text-slate-900 cursor-pointer transition-all"
-        >
-          <Menu className="w-4 h-4" />
-          <span className="text-[10px] font-bold leading-none">মেনু</span>
-        </button>
-      </nav>
+      {/* Mobile Floating Navigation Dock */}
+      <MobileBottomNav
+        activeTab={activeTab}
+        onNavigate={navigateToTab}
+        onOpenQuickAction={() => setQuickActionOpen(true)}
+        onOpenMenu={() => setMenuDrawerOpen(true)}
+      />
 
       {/* Unified Quick Action POS Modal */}
       <QuickActionModal
