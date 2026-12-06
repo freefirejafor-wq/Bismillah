@@ -228,258 +228,279 @@ export function LedgerTable({
       const smsHref = buildSmsReminderUrl(c, shop.shopName, halkhata.dateLabel);
       const waHref = buildWhatsAppReminderUrl(c, shop.shopName, halkhata.dateLabel);
 
+      const paidPct =
+        c.totalDue > 0 ? Math.min(100, Math.round((totalPaid / c.totalDue) * 100)) : 0;
+      const statusBarClass =
+        advance > 0
+          ? 'border-l-sky-500'
+          : isPaid
+          ? 'border-l-emerald-500'
+          : status === 'partial'
+          ? 'border-l-amber-500'
+          : 'border-l-[var(--accent-600)]';
+
       return (
         <div
           key={c.id}
-          className={`px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 transition-colors ${
-            isPaid
-              ? 'bg-emerald-50/35 hover:bg-emerald-50/65 active:bg-emerald-50/85'
-              : 'hover:bg-rose-50/45 active:bg-rose-50/80'
+          className={`rounded-2xl border border-slate-200/85 border-l-4 ${statusBarClass} shadow-2xs hover:shadow-sm transition-all overflow-hidden ${
+            isPaid ? 'bg-emerald-50/35' : 'bg-white/95'
           }`}
         >
-          {/* Main Clickable Customer Row (Long-press to Delete) */}
-          <button
-            type="button"
-            {...getLongPressProps(c)}
-            className="flex items-center gap-3.5 min-w-0 flex-1 text-left cursor-pointer group focus:outline-none select-none active:scale-[0.99] transition-transform"
-          >
-            <div
-              className={`w-11 h-11 rounded-full flex items-center justify-center font-bold text-sm sm:text-base shrink-0 relative ${avatarTone}`}
-            >
-              {initial}
-              {isPaid && (
-                <span
-                  title="সম্পূর্ণ পরিশোধিত"
-                  className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-emerald-600 text-white flex items-center justify-center ring-2 ring-white"
-                >
-                  <CheckCircle2 className="w-3 h-3" />
-                </span>
-              )}
-            </div>
-
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span
-                  className={`font-display-bn font-bold text-sm sm:text-base truncate transition-colors ${
-                    isPaid
-                      ? 'text-slate-800 group-hover:text-emerald-800'
-                      : 'text-slate-900 group-hover:accent-text'
-                  }`}
-                >
-                  {c.name}
-                </span>
-                {isPaid && (
-                  <span
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
-                      advance > 0
-                        ? 'bg-sky-100 text-sky-800 border border-sky-200'
-                        : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                    }`}
-                  >
-                    <CheckCircle2 className="w-2.5 h-2.5" />
-                    <span>{advance > 0 ? 'অগ্রিম জমা' : 'পরিশোধিত'}</span>
-                  </span>
-                )}
-                {promiseStatus && c.promiseDate && (
-                  <span
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold font-mono-num shrink-0 ${
-                      promiseStatus === 'overdue'
-                        ? 'bg-rose-100 accent-text border border-rose-200'
-                        : promiseStatus === 'today'
-                        ? 'bg-amber-100 text-amber-800 border border-amber-200'
-                        : 'bg-sky-50 text-sky-700 border border-sky-200'
-                    }`}
-                  >
-                    <CalendarClock className="w-2.5 h-2.5" />
-                    <span>
-                      {promiseStatus === 'overdue'
-                        ? `তারিখ পার (${formatIsoDateDisplay(c.promiseDate, fmt)})`
-                        : promiseStatus === 'today'
-                        ? 'আজ তাগাদা'
-                        : formatIsoDateDisplay(c.promiseDate, fmt)}
-                    </span>
-                  </span>
-                )}
-                {remaining > 0 && aging.bucket && (
-                  <span
-                    title={`সর্বশেষ লেনদেন থেকে ${aging.label} বাকি`}
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold font-mono-num shrink-0 ${
-                      aging.bucket === '90+'
-                        ? 'bg-rose-100 accent-text border border-rose-200'
-                        : aging.bucket === '60+'
-                        ? 'bg-orange-100 text-orange-800 border border-orange-200'
-                        : 'bg-amber-100 text-amber-800 border border-amber-200'
-                    }`}
-                  >
-                    <Clock className="w-2.5 h-2.5" />
-                    <span>{aging.label}</span>
-                  </span>
-                )}
-                {c.siteName && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-800 border border-indigo-200 shrink-0 max-w-[160px] truncate">
-                    <Building2 className="w-2.5 h-2.5 shrink-0" />
-                    <span className="truncate">{c.siteName}</span>
-                  </span>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center gap-x-1.5 text-[11px] sm:text-xs text-slate-500 font-mono-num mt-0.5">
-                <span>নং {formatSerial(c.serialNo, fmt)}</span>
-                {c.pageNo && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span>পৃষ্ঠা {formatNumberText(c.pageNo, fmt)}</span>
-                  </>
-                )}
-                {c.address && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span className="truncate max-w-[140px] sm:max-w-none">{c.address}</span>
-                  </>
-                )}
-                {isPaid && totalPaid > 0 && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span className="text-emerald-700 font-semibold">
-                      জমা {formatMaskedAmount(totalPaid, fmt, hideBalances)} ৳
-                    </span>
-                  </>
-                )}
-              </div>
-              {c.mobile ? (
-                <div className="flex items-center gap-1 text-[11px] sm:text-xs font-semibold text-emerald-700 font-mono-num mt-0.5">
-                  <Phone className="w-3 h-3 shrink-0" />
-                  <span className="truncate">{formatNumberText(c.mobile, fmt)}</span>
-                </div>
-              ) : (
-                <div className="flex items-center gap-1 text-[11px] text-slate-400 mt-0.5">
-                  <Phone className="w-3 h-3 shrink-0 opacity-70" />
-                  <span>মোবাইল নম্বর নেই</span>
-                </div>
-              )}
-              {c.notes && (
-                <p className="text-[11px] text-amber-700 font-medium truncate mt-0.5">{c.notes}</p>
-              )}
-            </div>
-          </button>
-
-          {/* Desktop Quick Actions */}
-          <div className="hidden md:flex items-center gap-1 shrink-0">
-            {telHref && (
-              <a
-                href={telHref}
-                title="কল করুন"
-                className="p-2 text-emerald-700 hover:bg-emerald-50 rounded-full transition-colors"
-              >
-                <Phone className="w-4 h-4" />
-              </a>
-            )}
-            {smsHref && (
-              <a
-                href={smsHref}
-                title={isPaid ? 'পরিশোধ ধন্যবাদ SMS' : 'SMS পাঠান'}
-                className="p-2 text-amber-700 hover:bg-amber-50 rounded-full transition-colors"
-              >
-                <MessageSquare className="w-4 h-4" />
-              </a>
-            )}
-            {waHref && (
-              <a
-                href={waHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                title={isPaid ? 'পরিশোধ কনফার্মেশন WhatsApp' : 'WhatsApp মেসেজ'}
-                className="p-2 text-green-700 hover:bg-green-50 rounded-full transition-colors"
-              >
-                <MessageCircle className="w-4 h-4" />
-              </a>
-            )}
+          <div className="px-3.5 sm:px-4 py-3 flex items-start justify-between gap-2.5">
+            {/* Main Clickable Customer Area (Long-press to Delete) */}
             <button
               type="button"
-              onClick={() => onShowReceipt(c)}
-              title="রসিদ ও PDF"
-              className="p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-full cursor-pointer transition-colors"
+              {...getLongPressProps(c)}
+              className="flex items-start gap-3 min-w-0 flex-1 text-left cursor-pointer group focus:outline-none select-none active:scale-[0.99] transition-transform"
             >
-              <FileText className="w-4 h-4" />
-            </button>
-            {!isClosed && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => onEditCustomer(c)}
-                  title="এডিট করুন"
-                  className="p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-full cursor-pointer transition-colors"
-                >
-                  <Pencil className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onDeleteCustomer(c)}
-                  title="মুছে ফেলুন"
-                  className="p-2 text-rose-600 hover:bg-rose-50 rounded-full cursor-pointer transition-colors"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </>
-            )}
-          </div>
-
-          {/* Mobile 1-Tap Frosted Call Button */}
-          {telHref && (
-            <a
-              href={telHref}
-              aria-label="কল করুন"
-              title="কল করুন"
-              className="md:hidden p-2.5 text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 active:scale-95 rounded-full shrink-0 transition-all"
-            >
-              <Phone className="w-4 h-4" />
-            </a>
-          )}
-
-          {/* Right Balance + Chevron */}
-          <button
-            type="button"
-            onClick={() => onSelectCustomer(c)}
-            className="flex items-center gap-1.5 text-right shrink-0 cursor-pointer pl-1"
-          >
-            <div>
               <div
-                className={`text-sm sm:text-base font-bold font-mono-num ${
-                  advance > 0 ? 'text-sky-700' : isPaid ? 'text-emerald-700' : 'accent-text'
-                }`}
+                className={`w-11 h-11 rounded-2xl flex items-center justify-center font-bold text-sm sm:text-base shrink-0 relative shadow-2xs ${avatarTone}`}
               >
-                {advance > 0
-                  ? formatMaskedAmount(advance, fmt, hideBalances)
-                  : formatMaskedAmount(remaining, fmt, hideBalances)}
+                {initial}
+                {isPaid && (
+                  <span
+                    title="সম্পূর্ণ পরিশোধিত"
+                    className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-emerald-600 text-white flex items-center justify-center ring-2 ring-white"
+                  >
+                    <CheckCircle2 className="w-3 h-3" />
+                  </span>
+                )}
               </div>
-              <div
-                className={`text-[10px] font-bold ${
+
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span
+                    className={`font-display-bn font-bold text-[15px] sm:text-base leading-snug truncate transition-colors ${
+                      isPaid
+                        ? 'text-slate-800 group-hover:text-emerald-800'
+                        : 'text-slate-900 group-hover:accent-text'
+                    }`}
+                  >
+                    {c.name}
+                  </span>
+                  {c.siteName && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-800 border border-indigo-200 shrink-0 max-w-[150px] truncate">
+                      <Building2 className="w-2.5 h-2.5 shrink-0" />
+                      <span className="truncate">{c.siteName}</span>
+                    </span>
+                  )}
+                </div>
+
+                {/* Compact Meta Badges: নং · পৃষ্ঠা · ঠিকানা */}
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600 font-mono-num mt-1">
+                  <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold">
+                    নং {formatSerial(c.serialNo, fmt)}
+                  </span>
+                  {c.pageNo && (
+                    <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold">
+                      পৃষ্ঠা {formatNumberText(c.pageNo, fmt)}
+                    </span>
+                  )}
+                  {c.address && (
+                    <span className="text-slate-500 truncate max-w-[140px] sm:max-w-[240px]">
+                      {c.address}
+                    </span>
+                  )}
+                </div>
+
+                {/* Status / Promise / Aging / Phone Row (only when present, zero clutter!) */}
+                {(promiseStatus || (remaining > 0 && aging.bucket) || c.mobile) && (
+                  <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                    {promiseStatus && c.promiseDate && (
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold font-mono-num ${
+                          promiseStatus === 'overdue'
+                            ? 'bg-rose-100 accent-text border border-rose-200'
+                            : promiseStatus === 'today'
+                            ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                            : 'bg-sky-50 text-sky-700 border border-sky-200'
+                        }`}
+                      >
+                        <CalendarClock className="w-2.5 h-2.5" />
+                        <span>
+                          {promiseStatus === 'overdue'
+                            ? `তারিখ পার (${formatIsoDateDisplay(c.promiseDate, fmt)})`
+                            : promiseStatus === 'today'
+                            ? 'আজ তাগাদা'
+                            : formatIsoDateDisplay(c.promiseDate, fmt)}
+                        </span>
+                      </span>
+                    )}
+                    {remaining > 0 && aging.bucket && (
+                      <span
+                        title={`সর্বশেষ লেনদেন থেকে ${aging.label} বাকি`}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold font-mono-num ${
+                          aging.bucket === '90+'
+                            ? 'bg-rose-100 accent-text border border-rose-200'
+                            : aging.bucket === '60+'
+                            ? 'bg-orange-100 text-orange-800 border border-orange-200'
+                            : 'bg-amber-100 text-amber-800 border border-amber-200'
+                        }`}
+                      >
+                        <Clock className="w-2.5 h-2.5" />
+                        <span>{aging.label}</span>
+                      </span>
+                    )}
+                    {c.mobile && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 font-mono-num">
+                        <Phone className="w-3 h-3 shrink-0" />
+                        <span>{formatNumberText(c.mobile, fmt)}</span>
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {c.notes && (
+                  <p className="text-[11px] text-amber-800/90 font-medium truncate mt-1">
+                    {c.notes}
+                  </p>
+                )}
+              </div>
+            </button>
+
+            {/* Right Balance Block */}
+            <button
+              type="button"
+              onClick={() => onSelectCustomer(c)}
+              className="flex flex-col items-end text-right shrink-0 cursor-pointer pl-1"
+            >
+              <div className="flex items-center gap-1">
+                <span
+                  className={`font-display-bn text-base sm:text-lg font-extrabold font-mono-num tracking-tight ${
+                    advance > 0 ? 'text-sky-700' : isPaid ? 'text-emerald-700' : 'accent-text'
+                  }`}
+                >
+                  ৳{' '}
+                  {advance > 0
+                    ? formatMaskedAmount(advance, fmt, hideBalances)
+                    : formatMaskedAmount(remaining, fmt, hideBalances)}
+                </span>
+                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+              </div>
+
+              <span
+                className={`mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold ${
                   advance > 0
-                    ? 'text-sky-700'
+                    ? 'bg-sky-100 text-sky-800'
                     : isPaid
-                    ? 'text-emerald-700'
+                    ? 'bg-emerald-100 text-emerald-800'
                     : status === 'partial'
-                    ? 'text-amber-700'
-                    : 'text-rose-700'
+                    ? 'bg-amber-100 text-amber-800'
+                    : 'bg-rose-100 text-rose-800'
                 }`}
               >
                 {advance > 0
-                  ? 'অগ্রিম'
+                  ? 'অগ্রিম জমা'
                   : isPaid
                   ? '✓ পরিশোধ'
                   : status === 'partial'
-                  ? 'আংশিক'
+                  ? `আংশিক (${formatNumberText(paidPct, fmt)}%)`
                   : 'পাবো'}
+              </span>
+
+              {totalPaid > 0 && !isPaid && (
+                <span className="mt-1 text-[10px] font-semibold text-emerald-700 font-mono-num">
+                  জমা ৳{formatMaskedAmount(totalPaid, fmt, hideBalances)}
+                </span>
+              )}
+            </button>
+          </div>
+
+          {/* Subtle Collection Progress Track for Partial Customers */}
+          {!isPaid && totalPaid > 0 && c.totalDue > 0 && (
+            <div className="px-3.5 sm:px-4 pb-1.5">
+              <div className="h-1 w-full bg-slate-100 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-emerald-500 rounded-full"
+                  style={{ width: `${paidPct}%` }}
+                />
               </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
-          </button>
+          )}
+
+          {/* Clean Compact 1-Tap Action Footer */}
+          <div className="px-3.5 sm:px-4 py-2 bg-slate-50/75 border-t border-slate-100 flex items-center justify-between gap-1.5">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {!isClosed && (
+                <button
+                  type="button"
+                  onClick={() => onQuickPay(c)}
+                  className="px-2.5 py-1 rounded-full text-[11px] font-bold text-white bg-emerald-600 hover:bg-emerald-700 inline-flex items-center gap-1 cursor-pointer transition-colors"
+                >
+                  <Wallet className="w-3 h-3" />
+                  <span>জমা / বাকি</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => onShowReceipt(c)}
+                className="px-2.5 py-1 rounded-full text-[11px] font-bold text-slate-700 bg-white border border-slate-200 hover:border-slate-300 inline-flex items-center gap-1 cursor-pointer transition-colors"
+              >
+                <FileText className="w-3 h-3 text-[var(--accent-700)]" />
+                <span>মেমো</span>
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1 shrink-0">
+              {telHref && (
+                <a
+                  href={telHref}
+                  title="কল করুন"
+                  className="p-1.5 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-full transition-colors"
+                >
+                  <Phone className="w-3.5 h-3.5" />
+                </a>
+              )}
+              {waHref && (
+                <a
+                  href={waHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={isPaid ? 'পরিশোধ কনফার্মেশন WhatsApp' : 'WhatsApp তাগাদা'}
+                  className="p-1.5 text-green-700 bg-green-50 hover:bg-green-100 rounded-full transition-colors"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                </a>
+              )}
+              {smsHref && (
+                <a
+                  href={smsHref}
+                  title={isPaid ? 'পরিশোধ ধন্যবাদ SMS' : 'SMS তাগাদা'}
+                  className="p-1.5 text-amber-700 bg-amber-50 hover:bg-amber-100 rounded-full transition-colors"
+                >
+                  <MessageSquare className="w-3.5 h-3.5" />
+                </a>
+              )}
+              {!isClosed && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onEditCustomer(c)}
+                    title="এডিট করুন"
+                    className="hidden sm:inline-flex p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-200/70 rounded-full cursor-pointer transition-colors"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDeleteCustomer(c)}
+                    title="মুছে ফেলুন"
+                    className="hidden sm:inline-flex p-1.5 text-rose-600 hover:bg-rose-50 rounded-full cursor-pointer transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
         </div>
       );
     };
 
     return (
-      <div className="glass-card rounded-[28px] overflow-hidden">
-        <div className="px-4 sm:px-5 py-3 border-b border-slate-200/80 flex items-center justify-between gap-2 text-xs font-bold text-slate-700 bg-slate-50/85">
+      <div className="space-y-3">
+        {/* Clean Summary Header Pill */}
+        <div className="glass-card rounded-2xl px-4 py-2.5 flex items-center justify-between gap-2 text-xs font-bold text-slate-700">
           <div className="flex flex-wrap items-center gap-x-1.5 min-w-0">
             <span>কাস্টমার {formatNumberText(customers.length, fmt)} জন</span>
             {maxSerialNo > customers.length && (
@@ -493,20 +514,21 @@ export function LedgerTable({
               </span>
             )}
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            <span className="accent-text">পাবো</span>
-            <span className="text-slate-400">/</span>
-            <span className="text-emerald-700">পরিশোধ</span>
+          <div className="flex items-center gap-1.5 shrink-0 font-mono-num">
+            <span className="accent-text">
+              পাবো ৳{formatMaskedAmount(totals.remaining, fmt, hideBalances)}
+            </span>
           </div>
         </div>
 
-        <div className="divide-y divide-slate-200/75">
+        {/* Organized Customer Cards Grid/List */}
+        <div className="space-y-2.5">
           {shouldGroupSettled ? (
             <>
               {activeCustomers.map(renderTallyRow)}
-              <div className="px-4 sm:px-5 py-2.5 bg-emerald-50/85 flex items-center justify-between gap-2">
+              <div className="rounded-2xl px-4 py-2.5 bg-emerald-50/90 border border-emerald-200/80 flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-900">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
+                  <CheckCircle2 className="w-4 h-4 text-emerald-700" />
                   <span>
                     সম্পূর্ণ পরিশোধিত ({formatNumberText(paidCustomers.length, fmt)} জন)
                   </span>
@@ -514,7 +536,7 @@ export function LedgerTable({
                 <button
                   type="button"
                   onClick={() => setShowSettledSection((v) => !v)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold text-emerald-800 bg-white/90 border border-emerald-200 hover:bg-white cursor-pointer transition-colors"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold text-emerald-800 bg-white border border-emerald-200 hover:bg-emerald-50 cursor-pointer transition-colors"
                 >
                   <span>{showSettledSection ? 'লুকান' : 'দেখুন'}</span>
                   <ChevronDown
@@ -524,7 +546,9 @@ export function LedgerTable({
                   />
                 </button>
               </div>
-              {showSettledSection && paidCustomers.map(renderTallyRow)}
+              {showSettledSection && (
+                <div className="space-y-2.5">{paidCustomers.map(renderTallyRow)}</div>
+              )}
             </>
           ) : (
             customers.map(renderTallyRow)
@@ -532,7 +556,7 @@ export function LedgerTable({
         </div>
 
         {/* Clean Frosted Totals Footer */}
-        <div className="px-4 sm:px-5 py-3.5 bg-slate-50/90 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-xs font-mono-num">
+        <div className="glass-card rounded-2xl px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 text-xs font-mono-num">
           <span className="font-semibold text-slate-600">
             মোট পাওনা: <strong className="text-slate-900">{formatMaskedAmount(totals.totalDue, fmt, hideBalances)} ৳</strong> · আদায়:{' '}
             <strong className="text-emerald-700">

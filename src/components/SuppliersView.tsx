@@ -1,9 +1,12 @@
 import React, { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
   Building2,
+  Calendar,
   Check,
   ChevronRight,
+  FileText,
   MessageCircle,
   Pencil,
   Phone,
@@ -39,6 +42,39 @@ import {
   parseFlexibleNumber,
   toEnDigits,
 } from '../utils/bengali.ts';
+
+function getOffsetIsoDate(offsetDays = 0): string {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function isoToDisplayDate(iso: string, fmt: 'bn' | 'en'): string {
+  const match = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return getTodayDateLabel(fmt);
+  const [, yyyy, mm, dd] = match;
+  const label = `${dd}.${mm}.${yyyy.slice(-2)}`;
+  return formatNumberText(label, fmt);
+}
+
+function displayDateToIso(dateStr: string): string {
+  const clean = toEnDigits(dateStr || '').trim();
+  const isoMatch = clean.match(/^(\d{4})[-./](\d{1,2})[-./](\d{1,2})$/);
+  if (isoMatch) {
+    return `${isoMatch[1]}-${isoMatch[2].padStart(2, '0')}-${isoMatch[3].padStart(2, '0')}`;
+  }
+  const dmyMatch = clean.match(/^(\d{1,2})[-./](\d{1,2})[-./](\d{2,4})$/);
+  if (dmyMatch) {
+    const dd = dmyMatch[1].padStart(2, '0');
+    const mm = dmyMatch[2].padStart(2, '0');
+    const yy = dmyMatch[3].length === 2 ? `20${dmyMatch[3]}` : dmyMatch[3];
+    return `${yy}-${mm}-${dd}`;
+  }
+  return '';
+}
 
 const SUPPLIER_CATEGORIES = [
   'ইটভাটা',
@@ -177,8 +213,13 @@ export function SuppliersView({
   const [txType, setTxType] = useState<SupplierTransactionType>('purchase');
   const [purchaseEntryMode, setPurchaseEntryMode] = useState<'table' | 'manual'>('table');
   const [txAmount, setTxAmount] = useState('');
-  const [txDate, setTxDate] = useState(getTodayDateLabel(fmt));
+  const [txIsoDate, setTxIsoDate] = useState(() => getOffsetIsoDate(0));
+  const [txDate, setTxDate] = useState(() => isoToDisplayDate(getOffsetIsoDate(0), fmt));
+  const [txChallanNo, setTxChallanNo] = useState('');
+  const [txVehicleNo, setTxVehicleNo] = useState('');
   const [txNote, setTxNote] = useState('');
+  const [historyFilter, setHistoryFilter] = useState<'all' | 'purchase' | 'paid'>('all');
+  const [historySearch, setHistorySearch] = useState('');
   const [purchaseRows, setPurchaseRows] = useState<PurchaseRowState[]>(() =>
     createInitialPurchaseRows(stockCosts, materialUnits)
   );
@@ -198,6 +239,7 @@ export function SuppliersView({
   const [editTxType, setEditTxType] = useState<SupplierTransactionType>('purchase');
   const [editTxAmount, setEditTxAmount] = useState('');
   const [editTxDate, setEditTxDate] = useState('');
+  const [editTxIsoDate, setEditTxIsoDate] = useState('');
   const [editTxNote, setEditTxNote] = useState('');
   const [editTxMaterial, setEditTxMaterial] = useState('');
   const [editTxStockItemId, setEditTxStockItemId] = useState('');
@@ -212,8 +254,70 @@ export function SuppliersView({
 
   const selectedTxs = useMemo(() => {
     if (!selectedSupplier) return [];
-    return supplierTransactions.filter((t) => t.supplierId === selectedSupplier.id);
+    return [...supplierTransactions]
+      .filter((t) => t.supplierId === selectedSupplier.id)
+      .sort((a, b) => {
+        const isoA = displayDateToIso(a.dateStr);
+        const isoB = displayDateToIso(b.dateStr);
+        if (isoA && isoB && isoA !== isoB) return isoB.localeCompare(isoA);
+        return 0;
+      });
   }, [supplierTransactions, selectedSupplier]);
+
+  const filteredGroupedTxs = useMemo(() => {
+    const q = historySearch.trim().toLowerCase();
+    const qEn = toEnDigits(q);
+    const filtered = selectedTxs.filter((tx) => {
+      if (historyFilter === 'purchase' && tx.type !== 'purchase') return false;
+      if (historyFilter === 'paid' && tx.type === 'purchase') return false;
+      if (!q) return true;
+      return (
+        (tx.material || '').toLowerCase().includes(q) ||
+        (tx.note || '').toLowerCase().includes(q) ||
+        tx.dateStr.toLowerCase().includes(q) ||
+        toEnDigits(tx.dateStr).includes(qEn) ||
+        String(tx.amount).includes(qEn)
+      );
+    });
+
+    const groups: Array<{
+      dateKey: string;
+      displayDate: string;
+      purchaseTotal: number;
+      paidTotal: number;
+      items: SupplierTransaction[];
+    }> = [];
+    const map = new Map<string, (typeof groups)[number]>();
+
+    filtered.forEach((tx) => {
+      const iso = displayDateToIso(tx.dateStr);
+      const dateKey = iso || tx.dateStr || 'unknown';
+      const displayDate = iso ? isoToDisplayDate(iso, fmt) : formatNumberText(tx.dateStr || 'তারিখ নেই', fmt);
+      let grp = map.get(dateKey);
+      if (!grp) {
+        grp = { dateKey, displayDate, purchaseTotal: 0, paidTotal: 0, items: [] };
+        map.set(dateKey, grp);
+        groups.push(grp);
+      }
+      grp.items.push(tx);
+      if (tx.type === 'purchase') grp.purchaseTotal += tx.amount;
+      else grp.paidTotal += tx.amount;
+    });
+
+    return { totalCount: filtered.length, groups };
+  }, [selectedTxs, historyFilter, historySearch, fmt]);
+
+  const handleSelectTxIsoDate = (nextIso: string) => {
+    setTxIsoDate(nextIso);
+    if (nextIso) {
+      setTxDate(isoToDisplayDate(nextIso, fmt));
+    }
+  };
+
+  const todayIsoStr = getOffsetIsoDate(0);
+  const yesterdayIsoStr = getOffsetIsoDate(-1);
+  const twoDaysAgoIsoStr = getOffsetIsoDate(-2);
+  const isPastDateEntry = Boolean(txIsoDate && txIsoDate !== todayIsoStr);
 
   const totals = useMemo(() => {
     return suppliers.reduce(
@@ -276,30 +380,60 @@ export function SuppliersView({
   const supplierMaterialBreakdown = useMemo(() => {
     const map = new Map<
       string,
-      { label: string; count: number; totalAmount: number; quantities: string[] }
+      {
+        label: string;
+        count: number;
+        totalAmount: number;
+        unitSums: Map<string, number>;
+        rawQuantities: string[];
+      }
     >();
     selectedTxs.forEach((tx) => {
       if (tx.type !== 'purchase' || !tx.material) return;
       const key = tx.material.trim();
       if (!key) return;
-      const existing = map.get(key) ?? { label: key, count: 0, totalAmount: 0, quantities: [] };
+      const existing = map.get(key) ?? {
+        label: key,
+        count: 0,
+        totalAmount: 0,
+        unitSums: new Map<string, number>(),
+        rawQuantities: [],
+      };
       existing.count += 1;
       existing.totalAmount += tx.amount;
       if (tx.quantity) {
-        existing.quantities.push(tx.unit ? `${tx.quantity} ${tx.unit}` : tx.quantity);
+        const numericVal = Number(toEnDigits(tx.quantity).replace(/[^\d.]/g, ''));
+        if (Number.isFinite(numericVal) && numericVal > 0) {
+          const u = (tx.unit || '').trim();
+          existing.unitSums.set(u, Math.round(((existing.unitSums.get(u) ?? 0) + numericVal) * 100) / 100);
+        } else {
+          existing.rawQuantities.push(tx.unit ? `${tx.quantity} ${tx.unit}` : tx.quantity);
+        }
       }
       map.set(key, existing);
     });
     const orderIndex = new Map<string, number>(
       CONSTRUCTION_MATERIALS.map((m, idx) => [m.id, idx])
     );
-    return Array.from(map.values()).sort((a, b) => {
-      const idxA = orderIndex.get(a.label) ?? 999;
-      const idxB = orderIndex.get(b.label) ?? 999;
-      if (idxA !== idxB) return idxA - idxB;
-      return a.label.localeCompare(b.label, 'bn');
-    });
-  }, [selectedTxs]);
+    return Array.from(map.values())
+      .map((entry) => {
+        const summedParts = Array.from(entry.unitSums.entries()).map(([u, totalQty]) =>
+          u ? `${formatNumberText(totalQty, fmt)} ${u}` : formatNumberText(totalQty, fmt)
+        );
+        return {
+          label: entry.label,
+          count: entry.count,
+          totalAmount: entry.totalAmount,
+          quantities: [...summedParts, ...entry.rawQuantities],
+        };
+      })
+      .sort((a, b) => {
+        const idxA = orderIndex.get(a.label) ?? 999;
+        const idxB = orderIndex.get(b.label) ?? 999;
+        if (idxA !== idxB) return idxA - idxB;
+        return a.label.localeCompare(b.label, 'bn');
+      });
+  }, [selectedTxs, fmt]);
 
   const updatePurchaseRow = (
     rowId: string,
@@ -484,7 +618,11 @@ export function SuppliersView({
 
     try {
       const finalDate = (txDate.trim() || getTodayDateLabel(fmt)).slice(0, 40);
-      const userNote = txNote.trim();
+      const detailParts: string[] = [];
+      if (txChallanNo.trim()) detailParts.push(`চালান #${txChallanNo.trim()}`);
+      if (txVehicleNo.trim()) detailParts.push(`গাড়ি: ${txVehicleNo.trim()}`);
+      if (txNote.trim()) detailParts.push(txNote.trim());
+      const userNote = detailParts.join(' · ');
 
       if (txType === 'purchase') {
         const payloads: SupplierTxPayload[] = [];
@@ -600,9 +738,11 @@ export function SuppliersView({
         }
 
         resetPurchaseRows();
+        setTxChallanNo('');
+        setTxVehicleNo('');
         setTxNote('');
         setTxFeedback(
-          `মোট ৳ ${formatAmount(effectivePurchaseTotal, fmt)} টাকার ক্রয় হিসাব${
+          `(${finalDate}) মোট ৳ ${formatAmount(effectivePurchaseTotal, fmt)} টাকার ক্রয় হিসাব${
             instantPayAmount > 0 ? ` ও ৳ ${formatAmount(instantPayAmount, fmt)} পরিশোধ` : ''
           } সেভ হয়েছে${autoAddStock ? ' (স্টকে যোগ হয়েছে)' : ' (স্টকে যোগ হয়নি)'}!`
         );
@@ -615,8 +755,10 @@ export function SuppliersView({
           note: userNote.slice(0, 200),
         });
         setTxAmount('');
+        setTxChallanNo('');
+        setTxVehicleNo('');
         setTxNote('');
-        setTxFeedback(`৳ ${formatAmount(effectivePurchaseTotal, fmt)} পরিশোধ সেভ হয়েছে!`);
+        setTxFeedback(`(${finalDate}) ৳ ${formatAmount(effectivePurchaseTotal, fmt)} পরিশোধ সেভ হয়েছে!`);
       }
     } catch (err) {
       setTxError(err instanceof Error ? err.message : 'লেনদেন সেভ করা যায়নি।');
@@ -631,6 +773,7 @@ export function SuppliersView({
     setEditTxType(tx.type);
     setEditTxAmount(String(tx.amount));
     setEditTxDate(tx.dateStr);
+    setEditTxIsoDate(displayDateToIso(tx.dateStr));
     setEditTxNote(tx.note || '');
     setEditTxMaterial(tx.material || '');
     setEditTxStockItemId(tx.stockItemId || '');
@@ -843,13 +986,15 @@ export function SuppliersView({
       </section>
 
       {/* Add Supplier Modal */}
-      {addModalOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setAddModalOpen(false);
-          }}
-        >
+      {addModalOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setAddModalOpen(false);
+            }}
+          >
           <div className="glass-modal rounded-t-3xl sm:rounded-3xl w-full max-w-lg max-h-[92vh] overflow-y-auto animate-modal-rise">
             <div className="px-5 py-4 bg-white/95 border-b border-slate-200/80 flex items-center justify-between">
               <h3 className="font-display-bn text-lg font-bold text-slate-900">
@@ -943,18 +1088,21 @@ export function SuppliersView({
               </button>
             </form>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
 
       {/* Supplier Detail & Transaction Modal */}
-      {selectedSupplier && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setSelectedSupplierId(null);
-          }}
-        >
-          <div className="glass-modal w-full sm:max-w-2xl h-[92vh] sm:h-auto sm:max-h-[92vh] sm:rounded-3xl rounded-t-3xl flex flex-col overflow-hidden animate-modal-rise">
+      {selectedSupplier &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setSelectedSupplierId(null);
+            }}
+          >
+            <div className="glass-modal w-full sm:max-w-2xl h-[94dvh] sm:h-auto sm:max-h-[92vh] sm:rounded-3xl rounded-t-3xl flex flex-col overflow-hidden animate-modal-rise">
             <div className="px-4 py-3.5 bg-white/95 border-b border-slate-200/80 flex items-center justify-between gap-2 shrink-0">
               <div className="flex items-center gap-2.5 min-w-0">
                 <button
@@ -986,15 +1134,37 @@ export function SuppliersView({
                 )}
                 {selectedSupplier.mobile && (
                   <a
-                    href={`https://wa.me/${
-                      toEnDigits(selectedSupplier.mobile).replace(/\D/g, '').startsWith('01')
-                        ? '88' + toEnDigits(selectedSupplier.mobile).replace(/\D/g, '')
-                        : toEnDigits(selectedSupplier.mobile).replace(/\D/g, '')
-                    }`}
+                    href={(() => {
+                      const raw = toEnDigits(selectedSupplier.mobile).replace(/\D/g, '');
+                      const phone = raw.startsWith('01') ? `88${raw}` : raw;
+                      const due = Math.max(0, selectedSupplier.totalPayable - selectedSupplier.totalPaid);
+                      const recent = selectedTxs
+                        .slice(0, 6)
+                        .map(
+                          (t) =>
+                            `• ${formatNumberText(t.dateStr, 'bn')} — ${
+                              t.type === 'purchase'
+                                ? `ক্রয় (${t.material || 'মাল'}${t.quantity ? ` ${t.quantity} ${t.unit ?? ''}` : ''})`
+                                : t.type === 'cash_paid'
+                                ? 'নগদ শোধ'
+                                : 'ব্যাংক শোধ'
+                            }: ৳${formatAmount(t.amount, 'bn')}`
+                        )
+                        .join('\n');
+                      const msg =
+                        `আসসালামু আলাইকুম ${selectedSupplier.name},\n` +
+                        `${shop.shopName} — মহাজন / ডিলার হিসাব:\n` +
+                        `• মোট ক্রয়: ৳${formatAmount(selectedSupplier.totalPayable, 'bn')}\n` +
+                        `• মোট পরিশোধ: ৳${formatAmount(selectedSupplier.totalPaid, 'bn')}\n` +
+                        `• অবশিষ্ট পাওনা: ৳${formatAmount(due, 'bn')}` +
+                        (recent ? `\n\nসাম্প্রতিক লেনদেন:\n${recent}` : '') +
+                        `\nধন্যবাদ।`;
+                      return `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
+                    })()}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="p-2 text-green-700 hover:bg-green-50 rounded-full"
-                    title="WhatsApp"
+                    title="WhatsApp-এ হিসাব পাঠান"
                   >
                     <MessageCircle className="w-4 h-4" />
                   </a>
@@ -1046,8 +1216,8 @@ export function SuppliersView({
               </span>
             </div>
 
-            <div className="flex-1 overflow-y-auto divide-y divide-slate-200/80">
-              <form onSubmit={handleSubmitTx} className="p-5 space-y-3.5">
+            <div className="flex-1 overflow-y-auto divide-y divide-slate-200/80 pb-10">
+              <form onSubmit={handleSubmitTx} className="p-4 sm:p-5 space-y-3.5">
                 {txError && (
                   <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-semibold accent-text">
                     {txError}
@@ -1088,6 +1258,72 @@ export function SuppliersView({
                   >
                     ব্যাংক শোধ
                   </button>
+                </div>
+
+                {/* Prominent Purchase / Past-Date Picker Bar */}
+                <div
+                  className={`p-3 rounded-2xl border space-y-2 transition-colors ${
+                    isPastDateEntry
+                      ? 'bg-amber-50/90 border-amber-300'
+                      : 'bg-slate-50/90 border-slate-200/90'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                      <Calendar className="w-3.5 h-3.5 text-[var(--accent-700)]" />
+                      <span>কোন তারিখের হিসাব?</span>
+                    </span>
+                    <div className="flex items-center gap-1">
+                      {(
+                        [
+                          { label: 'আজ', iso: todayIsoStr },
+                          { label: 'গতকাল', iso: yesterdayIsoStr },
+                          { label: 'পরশু', iso: twoDaysAgoIsoStr },
+                        ] as const
+                      ).map((chip) => (
+                        <button
+                          key={chip.label}
+                          type="button"
+                          onClick={() => handleSelectTxIsoDate(chip.iso)}
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer border transition-colors ${
+                            txIsoDate === chip.iso
+                              ? 'bg-[var(--accent-700)] text-white border-[var(--accent-700)]'
+                              : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
+                          }`}
+                        >
+                          {chip.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 items-center">
+                    <label className="flex items-center gap-2 px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700">
+                      <span className="shrink-0 text-slate-500">ক্যালেন্ডার:</span>
+                      <input
+                        type="date"
+                        value={txIsoDate}
+                        max={todayIsoStr}
+                        onChange={(e) => handleSelectTxIsoDate(e.target.value)}
+                        className="w-full bg-transparent text-xs font-bold text-slate-900 font-mono-num focus:outline-none cursor-pointer"
+                      />
+                    </label>
+                    <input
+                      type="text"
+                      value={txDate}
+                      onChange={(e) => {
+                        setTxDate(e.target.value);
+                        const parsed = displayDateToIso(e.target.value);
+                        if (parsed) setTxIsoDate(parsed);
+                      }}
+                      placeholder="তারিখ (যেমন: ০৫.১২.২৬)"
+                      className="px-3 py-2 text-xs font-bold glass-input rounded-xl font-mono-num focus:outline-none focus:border-[var(--accent-600)]"
+                    />
+                  </div>
+                  {isPastDateEntry && (
+                    <p className="text-[11px] font-bold text-amber-900">
+                      ✓ আগের তারিখে ({formatNumberText(txDate, fmt)}) মাল ক্রয় / লেনদেন যোগ হচ্ছে — ইতিহাসে এই তারিখের ঘরেই সাজানো থাকবে।
+                    </p>
+                  )}
                 </div>
 
                 {txType === 'purchase' && (
@@ -1572,36 +1808,62 @@ export function SuppliersView({
                   </div>
                 )}
 
-                <div className="grid grid-cols-2 gap-3">
-                  {txType === 'purchase' && hasItemizedPurchase ? (
-                    <div className="px-3.5 py-2.5 text-xs sm:text-sm font-bold bg-slate-100/90 border border-slate-200 rounded-xl flex items-center justify-between">
-                      <span className="text-slate-600">মোট ক্রয় বিল</span>
-                      <span className="accent-text font-mono-num">
-                        ৳ {formatAmount(effectivePurchaseTotal, fmt)}
-                      </span>
+                {txType === 'purchase' && (
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="flex items-center gap-1 text-[11px] font-bold text-slate-700 mb-1">
+                        <FileText className="w-3 h-3 text-slate-500" />
+                        <span>চালান / মেমো নং</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={txChallanNo}
+                        onChange={(e) => setTxChallanNo(e.target.value)}
+                        placeholder="যেমন: CH-৪৫০ (ঐচ্ছিক)"
+                        maxLength={40}
+                        className="w-full px-3 py-2 text-xs sm:text-sm glass-input rounded-xl font-mono-num focus:outline-none focus:border-[var(--accent-600)]"
+                      />
                     </div>
-                  ) : (
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      value={txAmount}
-                      onChange={(e) => setTxAmount(e.target.value)}
-                      placeholder={
-                        txType === 'purchase'
-                          ? 'অথবা সরাসরি মোট টাকা (৳)'
-                          : 'টাকার পরিমাণ (৳)'
-                      }
-                      className="px-3.5 py-2.5 text-base font-bold glass-input rounded-xl font-mono-num focus:outline-none focus:border-[var(--accent-600)]"
-                    />
-                  )}
+                    <div>
+                      <label className="flex items-center gap-1 text-[11px] font-bold text-slate-700 mb-1">
+                        <Truck className="w-3 h-3 text-slate-500" />
+                        <span>গাড়ি / ড্রাইভার নং</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={txVehicleNo}
+                        onChange={(e) => setTxVehicleNo(e.target.value)}
+                        placeholder="যেমন: ট্রাক ১৪-২২১০ (ঐচ্ছিক)"
+                        maxLength={50}
+                        className="w-full px-3 py-2 text-xs sm:text-sm glass-input rounded-xl focus:outline-none focus:border-[var(--accent-600)]"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {txType === 'purchase' && hasItemizedPurchase ? (
+                  <div className="px-3.5 py-2.5 text-xs sm:text-sm font-bold bg-slate-100/90 border border-slate-200 rounded-xl flex items-center justify-between">
+                    <span className="text-slate-600">
+                      মোট ক্রয় বিল ({formatNumberText(txDate, fmt)})
+                    </span>
+                    <span className="accent-text font-mono-num text-base">
+                      ৳ {formatAmount(effectivePurchaseTotal, fmt)}
+                    </span>
+                  </div>
+                ) : (
                   <input
                     type="text"
-                    value={txDate}
-                    onChange={(e) => setTxDate(e.target.value)}
-                    placeholder="তারিখ"
-                    className="px-3.5 py-2.5 text-sm glass-input rounded-xl font-mono-num focus:outline-none focus:border-[var(--accent-600)]"
+                    inputMode="decimal"
+                    value={txAmount}
+                    onChange={(e) => setTxAmount(e.target.value)}
+                    placeholder={
+                      txType === 'purchase'
+                        ? 'অথবা সরাসরি মোট ক্রয়ের টাকা (৳)'
+                        : 'পরিশোধের টাকার পরিমাণ (৳)'
+                    }
+                    className="w-full px-3.5 py-2.5 text-base font-bold glass-input rounded-xl font-mono-num focus:outline-none focus:border-[var(--accent-600)]"
                   />
-                </div>
+                )}
 
                 <div>
                   <div className="flex items-center justify-between mb-1">
@@ -1685,46 +1947,110 @@ export function SuppliersView({
                 </div>
               )}
 
-              <div className="p-5 space-y-2.5">
-                <h4 className="text-xs font-bold text-slate-600">
-                  লেনদেন ইতিহাস ({formatNumberText(selectedTxs.length, fmt)})
-                </h4>
-                {selectedTxs.length === 0 ? (
-                  <p className="text-xs text-slate-400 py-4 text-center">কোনো লেনদেন নেই।</p>
+              <div className="p-4 sm:p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="text-xs font-bold text-slate-700">
+                    তারিখ অনুযায়ী লেনদেন ইতিহাস ({formatNumberText(filteredGroupedTxs.totalCount, fmt)})
+                  </h4>
+                  <div className="inline-flex p-0.5 bg-slate-100 border border-slate-200 rounded-full text-[11px] font-bold">
+                    {(
+                      [
+                        { id: 'all', label: 'সব' },
+                        { id: 'purchase', label: 'মাল ক্রয়' },
+                        { id: 'paid', label: 'পরিশোধ' },
+                      ] as const
+                    ).map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setHistoryFilter(f.id)}
+                        className={`px-2.5 py-1 rounded-full cursor-pointer transition-colors ${
+                          historyFilter === f.id
+                            ? 'bg-white text-slate-900 shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {selectedTxs.length > 2 && (
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={historySearch}
+                      onChange={(e) => setHistorySearch(e.target.value)}
+                      placeholder="তারিখ, মাল, চালান নং বা টাকা দিয়ে খুঁজুন..."
+                      className="w-full pl-8 pr-3 py-2 text-xs glass-input rounded-xl focus:outline-none focus:border-[var(--accent-600)]"
+                    />
+                  </div>
+                )}
+
+                {filteredGroupedTxs.groups.length === 0 ? (
+                  <p className="text-xs text-slate-400 py-5 text-center">কোনো লেনদেন পাওয়া যায়নি।</p>
                 ) : (
-                  <div className="space-y-2">
-                    {selectedTxs.map((tx) =>
-                      editingTxId === tx.id ? (
-                        <div
-                          key={tx.id}
-                          className="p-3 rounded-2xl bg-amber-50/85 border border-amber-200 space-y-2 text-xs"
-                        >
-                          <div className="grid grid-cols-3 gap-1.5">
-                            <select
-                              value={editTxType}
-                              onChange={(e) => setEditTxType(e.target.value as SupplierTransactionType)}
-                              className="px-2 py-1.5 font-bold glass-input rounded-xl"
-                            >
-                              <option value="purchase">মাল ক্রয়</option>
-                              <option value="cash_paid">নগদ শোধ</option>
-                              <option value="bank_paid">ব্যাংক শোধ</option>
-                            </select>
-                            <input
-                              type="text"
-                              inputMode="decimal"
-                              value={editTxAmount}
-                              onChange={(e) => setEditTxAmount(e.target.value)}
-                              placeholder="টাকা (৳)"
-                              className="px-2.5 py-1.5 font-bold glass-input rounded-xl font-mono-num"
-                            />
-                            <input
-                              type="text"
-                              value={editTxDate}
-                              onChange={(e) => setEditTxDate(e.target.value)}
-                              placeholder="তারিখ"
-                              className="px-2.5 py-1.5 glass-input rounded-xl font-mono-num"
-                            />
+                  <div className="space-y-3.5">
+                    {filteredGroupedTxs.groups.map((grp) => (
+                      <div key={grp.dateKey} className="space-y-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100/90 border border-slate-200/75 text-[11px] font-bold">
+                          <span className="inline-flex items-center gap-1 text-slate-800 font-mono-num">
+                            <Calendar className="w-3 h-3 text-[var(--accent-700)]" />
+                            <span>{grp.displayDate}</span>
+                          </span>
+                          <div className="flex items-center gap-2 font-mono-num">
+                            {grp.purchaseTotal > 0 && (
+                              <span className="accent-text">
+                                ক্রয়: ৳{formatAmount(grp.purchaseTotal, fmt)}
+                              </span>
+                            )}
+                            {grp.paidTotal > 0 && (
+                              <span className="text-emerald-700">
+                                শোধ: ৳{formatAmount(grp.paidTotal, fmt)}
+                              </span>
+                            )}
                           </div>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          {grp.items.map((tx) =>
+                            editingTxId === tx.id ? (
+                              <div
+                                key={tx.id}
+                                className="p-3 rounded-2xl bg-amber-50/90 border border-amber-300 space-y-2 text-xs"
+                              >
+                                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                                  <select
+                                    value={editTxType}
+                                    onChange={(e) => setEditTxType(e.target.value as SupplierTransactionType)}
+                                    className="px-2 py-1.5 font-bold glass-input rounded-xl"
+                                  >
+                                    <option value="purchase">মাল ক্রয়</option>
+                                    <option value="cash_paid">নগদ শোধ</option>
+                                    <option value="bank_paid">ব্যাংক শোধ</option>
+                                  </select>
+                                  <input
+                                    type="text"
+                                    inputMode="decimal"
+                                    value={editTxAmount}
+                                    onChange={(e) => setEditTxAmount(e.target.value)}
+                                    placeholder="টাকা (৳)"
+                                    className="px-2.5 py-1.5 font-bold glass-input rounded-xl font-mono-num"
+                                  />
+                                  <input
+                                    type="date"
+                                    value={editTxIsoDate}
+                                    onChange={(e) => {
+                                      setEditTxIsoDate(e.target.value);
+                                      if (e.target.value) {
+                                        setEditTxDate(isoToDisplayDate(e.target.value, fmt));
+                                      }
+                                    }}
+                                    className="col-span-2 sm:col-span-1 px-2 py-1.5 glass-input rounded-xl font-mono-num font-bold"
+                                  />
+                                </div>
                           {editTxType === 'purchase' && (
                             <div className="grid grid-cols-3 gap-1.5">
                               <select
@@ -1809,20 +2135,21 @@ export function SuppliersView({
                       ) : (
                         <div
                           key={tx.id}
-                          className="px-3.5 py-2.5 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2 text-xs"
+                          className="px-3.5 py-2.5 rounded-2xl bg-white border border-slate-200/85 flex items-center justify-between gap-2 text-xs"
                         >
                           <div className="min-w-0">
-                            <p className="font-bold text-slate-800">
+                            <p className="font-bold text-slate-900">
                               {tx.type === 'purchase'
-                                ? `মাল ক্রয়${tx.material ? ` (${tx.material}${tx.quantity ? ` · ${tx.quantity} ${tx.unit ?? ''}` : ''})` : ''}`
+                                ? `${tx.material || 'মাল ক্রয়'}${tx.quantity ? ` · ${formatNumberText(tx.quantity, fmt)} ${tx.unit ?? ''}` : ''}`
                                 : tx.type === 'cash_paid'
                                 ? 'নগদ পরিশোধ'
                                 : 'ব্যাংক/বিকাশ পরিশোধ'}
                             </p>
-                            <p className="text-[11px] text-slate-500 font-mono-num whitespace-pre-line break-words">
-                              {formatNumberText(tx.dateStr, fmt)}
-                              {tx.note ? ` · ${tx.note}` : ''}
-                            </p>
+                            {tx.note && (
+                              <p className="text-[11px] text-slate-500 font-mono-num whitespace-pre-line break-words mt-0.5">
+                                {formatNumberText(tx.note, fmt)}
+                              </p>
+                            )}
                           </div>
                           <div className="flex items-center gap-1.5 shrink-0">
                             <span
@@ -1878,13 +2205,17 @@ export function SuppliersView({
                         </div>
                       )
                     )}
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>
             </div>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
     </div>
   );
 }
