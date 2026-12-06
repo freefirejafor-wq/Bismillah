@@ -1,0 +1,160 @@
+name: Build Android APK (TWA)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - 'android-twa/**'
+      - 'public/halkhata-*.png'
+      - '.github/workflows/build-apk.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Copy Bismillah app icons & splash into Android resources
+        run: |
+          mkdir -p android-twa/app/src/main/res/drawable-nodpi
+          mkdir -p android-twa/app/src/main/res/mipmap-xxhdpi
+          mkdir -p android-twa/app/src/main/res/mipmap-xxxhdpi
+          cp public/halkhata-icon-512.png android-twa/app/src/main/res/drawable-nodpi/splash.png
+          cp public/halkhata-maskable-512.png android-twa/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png
+          cp public/halkhata-icon-512.png android-twa/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+          cp public/halkhata-icon-512.png android-twa/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png
+          cp public/halkhata-icon-192.png android-twa/app/src/main/res/mipmap-xxhdpi/ic_launcher.png
+          cp public/halkhata-icon-192.png android-twa/app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png
+
+      - name: Prepare release signing keystore
+        id: keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          KS_PATH="${{ runner.temp }}/bismillah-release.jks"
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KS_PATH"
+            KS_PASS="${ANDROID_KEYSTORE_PASSWORD}"
+            KEY_ALIAS="${ANDROID_KEY_ALIAS}"
+            KEY_PASS="${ANDROID_KEY_PASSWORD}"
+            echo "using_secret=true" >> "$GITHUB_OUTPUT"
+          else
+            KS_PASS="bismillah2026"
+            KEY_ALIAS="bismillah"
+            KEY_PASS="bismillah2026"
+            keytool -genkeypair -v \
+              -keystore "$KS_PATH" \
+              -alias "$KEY_ALIAS" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass "$KS_PASS" \
+              -keypass "$KEY_PASS" \
+              -dname "CN=Bismillah Enterprise, OU=Halkhata, O=Bismillah Enterprise, L=Brahmanbaria, S=Chattogram, C=BD"
+            echo "using_secret=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          SHA256=$(keytool -list -v -keystore "$KS_PATH" -alias "$KEY_ALIAS" -storepass "$KS_PASS" | grep -m 1 "SHA256:" | sed 's/.*SHA256:[[:space:]]*//')
+          echo "KEYSTORE_PATH=$KS_PATH" >> "$GITHUB_ENV"
+          echo "KEYSTORE_PASSWORD=$KS_PASS" >> "$GITHUB_ENV"
+          echo "KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "KEY_PASSWORD=$KEY_PASS" >> "$GITHUB_ENV"
+          echo "SHA256=$SHA256" >> "$GITHUB_ENV"
+
+          cat > "${{ runner.temp }}/assetlinks.json" <<EOF
+          [
+            {
+              "relation": ["delegate_permission/common.handle_all_urls"],
+              "target": {
+                "namespace": "android_app",
+                "package_name": "com.bismillahenterprise.halkhata",
+                "sha256_cert_fingerprints": [
+                  "${SHA256}"
+                ]
+              }
+            }
+          ]
+          EOF
+
+      - name: Build signed Release APK
+        working-directory: android-twa
+        env:
+          APK_VERSION_CODE: ${{ github.run_number }}
+          APK_VERSION_NAME: 1.0.${{ github.run_number }}
+        run: |
+          gradle assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk "${{ runner.temp }}/Bismillah-Halkhata.apk"
+          ls -lh "${{ runner.temp }}/Bismillah-Halkhata.apk"
+
+      - name: Upload APK & assetlinks.json artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bismillah-Halkhata-APK
+          path: |
+            ${{ runner.temp }}/Bismillah-Halkhata.apk
+            ${{ runner.temp }}/assetlinks.json
+
+      - name: Publish direct-download GitHub Release (latest-apk)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="latest-apk"
+          NOTES="বিসমিল্লাহ এন্টারপ্রাইজ — হালখাতা Android APK (TWA v1.0.${{ github.run_number }})
+
+          **ইনস্টল করার নিয়ম:**
+          1. নিচের \`Bismillah-Halkhata.apk\` ফাইলটি ডাউনলোড করে ইনস্টল করুন।
+          2. ওয়েবসাইটের সব আপডেট এই APK-তে অটোমেটিক চলে আসবে।
+
+          **Signing SHA-256 (assetlinks.json এর জন্য):**
+          \`${SHA256}\`"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              "${{ runner.temp }}/Bismillah-Halkhata.apk" \
+              "${{ runner.temp }}/assetlinks.json" \
+              --clobber
+            gh release edit "$TAG" --notes "$NOTES"
+          else
+            gh release create "$TAG" \
+              "${{ runner.temp }}/Bismillah-Halkhata.apk" \
+              "${{ runner.temp }}/assetlinks.json" \
+              --title "Bismillah Halkhata Android APK (Latest)" \
+              --notes "$NOTES"
+          fi
+
+      - name: Write Build Summary
+        run: |
+          {
+            echo "## Bismillah Halkhata Android APK Built Successfully"
+            echo ""
+            echo "- **Package ID:** \`com.bismillahenterprise.halkhata\`"
+            echo "- **Live URL:** https://freefirejafor-wq.github.io/Bismillah/"
+            echo "- **Direct APK Download:** https://github.com/${{ github.repository }}/releases/tag/latest-apk"
+            echo "- **SHA-256 Fingerprint:** \`${SHA256}\`"
+            echo ""
+            echo "### Digital Asset Links (\`.well-known/assetlinks.json\`)"
+            echo '```json'
+            cat "${{ runner.temp }}/assetlinks.json"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">বিসমিল্লাহ হালখাতা</string>
+    <string name="host_name" translatable="false">freefirejafor-wq.github.io</string>
+    <string name="launch_url" translatable="false">https://freefirejafor-wq.github.io/Bismillah/</string>
+    <string name="provider_authority" translatable="false">com.bismillahenterprise.halkhata.fileprovider</string>
+    <string name="asset_statements" translatable="false">
+        [{
+            \"relation\": [\"delegate_permission/common.handle_all_urls\"],
+            \"target\": {
+                \"namespace\": \"web\",
+                \"site\": \"https://freefirejafor-wq.github.io\"
+            }
+        }]
+    </string>
+</resources>
