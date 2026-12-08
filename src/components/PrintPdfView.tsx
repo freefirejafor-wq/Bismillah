@@ -6,7 +6,9 @@ import {
   FileText,
   Mail,
   MessageCircle,
+  Pencil,
   Printer,
+  RotateCcw,
   Share2,
   TrendingUp,
 } from 'lucide-react';
@@ -26,13 +28,14 @@ import {
   buildHalkhataInviteWaUrl,
   computeMonthlyProfitLossReport,
   formatAmount,
+  formatIsoToShortDate,
   formatNumberText,
   formatSerial,
   getAdvanceBalance,
   getRemainingBalance,
   getTodayIsoDate,
 } from '../utils/bengali.ts';
-import type { GeneratedPdfResult } from '../utils/pdfGenerator.ts';
+import type { GeneratedPdfResult, HalkhataLedgerPdfOverrides } from '../utils/pdfGenerator.ts';
 
 interface PrintPdfViewProps {
   customers: Customer[];
@@ -75,6 +78,19 @@ export function PrintPdfView({
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [lastPdf, setLastPdf] = useState<GeneratedPdfResult | null>(null);
 
+  // Interactive Sheet PDF Editor state
+  const [showSheetEditor, setShowSheetEditor] = useState(false);
+  const [editShopName, setEditShopName] = useState(shop.shopName);
+  const [editShopTagline, setEditShopTagline] = useState(shop.shopTagline || '');
+  const [editShopProprietor, setEditShopProprietor] = useState(shop.shopProprietor || '');
+  const [editShopPhone, setEditShopPhone] = useState(shop.shopPhone || '');
+  const [editShopAddress, setEditShopAddress] = useState(shop.shopAddress || '');
+  const [editSheetTitle, setEditSheetTitle] = useState(halkhata.title);
+  const [editSheetDate, setEditSheetDate] = useState(halkhata.dateLabel);
+  const [editSheetDateIso, setEditSheetDateIso] = useState(getTodayIsoDate());
+  const [editFooterNote, setEditFooterNote] = useState('');
+  const [excludedCustomerIds, setExcludedCustomerIds] = useState<Record<string, boolean>>({});
+
   // Monthly P&L state
   const [pnlMonth, setPnlMonth] = useState<string>(() => getTodayIsoDate().slice(0, 7));
 
@@ -89,6 +105,20 @@ export function PrintPdfView({
   const [inviteSearch, setInviteSearch] = useState<string>('');
 
   const fmt = shop.numeralFormat;
+
+  const resetSheetEditor = () => {
+    setEditShopName(shop.shopName);
+    setEditShopTagline(shop.shopTagline || '');
+    setEditShopProprietor(shop.shopProprietor || '');
+    setEditShopPhone(shop.shopPhone || '');
+    setEditShopAddress(shop.shopAddress || '');
+    setEditSheetTitle(halkhata.title);
+    setEditSheetDate(halkhata.dateLabel);
+    setEditSheetDateIso(getTodayIsoDate());
+    setEditFooterNote('');
+    setExcludedCustomerIds({});
+    setLastPdf(null);
+  };
 
   useEffect(() => {
     return () => {
@@ -106,13 +136,38 @@ export function PrintPdfView({
     return Array.from(set);
   }, [customers]);
 
-  const filteredCustomers = useMemo(() => {
+  const baseFilteredCustomers = useMemo(() => {
     return customers.filter((c) => {
       if (rowFilter === 'unpaid_only' && getRemainingBalance(c) <= 0) return false;
       if (areaFilter !== 'all' && c.address.trim() !== areaFilter) return false;
       return true;
     });
   }, [customers, rowFilter, areaFilter]);
+
+  const filteredCustomers = useMemo(
+    () => baseFilteredCustomers.filter((c) => !excludedCustomerIds[c.id]),
+    [baseFilteredCustomers, excludedCustomerIds]
+  );
+
+  const effShopName = editShopName.trim() || shop.shopName;
+  const effShopTagline = editShopTagline;
+  const effShopProprietor = editShopProprietor;
+  const effShopPhone = editShopPhone;
+  const effShopAddress = editShopAddress;
+  const effSheetTitle = editSheetTitle.trim() || halkhata.title;
+  const effSheetDate = editSheetDate.trim() || halkhata.dateLabel;
+  const effFooterNote = editFooterNote.trim();
+
+  const sheetPdfOverrides: HalkhataLedgerPdfOverrides = {
+    shopName: effShopName,
+    shopTagline: effShopTagline,
+    shopProprietor: effShopProprietor,
+    shopPhone: effShopPhone,
+    shopAddress: effShopAddress,
+    title: effSheetTitle,
+    dateLabel: effSheetDate,
+    footerNote: effFooterNote,
+  };
 
   const pages = useMemo(() => {
     const chunks: Customer[][] = [];
@@ -210,6 +265,7 @@ export function PrintPdfView({
         printMode,
         showRemainingCol,
         onlyPageIndex,
+        overrides: sheetPdfOverrides,
       });
       setLastPdf(result);
     } catch (err) {
@@ -408,6 +464,18 @@ export function PrintPdfView({
               </button>
               <button
                 type="button"
+                onClick={() => setShowSheetEditor((prev) => !prev)}
+                className={`px-4 py-2.5 text-sm font-bold rounded-full inline-flex items-center gap-2 cursor-pointer whitespace-nowrap transition-all ${
+                  showSheetEditor
+                    ? 'bg-indigo-700 text-white shadow-sm'
+                    : 'bg-indigo-50 text-indigo-800 border border-indigo-200 hover:bg-indigo-100'
+                }`}
+              >
+                <Pencil className="w-4 h-4" />
+                <span>{showSheetEditor ? 'PDF এডিটর বন্ধ' : 'PDF এডিট করুন'}</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => window.print()}
                 className="px-4 py-2.5 text-sm font-bold text-slate-800 glass-btn-frosted rounded-full inline-flex items-center gap-2 cursor-pointer whitespace-nowrap transition-all"
               >
@@ -415,6 +483,179 @@ export function PrintPdfView({
                 <span>প্রিন্ট করুন</span>
               </button>
             </div>
+
+            {showSheetEditor && (
+              <div className="p-4 rounded-2xl bg-indigo-50/50 border border-indigo-200/90 space-y-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-extrabold text-indigo-950 flex items-center gap-1.5">
+                    <Pencil className="w-3.5 h-3.5 text-indigo-700" />
+                    <span>হালখাতা শিট PDF কাস্টম এডিটর</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={resetSheetEditor}
+                    className="px-2.5 py-1 rounded-full font-bold bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>রিসেট</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">দোকানের নাম</label>
+                    <input
+                      type="text"
+                      value={editShopName}
+                      onChange={(e) => {
+                        setEditShopName(e.target.value);
+                        setLastPdf(null);
+                      }}
+                      className="w-full px-3 py-1.5 glass-input rounded-xl font-semibold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">হালখাতা শিরোনাম</label>
+                    <input
+                      type="text"
+                      value={editSheetTitle}
+                      onChange={(e) => {
+                        setEditSheetTitle(e.target.value);
+                        setLastPdf(null);
+                      }}
+                      className="w-full px-3 py-1.5 glass-input rounded-xl font-semibold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">শিটের তারিখ</label>
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="text"
+                        value={editSheetDate}
+                        onChange={(e) => {
+                          setEditSheetDate(e.target.value);
+                          setLastPdf(null);
+                        }}
+                        className="flex-1 min-w-0 px-3 py-1.5 glass-input rounded-xl font-semibold font-mono-num"
+                      />
+                      <label
+                        title="ক্যালেন্ডার থেকে তারিখ বাছুন"
+                        className="relative p-1.5 bg-white border border-slate-200 hover:bg-slate-100 rounded-xl cursor-pointer shrink-0"
+                      >
+                        <Calendar className="w-4 h-4 text-slate-700" />
+                        <input
+                          type="date"
+                          value={editSheetDateIso}
+                          onChange={(e) => {
+                            const iso = e.target.value;
+                            if (!iso) return;
+                            setEditSheetDateIso(iso);
+                            setEditSheetDate(formatIsoToShortDate(iso, fmt));
+                            setLastPdf(null);
+                          }}
+                          className="absolute inset-0 opacity-0 cursor-pointer"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">প্রোপ্রাইটর</label>
+                    <input
+                      type="text"
+                      value={editShopProprietor}
+                      onChange={(e) => {
+                        setEditShopProprietor(e.target.value);
+                        setLastPdf(null);
+                      }}
+                      className="w-full px-3 py-1.5 glass-input rounded-xl font-semibold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">দোকানের মোবাইল</label>
+                    <input
+                      type="text"
+                      value={editShopPhone}
+                      onChange={(e) => {
+                        setEditShopPhone(e.target.value);
+                        setLastPdf(null);
+                      }}
+                      className="w-full px-3 py-1.5 glass-input rounded-xl font-semibold font-mono-num"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">দোকানের ঠিকানা</label>
+                    <input
+                      type="text"
+                      value={editShopAddress}
+                      onChange={(e) => {
+                        setEditShopAddress(e.target.value);
+                        setLastPdf(null);
+                      }}
+                      className="w-full px-3 py-1.5 glass-input rounded-xl font-semibold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">ট্যাগলাইন</label>
+                    <input
+                      type="text"
+                      value={editShopTagline}
+                      onChange={(e) => {
+                        setEditShopTagline(e.target.value);
+                        setLastPdf(null);
+                      }}
+                      className="w-full px-3 py-1.5 glass-input rounded-xl font-semibold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">নিচের নোট (ঐচ্ছিক)</label>
+                    <input
+                      type="text"
+                      value={editFooterNote}
+                      onChange={(e) => {
+                        setEditFooterNote(e.target.value);
+                        setLastPdf(null);
+                      }}
+                      placeholder="যেমন: হিসাব যাচাই করে স্বাক্ষর করুন"
+                      className="w-full px-3 py-1.5 glass-input rounded-xl font-semibold"
+                    />
+                  </div>
+                </div>
+
+                {baseFilteredCustomers.length > 0 && (
+                  <details className="bg-white/90 border border-indigo-100 rounded-xl p-2.5">
+                    <summary className="font-bold text-indigo-950 cursor-pointer select-none">
+                      PDF-এ কোন কাস্টমার থাকবে নির্বাচন করুন ({formatNumberText(filteredCustomers.length, fmt)}/
+                      {formatNumberText(baseFilteredCustomers.length, fmt)} জন নির্বাচিত)
+                    </summary>
+                    <div className="flex flex-wrap gap-1.5 mt-2 max-h-36 overflow-y-auto">
+                      {baseFilteredCustomers.map((c) => {
+                        const included = !excludedCustomerIds[c.id];
+                        return (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={() => {
+                              setExcludedCustomerIds((prev) => ({
+                                ...prev,
+                                [c.id]: !prev[c.id],
+                              }));
+                              setLastPdf(null);
+                            }}
+                            className={`px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer transition-all ${
+                              included
+                                ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'
+                                : 'bg-slate-100 text-slate-400 line-through border border-slate-200'
+                            }`}
+                          >
+                            #{formatSerial(c.serialNo, fmt)} {c.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </details>
+                )}
+              </div>
+            )}
 
             <div className="flex flex-wrap items-center gap-4 pt-3.5 border-t border-slate-200/80 text-xs">
               <div className="flex flex-wrap items-center gap-2">
@@ -655,29 +896,29 @@ export function PrintPdfView({
                 <div className="print-sheet bg-white border border-slate-200 rounded-2xl print:rounded-none shadow-lg w-full p-5 sm:p-7 text-black overflow-x-auto">
                   <div className="relative text-center bg-emerald-50 border-2 border-emerald-900 border-t-[6px] p-4 mb-4">
                     <h1 className="font-display-bn text-2xl sm:text-3xl font-bold tracking-tight text-emerald-950">
-                      {shop.shopName}
+                      {effShopName}
                     </h1>
-                    {shop.shopTagline && (
+                    {effShopTagline && (
                       <p className="text-xs font-semibold text-slate-800 mt-0.5">
-                        {shop.shopTagline}
+                        {effShopTagline}
                       </p>
                     )}
-                    {(shop.shopProprietor || shop.shopPhone) && (
+                    {(effShopProprietor || effShopPhone) && (
                       <p className="text-xs font-bold text-emerald-800 font-mono-num mt-0.5">
                         {[
-                          shop.shopProprietor,
-                          shop.shopPhone ? `মোবাইল: ${formatNumberText(shop.shopPhone, fmt)}` : '',
+                          effShopProprietor,
+                          effShopPhone ? `মোবাইল: ${formatNumberText(effShopPhone, fmt)}` : '',
                         ]
                           .filter(Boolean)
                           .join(' · ')}
                       </p>
                     )}
                     <p className="text-xs sm:text-sm font-semibold text-slate-900 mt-0.5">
-                      {shop.shopAddress}
+                      {effShopAddress}
                     </p>
                     <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs font-bold font-mono-num">
                       <span className="text-emerald-900">
-                        {formatNumberText(halkhata.title, fmt)}
+                        {formatNumberText(effSheetTitle, fmt)}
                         {pages.length > 1 && (
                           <span className="ml-1.5">
                             (পাতা {formatNumberText(pageIndex + 1, fmt)}/{formatNumberText(pages.length, fmt)})
@@ -685,7 +926,7 @@ export function PrintPdfView({
                         )}
                       </span>
                       <span className="text-rose-800">
-                        তারিখ: {formatNumberText(halkhata.dateLabel, fmt)}
+                        তারিখ: {formatNumberText(effSheetDate, fmt)}
                       </span>
                     </div>
                   </div>
@@ -789,7 +1030,7 @@ export function PrintPdfView({
                   </table>
 
                   <div className="mt-4 flex items-center justify-between text-[11px] font-medium text-emerald-900">
-                    <span>{shop.shopName}</span>
+                    <span>{effFooterNote ? `${effShopName} — ${effFooterNote}` : effShopName}</span>
                     <span className="text-slate-600">ডিজিটাল হালখাতা সিস্টেম</span>
                   </div>
                 </div>

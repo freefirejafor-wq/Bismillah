@@ -6,11 +6,14 @@ import {
   CalendarClock,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   FileText,
   MessageCircle,
   MessageSquare,
   NotebookPen,
+  Package,
   Pencil,
   Phone,
   Tag,
@@ -23,6 +26,8 @@ import {
   CONSTRUCTION_MATERIALS,
   LABOR_CHARGE_LABEL,
   TRANSPORT_CHARGE_LABEL,
+  buildMaterialBreakdownGroups,
+  extractUserRemarkFromNote,
   formatMaterialSummary,
   getUnitOptionsForMaterial,
   matchesStockCategory,
@@ -42,6 +47,7 @@ import {
   buildWhatsAppReminderUrl,
   formatAmount,
   formatIsoDateDisplay,
+  formatIsoToShortDate,
   formatNumberText,
   formatSerial,
   getAdvanceBalance,
@@ -52,6 +58,9 @@ import {
   getRemainingBalance,
   getTelHref,
   getTodayDateLabel,
+  getTodayIsoDate,
+  getYesterdayIsoDate,
+  parseDateStrToIso,
   parseFlexibleNumber,
   toEnDigits,
 } from '../utils/bengali.ts';
@@ -103,6 +112,7 @@ interface MaterialRowState {
   unit: string;
   rate: string;
   amount: string;
+  detail: string;
   manualAmount: boolean;
 }
 
@@ -120,6 +130,7 @@ function createInitialMaterialRows(
       unit: materialUnits?.[mat.id] || mat.defaultUnit,
       rate: typeof defaultRate === 'number' && defaultRate > 0 ? String(defaultRate) : '',
       amount: '',
+      detail: '',
       manualAmount: false,
     };
   });
@@ -195,13 +206,20 @@ export function CustomerDetailModal({
   const [editTxType, setEditTxType] = useState<TransactionType>('cash');
   const [editTxAmount, setEditTxAmount] = useState('');
   const [editTxDate, setEditTxDate] = useState('');
+  const [editTxIsoDate, setEditTxIsoDate] = useState('');
   const [editTxNote, setEditTxNote] = useState('');
   const [editTxSite, setEditTxSite] = useState('');
   const [editTxMaterial, setEditTxMaterial] = useState('');
   const [editTxQty, setEditTxQty] = useState('');
   const [editTxUnit, setEditTxUnit] = useState('');
   const [editTxRate, setEditTxRate] = useState('');
+  const [editTxError, setEditTxError] = useState<string | null>(null);
   const [savingTxEdit, setSavingTxEdit] = useState(false);
+
+  // Date picker ISO synced with dateStr, plus expandable material groups & history filter
+  const [isoDateInput, setIsoDateInput] = useState<string>(() => getTodayIsoDate());
+  const [expandedMaterial, setExpandedMaterial] = useState<string | null>(null);
+  const [historyFilter, setHistoryFilter] = useState<string>('all');
 
   useEffect(() => {
     if (!customer) return;
@@ -223,6 +241,8 @@ export function CustomerDetailModal({
     setTransportChargeText('');
     setLaborChargeText('');
     setMaterialRows(createInitialMaterialRows(shop.materialRates, materialUnits));
+    const todayIso = getTodayIsoDate();
+    setIsoDateInput(todayIso);
     setDateStr(getTodayDateLabel(fmt));
     setNote('');
     setSendSmsAfterSave(false);
@@ -231,6 +251,9 @@ export function CustomerDetailModal({
     setError(null);
     setConfirmDeleteTxId(null);
     setEditingTxId(null);
+    setEditTxError(null);
+    setExpandedMaterial(null);
+    setHistoryFilter('all');
   }, [customer?.id, fmt]);
 
   useEffect(() => {
@@ -273,38 +296,38 @@ export function CustomerDetailModal({
   }, [transactions, customer]);
 
   const materialBreakdown = useMemo(() => {
-    const map = new Map<
-      string,
-      { label: string; count: number; totalAmount: number; quantities: string[] }
-    >();
-    customerTransactions.forEach((tx) => {
-      if (tx.type !== 'due_added' || !tx.material) return;
-      const key = tx.material.trim();
-      if (!key) return;
-      const existing = map.get(key) ?? { label: key, count: 0, totalAmount: 0, quantities: [] };
-      existing.count += 1;
-      existing.totalAmount += tx.amount;
-      if (tx.quantity) {
-        existing.quantities.push(tx.unit ? `${tx.quantity} ${tx.unit}` : tx.quantity);
-      }
-      map.set(key, existing);
-    });
+    const groups = buildMaterialBreakdownGroups(customerTransactions, (v) =>
+      formatNumberText(v, fmt)
+    );
     const orderIndex = new Map<string, number>(
       CONSTRUCTION_MATERIALS.map((m, idx) => [m.id, idx])
     );
-    return Array.from(map.values()).sort((a, b) => {
-      const idxA = orderIndex.get(a.label) ?? 999;
-      const idxB = orderIndex.get(b.label) ?? 999;
+    return groups.sort((a, b) => {
+      const idxA = orderIndex.get(a.material) ?? 999;
+      const idxB = orderIndex.get(b.material) ?? 999;
       if (idxA !== idxB) return idxA - idxB;
-      return a.label.localeCompare(b.label, 'bn');
+      return b.totalAmount - a.totalAmount;
     });
-  }, [customerTransactions]);
+  }, [customerTransactions, fmt]);
+
+  const filteredTransactions = useMemo(() => {
+    if (historyFilter === 'all') return customerTransactions;
+    if (historyFilter === '__payments__') {
+      return customerTransactions.filter((t) => t.type === 'cash' || t.type === 'bank');
+    }
+    if (historyFilter === '__adjust__') {
+      return customerTransactions.filter((t) => t.type === 'return' || t.type === 'discount');
+    }
+    return customerTransactions.filter(
+      (t) => (t.material?.trim() || 'অন্যান্য বাকি') === historyFilter && t.type === 'due_added'
+    );
+  }, [customerTransactions, historyFilter]);
 
   if (!customer) return null;
 
   const updateMaterialRow = (
     rowId: string,
-    field: 'quantity' | 'unit' | 'rate' | 'amount' | 'customName' | 'stockItemId',
+    field: 'quantity' | 'unit' | 'rate' | 'amount' | 'customName' | 'stockItemId' | 'detail',
     value: string
   ) => {
     setActiveSide('dilam');
@@ -392,6 +415,7 @@ export function CustomerDetailModal({
         row.quantity.trim() !== '' ||
         row.amount.trim() !== '' ||
         row.customName.trim() !== '' ||
+        row.detail.trim() !== '' ||
         row.stockItemId !== ''
     ) ||
     transportChargeText.trim() !== '' ||
@@ -473,6 +497,7 @@ export function CustomerDetailModal({
             const cleanQty = row.quantity.trim().slice(0, 30);
             const cleanUnit = cleanQty ? row.unit.trim().slice(0, 20) : '';
             const cleanRate = row.parsedRate > 0 ? row.parsedRate : 0;
+            const rowCustomDetail = [row.detail.trim(), userNote].filter(Boolean).join(' · ');
 
             const autoDetail = formatMaterialSummary({
               material: row.displayName,
@@ -481,9 +506,9 @@ export function CustomerDetailModal({
               unitPrice: cleanRate,
             });
             const combinedNote =
-              userNote && autoDetail
-                ? `${autoDetail} — ${userNote}`.slice(0, 200)
-                : (userNote || autoDetail).slice(0, 200);
+              rowCustomDetail && autoDetail
+                ? `${autoDetail} — ${rowCustomDetail}`.slice(0, 480)
+                : (rowCustomDetail || autoDetail).slice(0, 480);
 
             payloads.push({
               customer,
@@ -497,7 +522,7 @@ export function CustomerDetailModal({
               unitPrice: cleanRate > 0 ? cleanRate : undefined,
               stockItemId: row.pickedStock?.id,
               skipStockDeduct: !deductStockOnSale,
-              ...(siteInput.trim() ? { siteName: siteInput.trim().slice(0, 100) } : {}),
+              ...(siteInput.trim() ? { siteName: siteInput.trim().slice(0, 80) } : {}),
             });
           });
         } else if (directDilamAmount > 0) {
@@ -506,8 +531,8 @@ export function CustomerDetailModal({
             type: 'due_added',
             amount: directDilamAmount,
             dateStr: finalDateStr,
-            note: userNote.slice(0, 200),
-            ...(siteInput.trim() ? { siteName: siteInput.trim().slice(0, 100) } : {}),
+            note: userNote.slice(0, 480),
+            ...(siteInput.trim() ? { siteName: siteInput.trim().slice(0, 80) } : {}),
           });
         }
 
@@ -517,10 +542,10 @@ export function CustomerDetailModal({
             type: 'due_added',
             amount: transportAmount,
             dateStr: finalDateStr,
-            note: userNote ? `${TRANSPORT_CHARGE_LABEL} — ${userNote}`.slice(0, 200) : TRANSPORT_CHARGE_LABEL,
+            note: userNote ? `${TRANSPORT_CHARGE_LABEL} — ${userNote}`.slice(0, 480) : TRANSPORT_CHARGE_LABEL,
             material: TRANSPORT_CHARGE_LABEL,
             skipStockDeduct: true,
-            ...(siteInput.trim() ? { siteName: siteInput.trim().slice(0, 100) } : {}),
+            ...(siteInput.trim() ? { siteName: siteInput.trim().slice(0, 80) } : {}),
           });
         }
 
@@ -530,10 +555,10 @@ export function CustomerDetailModal({
             type: 'due_added',
             amount: laborAmount,
             dateStr: finalDateStr,
-            note: userNote ? `${LABOR_CHARGE_LABEL} — ${userNote}`.slice(0, 200) : LABOR_CHARGE_LABEL,
+            note: userNote ? `${LABOR_CHARGE_LABEL} — ${userNote}`.slice(0, 480) : LABOR_CHARGE_LABEL,
             material: LABOR_CHARGE_LABEL,
             skipStockDeduct: true,
-            ...(siteInput.trim() ? { siteName: siteInput.trim().slice(0, 100) } : {}),
+            ...(siteInput.trim() ? { siteName: siteInput.trim().slice(0, 80) } : {}),
           });
         }
 
@@ -571,8 +596,8 @@ export function CustomerDetailModal({
             : 'হিসাব ছাড় / মওকুফ';
         const combinedNote =
           userNote && autoReturnSummary
-            ? `${autoReturnSummary} — ${userNote}`.slice(0, 200)
-            : (userNote || autoReturnSummary).slice(0, 200);
+            ? `${autoReturnSummary} — ${userNote}`.slice(0, 480)
+            : (userNote || autoReturnSummary).slice(0, 480);
 
         await onSubmitTransaction({
           customer,
@@ -590,7 +615,7 @@ export function CustomerDetailModal({
                 skipStockDeduct: !restoreStockOnReturn,
               }
             : {}),
-          ...(siteInput.trim() ? { siteName: siteInput.trim().slice(0, 100) } : {}),
+          ...(siteInput.trim() ? { siteName: siteInput.trim().slice(0, 80) } : {}),
         });
         setFeedback(
           `${formatAmount(parsedAmount, fmt)} ৳ (${
@@ -603,9 +628,9 @@ export function CustomerDetailModal({
           type: entryType,
           amount: parsedAmount,
           dateStr: finalDateStr,
-          note: userNote.slice(0, 200),
+          note: userNote.slice(0, 480),
           ...(entryType === 'due_added' && siteInput.trim()
-            ? { siteName: siteInput.trim().slice(0, 100) }
+            ? { siteName: siteInput.trim().slice(0, 80) }
             : {}),
         });
 
@@ -642,7 +667,7 @@ export function CustomerDetailModal({
       setReturnRate('');
       setTransportChargeText('');
       setLaborChargeText('');
-      setMaterialRows(createInitialMaterialRows(shop.materialRates));
+      setMaterialRows(createInitialMaterialRows(shop.materialRates, materialUnits));
       setNote('');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'লেনদেন সেভ করা যায়নি।');
@@ -657,12 +682,14 @@ export function CustomerDetailModal({
     setEditTxType(tx.type);
     setEditTxAmount(String(tx.amount));
     setEditTxDate(tx.dateStr);
-    setEditTxNote(tx.note || '');
+    setEditTxIsoDate(parseDateStrToIso(tx.dateStr) || getTodayIsoDate());
+    setEditTxNote(extractUserRemarkFromNote(tx));
     setEditTxSite(tx.siteName || '');
     setEditTxMaterial(tx.material || '');
     setEditTxQty(tx.quantity || '');
     setEditTxUnit(tx.unit || '');
     setEditTxRate(tx.unitPrice ? String(tx.unitPrice) : '');
+    setEditTxError(null);
     setError(null);
   };
 
@@ -670,32 +697,54 @@ export function CustomerDetailModal({
     if (!onEditTransaction) return;
     const amt = parseFlexibleNumber(editTxAmount);
     if (amt <= 0) {
-      setError('সঠিক টাকার পরিমাণ লিখুন।');
+      setEditTxError('সঠিক টাকার পরিমাণ লিখুন।');
       return;
     }
     setSavingTxEdit(true);
+    setEditTxError(null);
     setError(null);
     try {
+      const cleanMat = editTxMaterial.trim().slice(0, 40);
+      const cleanQty = editTxQty.trim().slice(0, 30);
+      const cleanUnit = editTxUnit.trim().slice(0, 20);
+      const cleanRate = parseFlexibleNumber(editTxRate);
+      const cleanRemark = editTxNote.trim();
+      const autoSummary = cleanMat
+        ? formatMaterialSummary({
+            material: cleanMat,
+            quantity: cleanQty || undefined,
+            unit: cleanQty ? cleanUnit || undefined : undefined,
+            unitPrice: cleanRate > 0 ? cleanRate : undefined,
+          })
+        : '';
+      const finalNote =
+        autoSummary && cleanRemark
+          ? `${autoSummary} — ${cleanRemark}`.slice(0, 480)
+          : (cleanRemark || autoSummary).slice(0, 480);
+
       await onEditTransaction(
         oldTx,
         {
           type: editTxType,
           amount: amt,
           dateStr: editTxDate.trim() || getTodayDateLabel(fmt),
-          note: editTxNote.trim(),
-          material: editTxMaterial.trim() || undefined,
-          quantity: editTxQty.trim() || undefined,
-          unit: editTxUnit.trim() || undefined,
-          unitPrice: parseFlexibleNumber(editTxRate) || undefined,
-          stockItemId: oldTx.stockItemId,
-          siteName: editTxSite.trim() || undefined,
+          note: finalNote,
+          material: cleanMat || undefined,
+          quantity: cleanQty || undefined,
+          unit: cleanUnit || undefined,
+          unitPrice: cleanRate > 0 ? cleanRate : undefined,
+          stockItemId: cleanMat === (oldTx.material || '') ? oldTx.stockItemId : undefined,
+          siteName: editTxSite.trim().slice(0, 80) || undefined,
         },
         customer
       );
       setEditingTxId(null);
+      setEditTxError(null);
       setFeedback('লেনদেনটি আপডেট করা হয়েছে এবং হিসাব সমন্বয় হয়েছে।');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'লেনদেন আপডেট করা যায়নি।');
+      const msg = err instanceof Error ? err.message : 'লেনদেন আপডেট করা যায়নি।';
+      setEditTxError(msg);
+      setError(msg);
     } finally {
       setSavingTxEdit(false);
     }
@@ -1608,6 +1657,22 @@ export function CustomerDetailModal({
                               />
                             </div>
                           )}
+
+                          {/* Per-Material Optional Details Input (shows whenever this material has qty/amount) */}
+                          {(isActiveRow || isIncomplete || row.detail.trim() !== '') && (
+                            <div className="mt-1.5 pl-3.5">
+                              <input
+                                type="text"
+                                value={row.detail}
+                                onChange={(e) =>
+                                  updateMaterialRow(preset.id, 'detail', e.target.value)
+                                }
+                                placeholder={`${preset.label}-এর আলাদা বিস্তারিত (যেমন: গ্রেড/মান, গাড়ি নং, কে নিলো...)`}
+                                maxLength={200}
+                                className="w-full px-2.5 py-1.5 text-[11px] bg-white/90 border border-rose-200/80 rounded-xl placeholder:text-slate-400 text-slate-800 focus:outline-none focus:border-[var(--accent-600)]"
+                              />
+                            </div>
+                          )}
                         </div>
                       );
                     })}
@@ -1700,83 +1765,142 @@ export function CustomerDetailModal({
                     value={siteInput}
                     onChange={(e) => setSiteInput(e.target.value)}
                     placeholder="প্রজেক্ট / সাইট / রাজমিস্ত্রির নাম (ঐচ্ছিক)"
-                    maxLength={100}
+                    maxLength={80}
                     className="w-full text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 bg-transparent focus:outline-none"
                   />
                 </div>
               )}
 
-              {/* Floating-Label "বিবরণ" Glass Input Box */}
+              {/* Spacious Multi-Line "বিস্তারিত / বিবরণ" Input Box */}
               <div className="space-y-1">
-                <label className="block text-[11px] font-bold accent-text pl-1">বিবরণ</label>
-                <div className="flex items-center gap-2.5 px-3.5 py-3 glass-input focus-within:border-[var(--accent-600)] rounded-2xl">
-                  <NotebookPen className="w-4 h-4 text-slate-400 shrink-0" />
-                  <input
-                    type="text"
+                <div className="flex items-center justify-between px-1">
+                  <label className="block text-[11px] font-bold accent-text">
+                    বিস্তারিত / বিবরণ
+                  </label>
+                  <span className="text-[10px] text-slate-400 font-mono-num">
+                    {formatNumberText(note.length, fmt)}/{formatNumberText(450, fmt)}
+                  </span>
+                </div>
+                <div className="flex items-start gap-2.5 px-3.5 py-2.5 glass-input focus-within:border-[var(--accent-600)] rounded-2xl">
+                  <NotebookPen className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+                  <textarea
+                    rows={2}
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
                     placeholder={
                       activeSide === 'dilam'
-                        ? 'যেমন: ১নং ইট, ট্রাক ভাড়াসহ...'
+                        ? 'বিস্তারিত লিখুন: যেমন — ১নং ইট, ড্রাইভার রফিক, ট্রাক ভাড়াসহ, মাল রিসিভ করলো...'
                         : activeSide === 'adjust'
                         ? adjustType === 'return'
-                          ? 'যেমন: অবশিষ্ট রড/সিমেন্ট ফেরত...'
-                          : 'যেমন: চূড়ান্ত হিসাব ছাড়...'
-                        : 'যেমন: হালখাতা নগদ জমা বা বিকাশ নং...'
+                          ? 'বিস্তারিত লিখুন: যেমন — অবশিষ্ট সিমেন্ট/রড ফেরত...'
+                          : 'বিস্তারিত লিখুন: যেমন — চূড়ান্ত হিসাব ছাড়...'
+                        : 'বিস্তারিত লিখুন: যেমন — নগদ জমা / বিকাশ ট্রানজেকশন নং / কে টাকা দিয়েছে...'
                     }
-                    maxLength={140}
-                    className="w-full text-sm text-slate-900 placeholder:text-slate-400 bg-transparent focus:outline-none"
+                    maxLength={450}
+                    className="w-full text-sm text-slate-900 placeholder:text-slate-400 bg-transparent focus:outline-none resize-y leading-relaxed"
                   />
                 </div>
               </div>
 
-              {/* Compact Row: তারিখ + SMS মেসেজ Toggle */}
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowDateInput((v) => !v)}
-                  className="px-3.5 py-2 glass-btn-frosted rounded-full text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer font-mono-num"
-                >
-                  <Calendar className="w-3.5 h-3.5 accent-text" />
-                  <span>{dateStr || getTodayDateLabel(fmt)}</span>
-                </button>
-
-                {customer.mobile && (
-                  <button
-                    type="button"
-                    onClick={() => setSendSmsAfterSave((prev) => !prev)}
-                    className="px-3.5 py-1.5 glass-btn-frosted rounded-full text-xs font-semibold text-slate-700 inline-flex items-center gap-2.5 cursor-pointer"
-                  >
-                    <span>টালি-মেসেজ (SMS)</span>
-                    <span
-                      className={`w-9 h-5 rounded-full relative transition-colors ${
-                        sendSmsAfterSave ? 'bg-[var(--accent-700)]' : 'bg-slate-300'
+              {/* Date Picker Row (Calendar + Quick আজ/গতকাল + SMS Toggle) */}
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <label className="px-3 py-1.5 glass-btn-frosted rounded-full text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 cursor-pointer font-mono-num">
+                      <Calendar className="w-3.5 h-3.5 accent-text shrink-0" />
+                      <input
+                        type="date"
+                        value={isoDateInput}
+                        onChange={(e) => {
+                          const iso = e.target.value;
+                          setIsoDateInput(iso);
+                          if (iso) setDateStr(formatIsoToShortDate(iso, fmt));
+                        }}
+                        aria-label="তারিখ বাছুন"
+                        className="bg-transparent text-xs font-bold text-slate-800 focus:outline-none cursor-pointer"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const iso = getTodayIsoDate();
+                        setIsoDateInput(iso);
+                        setDateStr(formatIsoToShortDate(iso, fmt));
+                      }}
+                      className={`px-2.5 py-1.5 rounded-full text-[11px] font-bold cursor-pointer border transition-colors ${
+                        isoDateInput === getTodayIsoDate()
+                          ? 'bg-slate-800 text-white border-slate-800'
+                          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                       }`}
                     >
+                      আজ
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const iso = getYesterdayIsoDate();
+                        setIsoDateInput(iso);
+                        setDateStr(formatIsoToShortDate(iso, fmt));
+                      }}
+                      className={`px-2.5 py-1.5 rounded-full text-[11px] font-bold cursor-pointer border transition-colors ${
+                        isoDateInput === getYesterdayIsoDate()
+                          ? 'bg-slate-800 text-white border-slate-800'
+                          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      গতকাল
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowDateInput((v) => !v)}
+                      className="px-2 py-1 text-[11px] font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
+                    >
+                      {showDateInput ? 'লুকান' : 'হাতে লিখুন'}
+                    </button>
+                  </div>
+
+                  {customer.mobile && (
+                    <button
+                      type="button"
+                      onClick={() => setSendSmsAfterSave((prev) => !prev)}
+                      className="px-3.5 py-1.5 glass-btn-frosted rounded-full text-xs font-semibold text-slate-700 inline-flex items-center gap-2.5 cursor-pointer"
+                    >
+                      <span>টালি-মেসেজ (SMS)</span>
                       <span
-                        className={`w-4 h-4 rounded-full bg-white shadow-sm absolute top-0.5 transition-all ${
-                          sendSmsAfterSave ? 'left-4.5' : 'left-0.5'
+                        className={`w-9 h-5 rounded-full relative transition-colors ${
+                          sendSmsAfterSave ? 'bg-[var(--accent-700)]' : 'bg-slate-300'
                         }`}
-                      />
-                    </span>
-                  </button>
+                      >
+                        <span
+                          className={`w-4 h-4 rounded-full bg-white shadow-sm absolute top-0.5 transition-all ${
+                            sendSmsAfterSave ? 'left-4.5' : 'left-0.5'
+                          }`}
+                        />
+                      </span>
+                    </button>
+                  )}
+                </div>
+
+                {showDateInput && (
+                  <div className="flex items-center gap-2">
+                    <label className="text-xs font-semibold text-slate-600 whitespace-nowrap">
+                      কাস্টম তারিখ:
+                    </label>
+                    <input
+                      type="text"
+                      value={dateStr}
+                      onChange={(e) => {
+                        setDateStr(e.target.value);
+                        const parsedIso = parseDateStrToIso(e.target.value);
+                        if (parsedIso) setIsoDateInput(parsedIso);
+                      }}
+                      placeholder="যেমন: ০৮.১২.২৬"
+                      maxLength={40}
+                      className="flex-1 px-3 py-1.5 text-xs glass-input rounded-xl focus:outline-none focus:border-[var(--accent-600)] font-mono-num"
+                    />
+                  </div>
                 )}
               </div>
-
-              {showDateInput && (
-                <div className="flex items-center gap-2">
-                  <label className="text-xs font-semibold text-slate-600 whitespace-nowrap">
-                    তারিখ বদলান:
-                  </label>
-                  <input
-                    type="text"
-                    value={dateStr}
-                    onChange={(e) => setDateStr(e.target.value)}
-                    maxLength={40}
-                    className="flex-1 px-3 py-1.5 text-xs glass-input rounded-xl focus:outline-none focus:border-[var(--accent-600)] font-mono-num"
-                  />
-                </div>
-              )}
 
               {/* Live Additive Preview Bar */}
               <div className="bg-slate-50/90 border border-dashed border-slate-300 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 text-xs">
@@ -1890,53 +2014,129 @@ export function CustomerDetailModal({
             </form>
           )}
 
-          {/* Serial Material-Wise Summary */}
+          {/* Expandable Material-Wise Separate Breakdown (ইট, সিমেন্ট, বালু, রড আলাদা হিসাব) */}
           {materialBreakdown.length > 0 && (
             <div className="p-5 space-y-2.5">
-              <h3 className="text-xs font-bold text-slate-600">
-                মালামাল অনুযায়ী মোট হিসাব (সিরিয়াল)
-              </h3>
-              <div className="border border-slate-200/85 rounded-2xl overflow-hidden divide-y divide-slate-200/70 bg-white/80">
-                <div className="grid grid-cols-[1.2fr_1.4fr_auto] gap-2 px-3.5 py-2 bg-slate-50/90 text-[11px] font-bold text-slate-600">
-                  <span>মালামাল</span>
-                  <span>মোট পরিমাণ</span>
-                  <span className="text-right">মোট টাকা</span>
-                </div>
-                {materialBreakdown.map((item, idx) => (
-                  <div
-                    key={item.label}
-                    className="grid grid-cols-[1.2fr_1.4fr_auto] gap-2 px-3.5 py-2.5 items-center"
-                  >
-                    <div className="flex items-baseline gap-1.5 min-w-0">
-                      <span className="text-xs text-slate-400 font-mono-num shrink-0">
-                        {formatNumberText(idx + 1, fmt)}.
-                      </span>
-                      <span className="text-sm font-bold text-slate-900 truncate">{item.label}</span>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-bold text-slate-700 inline-flex items-center gap-1.5">
+                  <Package className="w-3.5 h-3.5 accent-text" />
+                  <span>মালামাল অনুযায়ী আলাদা হিসাব ({formatNumberText(materialBreakdown.length, fmt)}টি খাত)</span>
+                </h3>
+                <span className="text-[10px] text-slate-400 font-medium">
+                  ট্যাপ করে বিস্তারিত দেখুন
+                </span>
+              </div>
+              <div className="border border-slate-200/85 rounded-2xl overflow-hidden divide-y divide-slate-200/70 bg-white/85">
+                {materialBreakdown.map((item, idx) => {
+                  const isOpen = expandedMaterial === item.material;
+                  return (
+                    <div key={item.material}>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedMaterial((prev) =>
+                            prev === item.material ? null : item.material
+                          )
+                        }
+                        className="w-full px-3.5 py-3 flex items-center justify-between gap-2 hover:bg-slate-50/90 transition-colors text-left cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="w-6 h-6 rounded-lg bg-rose-50 text-[var(--accent-700)] text-[11px] font-bold font-mono-num flex items-center justify-center shrink-0">
+                            {formatNumberText(idx + 1, fmt)}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold text-slate-900 truncate">
+                              {item.material}
+                            </p>
+                            <p className="text-[11px] text-slate-600 font-mono-num">
+                              {item.quantitySummary
+                                ? `মোট ${item.quantitySummary}`
+                                : 'পরিমাণ উল্লেখ নেই'}{' '}
+                              · {formatNumberText(item.count, fmt)} বার
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="text-sm font-bold accent-text font-mono-num whitespace-nowrap">
+                            ৳ {formatAmount(item.totalAmount, fmt)}
+                          </span>
+                          {isOpen ? (
+                            <ChevronUp className="w-4 h-4 text-slate-400" />
+                          ) : (
+                            <ChevronDown className="w-4 h-4 text-slate-400" />
+                          )}
+                        </div>
+                      </button>
+
+                      {isOpen && (
+                        <div className="px-3.5 pb-3 pt-1 bg-slate-50/85 border-t border-slate-200/70 space-y-1.5">
+                          {item.entries.map((entry) => {
+                            const remark = extractUserRemarkFromNote(entry);
+                            return (
+                              <div
+                                key={entry.id}
+                                className="px-3 py-2 rounded-xl bg-white border border-slate-200/80 flex items-start justify-between gap-2 text-xs"
+                              >
+                                <div className="min-w-0 space-y-0.5">
+                                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                    <span className="font-bold text-slate-700 font-mono-num">
+                                      {formatNumberText(entry.dateStr, fmt)}
+                                    </span>
+                                    {entry.quantity && (
+                                      <span className="px-1.5 py-0.5 rounded-md bg-rose-50 text-rose-800 font-semibold font-mono-num text-[11px]">
+                                        {formatNumberText(entry.quantity, fmt)} {entry.unit || ''}
+                                        {entry.unitPrice
+                                          ? ` × ৳${formatAmount(entry.unitPrice, fmt)}`
+                                          : ''}
+                                      </span>
+                                    )}
+                                    {entry.siteName && (
+                                      <span className="px-1.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 font-semibold text-[10px]">
+                                        {entry.siteName}
+                                      </span>
+                                    )}
+                                  </div>
+                                  {remark && (
+                                    <p className="text-[11px] text-slate-600 leading-snug">
+                                      বিস্তারিত: {remark}
+                                    </p>
+                                  )}
+                                </div>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  <span className="font-bold accent-text font-mono-num">
+                                    ৳ {formatAmount(entry.amount, fmt)}
+                                  </span>
+                                  {!isClosed && onEditTransaction && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setHistoryFilter(item.material);
+                                        startEditTx(entry);
+                                      }}
+                                      title="এডিট করুন"
+                                      className="p-1 text-slate-400 hover:text-amber-700 hover:bg-amber-50 rounded-md cursor-pointer"
+                                    >
+                                      <Pencil className="w-3 h-3" />
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
-                    <div className="min-w-0">
-                      <p className="text-xs text-slate-700 truncate font-mono-num">
-                        {item.quantities.length > 0
-                          ? formatNumberText(item.quantities.join(', '), fmt)
-                          : '—'}
-                      </p>
-                      <p className="text-[10px] text-slate-500 font-mono-num">
-                        {formatNumberText(item.count, fmt)} বার
-                      </p>
-                    </div>
-                    <span className="text-sm font-bold accent-text font-mono-num text-right whitespace-nowrap">
-                      ৳ {formatAmount(item.totalAmount, fmt)}
-                    </span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
 
           {/* Transaction History */}
           <div className="p-5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-xs font-bold text-slate-600">
-                লেনদেন তালিকা ({formatNumberText(customerTransactions.length, fmt)}টি)
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-bold text-slate-700">
+                লেনদেন তালিকা ({formatNumberText(filteredTransactions.length, fmt)}টি)
               </h3>
               {customer.notes && (
                 <span className="text-xs text-amber-800 font-medium">
@@ -1945,14 +2145,59 @@ export function CustomerDetailModal({
               )}
             </div>
 
-            {customerTransactions.length === 0 ? (
+            {/* Quick Material / Type Filter Chips */}
+            {customerTransactions.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setHistoryFilter('all')}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer border transition-colors ${
+                    historyFilter === 'all'
+                      ? 'bg-slate-800 text-white border-slate-800'
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  সব ({formatNumberText(customerTransactions.length, fmt)})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setHistoryFilter('__payments__')}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer border transition-colors ${
+                    historyFilter === '__payments__'
+                      ? 'bg-emerald-600 text-white border-emerald-600'
+                      : 'bg-emerald-50/70 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                  }`}
+                >
+                  জমা
+                </button>
+                {materialBreakdown.map((grp) => (
+                  <button
+                    key={grp.material}
+                    type="button"
+                    onClick={() => setHistoryFilter(grp.material)}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer border transition-colors ${
+                      historyFilter === grp.material
+                        ? 'bg-[var(--accent-700)] text-white border-[var(--accent-700)]'
+                        : 'bg-rose-50/70 text-rose-800 border-rose-200 hover:bg-rose-100'
+                    }`}
+                  >
+                    {grp.material} ({formatNumberText(grp.count, fmt)})
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {filteredTransactions.length === 0 ? (
               <div className="py-7 text-center text-xs sm:text-sm text-slate-500 border border-dashed border-slate-300 rounded-2xl bg-slate-50/70">
-                বেচার সময় “দিলাম/বেচা” ঘরে লিখুন, অথবা আদায়ের সময় “পেলাম” ঘরে লিখুন।
+                {customerTransactions.length === 0
+                  ? 'বেচার সময় “দিলাম/বেচা” ঘরে লিখুন, অথবা আদায়ের সময় “পেলাম” ঘরে লিখুন।'
+                  : 'এই ফিল্টারে কোনো লেনদেন পাওয়া যায়নি।'}
               </div>
             ) : (
               <div className="divide-y divide-slate-200/75 border border-slate-200/85 rounded-2xl overflow-hidden bg-white/80">
-                {customerTransactions.map((tx) => {
+                {filteredTransactions.map((tx) => {
                   const matText = formatMaterialSummary(tx);
+                  const remarkText = extractUserRemarkFromNote(tx);
                   const isDue = tx.type === 'due_added';
                   const isCash = tx.type === 'cash';
                   const isReturn = tx.type === 'return';
@@ -1960,107 +2205,248 @@ export function CustomerDetailModal({
                   const isEditingThis = editingTxId === tx.id;
 
                   if (isEditingThis) {
+                    const knownMaterialNames = [
+                      ...CONSTRUCTION_MATERIALS.map((m) => m.id),
+                      TRANSPORT_CHARGE_LABEL,
+                      LABOR_CHARGE_LABEL,
+                    ];
+                    const isCustomMaterial =
+                      editTxMaterial.trim() !== '' &&
+                      !knownMaterialNames.includes(editTxMaterial.trim());
+
                     return (
-                      <div key={tx.id} className="p-3.5 bg-amber-50/75 space-y-2.5">
-                        <div className="grid grid-cols-3 gap-2">
-                          <select
-                            value={editTxType}
-                            onChange={(e) => setEditTxType(e.target.value as TransactionType)}
-                            className="px-2 py-1.5 text-xs font-bold glass-input rounded-xl focus:outline-none"
+                      <div key={tx.id} className="p-3.5 bg-amber-50/85 space-y-2.5 border-l-4 border-amber-500">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-bold text-amber-900">
+                            লেনদেন সংশোধন করুন
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingTxId(null);
+                              setEditTxError(null);
+                            }}
+                            className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
                           >
-                            <option value="due_added">দিলাম / বাকি</option>
-                            <option value="cash">নগদ পেলাম</option>
-                            <option value="bank">ব্যাংক/বিকাশ</option>
-                            <option value="return">মাল ফেরত</option>
-                            <option value="discount">ছাড়/মওকুফ</option>
-                          </select>
-                          <input
-                            type="text"
-                            inputMode="decimal"
-                            value={editTxAmount}
-                            onChange={(e) => setEditTxAmount(e.target.value)}
-                            placeholder="টাকা"
-                            className="px-2.5 py-1.5 text-xs font-bold glass-input rounded-xl font-mono-num focus:outline-none"
-                          />
-                          <input
-                            type="text"
-                            value={editTxDate}
-                            onChange={(e) => setEditTxDate(e.target.value)}
-                            placeholder="তারিখ"
-                            className="px-2.5 py-1.5 text-xs glass-input rounded-xl font-mono-num focus:outline-none"
-                          />
+                            বন্ধ করুন
+                          </button>
                         </div>
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                          <input
-                            type="text"
-                            value={editTxMaterial}
-                            onChange={(e) => setEditTxMaterial(e.target.value)}
-                            placeholder="মালামাল (ঐচ্ছিক)"
-                            className="px-2.5 py-1.5 text-xs glass-input rounded-xl focus:outline-none"
-                          />
-                          <input
-                            type="text"
-                            value={editTxQty}
-                            onChange={(e) => setEditTxQty(e.target.value)}
-                            placeholder="পরিমাণ"
-                            className="px-2.5 py-1.5 text-xs glass-input rounded-xl font-mono-num focus:outline-none"
-                          />
-                          <select
-                            value={editTxUnit}
-                            onChange={(e) => setEditTxUnit(e.target.value)}
-                            aria-label="একক"
-                            className="px-2 py-1.5 text-xs font-semibold glass-input rounded-xl focus:outline-none"
-                          >
-                            <option value="">একক</option>
-                            {getUnitOptionsForMaterial(editTxMaterial, editTxUnit).map((u) => (
-                              <option key={u} value={u}>
-                                {u}
-                              </option>
-                            ))}
-                          </select>
-                          <input
-                            type="text"
-                            inputMode="decimal"
-                            value={editTxRate}
-                            onChange={(e) => setEditTxRate(e.target.value)}
-                            placeholder="দর (৳)"
-                            className="px-2.5 py-1.5 text-xs glass-input rounded-xl font-mono-num focus:outline-none"
-                          />
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          <div>
+                            <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                              ধরন
+                            </label>
+                            <select
+                              value={editTxType}
+                              onChange={(e) => setEditTxType(e.target.value as TransactionType)}
+                              className="w-full px-2.5 py-1.5 text-xs font-bold glass-input rounded-xl focus:outline-none"
+                            >
+                              <option value="due_added">দিলাম / বাকি</option>
+                              <option value="cash">নগদ পেলাম</option>
+                              <option value="bank">ব্যাংক/বিকাশ</option>
+                              <option value="return">মাল ফেরত</option>
+                              <option value="discount">ছাড়/মওকুফ</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                              মোট টাকা (৳)
+                            </label>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              value={editTxAmount}
+                              onChange={(e) => setEditTxAmount(e.target.value)}
+                              placeholder="টাকা"
+                              className="w-full px-2.5 py-1.5 text-xs font-bold glass-input rounded-xl font-mono-num focus:outline-none"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                              তারিখ (ক্যালেন্ডার)
+                            </label>
+                            <div className="flex items-center gap-1">
+                              <input
+                                type="date"
+                                value={editTxIsoDate}
+                                onChange={(e) => {
+                                  const iso = e.target.value;
+                                  setEditTxIsoDate(iso);
+                                  if (iso) setEditTxDate(formatIsoToShortDate(iso, fmt));
+                                }}
+                                aria-label="তারিখ বাছুন"
+                                className="flex-1 min-w-0 px-2 py-1.5 text-xs glass-input rounded-xl font-mono-num focus:outline-none"
+                              />
+                            </div>
+                          </div>
                         </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          <input
-                            type="text"
-                            value={editTxSite}
-                            onChange={(e) => setEditTxSite(e.target.value)}
-                            placeholder="প্রজেক্ট / সাইট (ঐচ্ছিক)"
-                            className="px-2.5 py-1.5 text-xs glass-input rounded-xl focus:outline-none"
-                          />
-                          <input
-                            type="text"
+
+                        {(editTxType === 'due_added' || editTxType === 'return') && (
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                            <div>
+                              <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                                মালামাল
+                              </label>
+                              <select
+                                value={isCustomMaterial ? '__custom__' : editTxMaterial}
+                                onChange={(e) => {
+                                  const v = e.target.value;
+                                  if (v === '__custom__') {
+                                    setEditTxMaterial('');
+                                  } else {
+                                    setEditTxMaterial(v);
+                                    const preset = CONSTRUCTION_MATERIALS.find((m) => m.id === v);
+                                    if (preset && !editTxUnit) {
+                                      setEditTxUnit(materialUnits?.[v] || preset.defaultUnit);
+                                    }
+                                  }
+                                }}
+                                className="w-full px-2 py-1.5 text-xs font-semibold glass-input rounded-xl focus:outline-none"
+                              >
+                                <option value="">মালামাল বাছুন</option>
+                                {CONSTRUCTION_MATERIALS.map((m) => (
+                                  <option key={m.id} value={m.id}>
+                                    {m.label}
+                                  </option>
+                                ))}
+                                <option value={TRANSPORT_CHARGE_LABEL}>{TRANSPORT_CHARGE_LABEL}</option>
+                                <option value={LABOR_CHARGE_LABEL}>{LABOR_CHARGE_LABEL}</option>
+                                {isCustomMaterial && (
+                                  <option value="__custom__">{editTxMaterial} (কাস্টম)</option>
+                                )}
+                              </select>
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                                পরিমাণ
+                              </label>
+                              <input
+                                type="text"
+                                inputMode="decimal"
+                                value={editTxQty}
+                                onChange={(e) => {
+                                  const q = e.target.value;
+                                  setEditTxQty(q);
+                                  const qNum = Number(toEnDigits(q).replace(/[^\d.]/g, ''));
+                                  const rNum = Number(toEnDigits(editTxRate).replace(/[^\d.]/g, ''));
+                                  if (Number.isFinite(qNum) && qNum > 0 && Number.isFinite(rNum) && rNum > 0) {
+                                    setEditTxAmount(String(Math.round(qNum * rNum)));
+                                  }
+                                }}
+                                placeholder="পরিমাণ"
+                                className="w-full px-2.5 py-1.5 text-xs glass-input rounded-xl font-mono-num focus:outline-none"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                                একক
+                              </label>
+                              <select
+                                value={editTxUnit}
+                                onChange={(e) => setEditTxUnit(e.target.value)}
+                                aria-label="একক"
+                                className="w-full px-2 py-1.5 text-xs font-semibold glass-input rounded-xl focus:outline-none"
+                              >
+                                <option value="">একক</option>
+                                {getUnitOptionsForMaterial(editTxMaterial, editTxUnit).map((u) => (
+                                  <option key={u} value={u}>
+                                    {u}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                                দর (৳)
+                              </label>
+                              <input
+                                type="text"
+                                inputMode="decimal"
+                                value={editTxRate}
+                                onChange={(e) => {
+                                  const r = e.target.value;
+                                  setEditTxRate(r);
+                                  const qNum = Number(toEnDigits(editTxQty).replace(/[^\d.]/g, ''));
+                                  const rNum = Number(toEnDigits(r).replace(/[^\d.]/g, ''));
+                                  if (Number.isFinite(qNum) && qNum > 0 && Number.isFinite(rNum) && rNum > 0) {
+                                    setEditTxAmount(String(Math.round(qNum * rNum)));
+                                  }
+                                }}
+                                placeholder="দর (৳)"
+                                className="w-full px-2.5 py-1.5 text-xs glass-input rounded-xl font-mono-num focus:outline-none"
+                              />
+                            </div>
+                          </div>
+                        )}
+
+                        {(editTxType === 'due_added' || editTxType === 'return') && (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <input
+                              type="text"
+                              value={editTxMaterial}
+                              onChange={(e) => setEditTxMaterial(e.target.value)}
+                              placeholder="অথবা মালামালের কাস্টম নাম লিখুন (যেমন: শাহ সিমেন্ট)"
+                              maxLength={40}
+                              className="px-2.5 py-1.5 text-xs glass-input rounded-xl focus:outline-none"
+                            />
+                            <input
+                              type="text"
+                              value={editTxSite}
+                              onChange={(e) => setEditTxSite(e.target.value)}
+                              placeholder="প্রজেক্ট / সাইট (ঐচ্ছিক)"
+                              maxLength={80}
+                              className="px-2.5 py-1.5 text-xs glass-input rounded-xl focus:outline-none"
+                            />
+                          </div>
+                        )}
+
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                            বিস্তারিত / বিবরণ
+                          </label>
+                          <textarea
+                            rows={2}
                             value={editTxNote}
                             onChange={(e) => setEditTxNote(e.target.value)}
-                            placeholder="বিবরণ / নোট"
-                            className="px-2.5 py-1.5 text-xs glass-input rounded-xl focus:outline-none"
+                            placeholder="বিস্তারিত বিবরণ লিখুন (যেমন: ড্রাইভারের নাম, গ্রেড, রিসিভকারী...)"
+                            maxLength={400}
+                            className="w-full px-2.5 py-1.5 text-xs glass-input rounded-xl focus:outline-none resize-y"
                           />
                         </div>
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setEditingTxId(null)}
-                            className="px-3 py-1 text-xs font-semibold text-slate-700 glass-btn-frosted rounded-full inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            <X className="w-3 h-3" />
-                            <span>বাতিল</span>
-                          </button>
-                          <button
-                            type="button"
-                            disabled={savingTxEdit}
-                            onClick={() => void handleSaveEditTx(tx)}
-                            className="px-3 py-1 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-full inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                          >
-                            <Check className="w-3 h-3" />
-                            <span>{savingTxEdit ? 'সেভ হচ্ছে...' : 'আপডেট'}</span>
-                          </button>
+
+                        {editTxError && (
+                          <div className="p-2 bg-rose-50 border border-rose-200 rounded-xl text-[11px] font-bold text-rose-700">
+                            {editTxError}
+                          </div>
+                        )}
+
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] text-slate-500 font-mono-num">
+                            তারিখ দেখাবে: {editTxDate || getTodayDateLabel(fmt)}
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingTxId(null);
+                                setEditTxError(null);
+                              }}
+                              className="px-3 py-1.5 text-xs font-semibold text-slate-700 glass-btn-frosted rounded-full inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <X className="w-3 h-3" />
+                              <span>বাতিল</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={savingTxEdit}
+                              onClick={() => void handleSaveEditTx(tx)}
+                              className="px-3.5 py-1.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-full inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                            >
+                              <Check className="w-3 h-3" />
+                              <span>{savingTxEdit ? 'সেভ হচ্ছে...' : 'আপডেট সেভ করুন'}</span>
+                            </button>
+                          </div>
                         </div>
                       </div>
                     );
@@ -2069,9 +2455,9 @@ export function CustomerDetailModal({
                   return (
                     <div
                       key={tx.id}
-                      className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/90 transition-colors"
+                      className="px-4 py-3 flex items-start justify-between gap-3 hover:bg-slate-50/90 transition-colors"
                     >
-                      <div className="min-w-0 space-y-0.5">
+                      <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
                           <span
                             className={`font-bold ${
@@ -2100,6 +2486,12 @@ export function CustomerDetailModal({
                               ? 'ছাড় / মওকুফ'
                               : 'ব্যাংক / বিকাশে পেলাম'}
                           </span>
+                          {tx.quantity && (
+                            <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold font-mono-num text-[10px]">
+                              {formatNumberText(tx.quantity, fmt)} {tx.unit || ''}
+                              {tx.unitPrice ? ` × ৳${formatAmount(tx.unitPrice, fmt)}` : ''}
+                            </span>
+                          )}
                           {tx.siteName && (
                             <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-800 border border-indigo-200">
                               {tx.siteName}
@@ -2112,9 +2504,9 @@ export function CustomerDetailModal({
                             {formatNumberText(tx.dateStr, fmt)}
                           </span>
                         </div>
-                        {(tx.note || matText) && (
-                          <p className="text-xs text-slate-600 leading-snug">
-                            {tx.note || formatNumberText(matText, fmt)}
+                        {(remarkText || (!tx.quantity && matText)) && (
+                          <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line">
+                            {remarkText || formatNumberText(matText, fmt)}
                           </p>
                         )}
                       </div>

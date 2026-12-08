@@ -171,7 +171,7 @@
         "notes": {
           "type": "string",
           "minLength": 0,
-          "maxLength": 300
+          "maxLength": 500
         },
         "promiseDate": {
           "type": "string",
@@ -244,7 +244,7 @@
         "note": {
           "type": "string",
           "minLength": 0,
-          "maxLength": 200
+          "maxLength": 500
         },
         "material": {
           "type": "string",
@@ -725,13 +725,19 @@
       "properties": {
         "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "orderNo": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "customerId": { "type": "string", "minLength": 0, "maxLength": 128 },
         "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "customerMobile": { "type": "string", "minLength": 0, "maxLength": 30 },
+        "customerAddress": { "type": "string", "minLength": 0, "maxLength": 160 },
         "deliveryIsoDate": { "type": "string", "maxLength": 20 },
         "items": { "type": "array" },
         "totalAmount": { "type": "number" },
         "advancePaid": { "type": "number" },
         "status": { "type": "string", "enum": ["pending", "dispatched", "delivered", "cancelled"] },
-        "createdIsoDate": { "type": "string", "maxLength": 20 }
+        "vehicleInfo": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "note": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "createdIsoDate": { "type": "string", "maxLength": 20 },
+        "convertedMemoNo": { "type": "string", "minLength": 0, "maxLength": 40 }
       },
       "required": ["ownerId", "orderNo", "customerName", "deliveryIsoDate", "items", "totalAmount", "advancePaid", "status", "createdIsoDate"]
     },
@@ -743,10 +749,14 @@
         "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "quoteNo": { "type": "string", "minLength": 1, "maxLength": 40 },
         "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "customerMobile": { "type": "string", "minLength": 0, "maxLength": 30 },
+        "customerAddress": { "type": "string", "minLength": 0, "maxLength": 160 },
         "dateStr": { "type": "string", "maxLength": 40 },
         "isoDate": { "type": "string", "maxLength": 20 },
+        "validDays": { "type": "number" },
         "items": { "type": "array" },
-        "totalAmount": { "type": "number" }
+        "totalAmount": { "type": "number" },
+        "note": { "type": "string", "minLength": 0, "maxLength": 500 }
       },
       "required": ["ownerId", "quoteNo", "customerName", "dateStr", "isoDate", "items", "totalAmount"]
     },
@@ -759,7 +769,9 @@
         "name": { "type": "string", "minLength": 1, "maxLength": 100 },
         "role": { "type": "string", "maxLength": 60 },
         "mobile": { "type": "string", "maxLength": 30 },
-        "dailyWage": { "type": "number" }
+        "dailyWage": { "type": "number" },
+        "salaryType": { "type": "string", "enum": ["monthly", "daily"] },
+        "monthlySalary": { "type": "number" }
       },
       "required": ["ownerId", "name", "role", "mobile", "dailyWage"]
     },
@@ -775,7 +787,9 @@
         "status": { "type": "string", "enum": ["present", "half", "absent"] },
         "wageAmount": { "type": "number" },
         "advancePaid": { "type": "number" },
-        "note": { "type": "string", "maxLength": 200 }
+        "note": { "type": "string", "maxLength": 300 },
+        "syncedToExpense": { "type": "boolean" },
+        "entryType": { "type": "string", "enum": ["attendance", "payment"] }
       },
       "required": ["ownerId", "staffId", "staffName", "isoDate", "status", "wageAmount", "advancePaid", "note"]
     },

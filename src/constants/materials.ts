@@ -213,3 +213,149 @@ export function getCashMemoItemDescription(tx: {
 
   return rawNote || 'বাকি';
 }
+
+/**
+ * Extracts only the user-written custom remark from a transaction note,
+ * stripping auto-generated "material · qty · দর X৳" prefixes so editing
+ * a transaction never duplicates or leaves stale material metadata.
+ */
+export function extractUserRemarkFromNote(tx: {
+  material?: string;
+  quantity?: string;
+  unit?: string;
+  unitPrice?: number;
+  note?: string;
+}): string {
+  const rawNote = (tx.note || '').trim();
+  if (!rawNote) return '';
+  const mat = (tx.material || '').trim();
+  if (!mat) return rawNote;
+
+  const autoDetail = formatMaterialSummary(tx).trim();
+  if (autoDetail && rawNote === autoDetail) return '';
+  if (autoDetail && rawNote.startsWith(`${autoDetail} — `)) {
+    return rawNote.slice(`${autoDetail} — `.length).trim();
+  }
+  if (rawNote.startsWith(`${mat} · `)) {
+    const dashIdx = rawNote.indexOf(' — ');
+    return dashIdx !== -1 ? rawNote.slice(dashIdx + 3).trim() : '';
+  }
+  if (rawNote === mat) return '';
+  return rawNote;
+}
+
+export interface MaterialBreakdownGroup<T extends {
+  id?: string;
+  type: string;
+  amount: number;
+  material?: string;
+  quantity?: string;
+  unit?: string;
+  unitPrice?: number;
+  dateStr?: string;
+  note?: string;
+}> {
+  material: string;
+  totalAmount: number;
+  count: number;
+  quantitySummary: string;
+  unitTotals: Array<{ unit: string; total: number }>;
+  entries: T[];
+}
+
+function parseQtyNumber(qty?: string): number {
+  if (!qty) return 0;
+  const bnToEn = qty.replace(/[০-৯]/g, (ch) => String('০১২৩৪৫৬৭৮৯'.indexOf(ch)));
+  const m = bnToEn.replace(/,/g, '').match(/\d+(\.\d+)?/);
+  if (!m) return 0;
+  const n = Number(m[0]);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+/**
+ * Groups `due_added` transactions by material, summing numeric quantities per unit
+ * (e.g., "2 বস্তা" + "4 বস্তা" + "10 বস্তা" -> "16 বস্তা") while keeping each
+ * dated entry accessible for expandable detailed inspection.
+ */
+export function buildMaterialBreakdownGroups<
+  T extends {
+    id?: string;
+    type: string;
+    amount: number;
+    material?: string;
+    quantity?: string;
+    unit?: string;
+    unitPrice?: number;
+    dateStr?: string;
+    note?: string;
+  },
+>(
+  transactions: T[],
+  formatDigits: (val: string | number) => string = (v) => String(v)
+): MaterialBreakdownGroup<T>[] {
+  const map = new Map<
+    string,
+    {
+      totalAmount: number;
+      count: number;
+      unitSums: Map<string, number>;
+      unparsedQtys: string[];
+      entries: T[];
+    }
+  >();
+
+  for (const tx of transactions) {
+    if (tx.type !== 'due_added') continue;
+    const key = tx.material?.trim() || 'অন্যান্য বাকি';
+    let entry = map.get(key);
+    if (!entry) {
+      entry = {
+        totalAmount: 0,
+        count: 0,
+        unitSums: new Map(),
+        unparsedQtys: [],
+        entries: [],
+      };
+      map.set(key, entry);
+    }
+    entry.totalAmount += tx.amount;
+    entry.count += 1;
+    entry.entries.push(tx);
+
+    if (tx.quantity && tx.quantity.trim()) {
+      const parsed = parseQtyNumber(tx.quantity);
+      if (parsed > 0) {
+        const unitKey = (tx.unit || '').trim();
+        entry.unitSums.set(unitKey, (entry.unitSums.get(unitKey) ?? 0) + parsed);
+      } else {
+        entry.unparsedQtys.push(
+          tx.unit ? `${tx.quantity.trim()} ${tx.unit.trim()}` : tx.quantity.trim()
+        );
+      }
+    }
+  }
+
+  return Array.from(map.entries())
+    .map(([material, data]) => {
+      const unitTotals: Array<{ unit: string; total: number }> = [];
+      const parts: string[] = [];
+      for (const [unit, sum] of data.unitSums.entries()) {
+        const cleanNum = Math.round(sum * 100) / 100;
+        unitTotals.push({ unit, total: cleanNum });
+        const numText = formatDigits(cleanNum);
+        parts.push(unit ? `${numText} ${unit}` : numText);
+      }
+      for (const raw of data.unparsedQtys) {
+        parts.push(formatDigits(raw));
+      }
+      return {
+        material,
+        totalAmount: data.totalAmount,
+        count: data.count,
+        quantitySummary: parts.join(' + '),
+        unitTotals,
+        entries: data.entries,
+      };
+    })
+    .sort((a, b) => b.totalAmount - a.totalAmount);
+}

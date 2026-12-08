@@ -6,6 +6,7 @@ import {
   deleteField,
   doc,
   getDoc,
+  limit,
   onSnapshot,
   query,
   serverTimestamp,
@@ -63,6 +64,7 @@ import {
   findMatchingStockItem,
   isExtraChargeMaterial,
 } from './constants/materials.ts';
+import { useToast } from './context/ToastContext.tsx';
 import { auth, db, handleFirestoreError, OperationType } from './firebase.ts';
 import type {
   ActiveTab,
@@ -181,7 +183,9 @@ const CalculatorView = lazy(() =>
 
 type CustomerSortBy = 'serial' | 'due_desc' | 'due_asc' | 'name';
 
-const OWNER_EMAIL = 'claudeai100ss@gmail.com';
+const OWNER_EMAILS = new Set(['jesiamoriom@gmail.com', 'claudeai100ss@gmail.com']);
+const isOwnerEmail = (email?: string | null) =>
+  Boolean(email && OWNER_EMAILS.has(email.toLowerCase()));
 const DEFAULT_STOCK_SYNC_PREFS: StockSyncPrefs = {
   autoAddOnPurchase: false,
   autoDeductOnSale: true,
@@ -212,6 +216,7 @@ function stripUndefined<T extends Record<string, unknown>>(obj: T): Record<strin
 }
 
 export default function App() {
+  const toast = useToast();
   const [user, setUser] = useState<User | null>(null);
   const [emailVerified, setEmailVerified] = useState(false);
   const [authReady, setAuthReady] = useState(false);
@@ -454,7 +459,7 @@ export default function App() {
       if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem(initKey) === '1') {
         return;
       }
-      const isOwner = currentUser.email?.toLowerCase() === OWNER_EMAIL;
+      const isOwner = isOwnerEmail(currentUser.email);
       const shopRef = doc(db, 'shops', uid);
       try {
         const snap = await getDoc(shopRef);
@@ -663,7 +668,8 @@ export default function App() {
     const path = `shops/${user.uid}/halkhatas`;
     const q = query(
       collection(db, 'shops', user.uid, 'halkhatas'),
-      where('ownerId', '==', user.uid)
+      where('ownerId', '==', user.uid),
+      limit(100)
     );
     const unsub = onSnapshot(
       q,
@@ -687,7 +693,7 @@ export default function App() {
     const uid = user.uid;
 
     const unsubExpenses = onSnapshot(
-      query(collection(db, 'shops', uid, 'expenses'), where('ownerId', '==', uid)),
+      query(collection(db, 'shops', uid, 'expenses'), where('ownerId', '==', uid), limit(2000)),
       (snap) => {
         const list: Expense[] = snap.docs
           .map((d) => ({ id: d.id, ...(d.data() as Omit<Expense, 'id'>) }))
@@ -705,7 +711,7 @@ export default function App() {
     );
 
     const unsubSuppliers = onSnapshot(
-      query(collection(db, 'shops', uid, 'suppliers'), where('ownerId', '==', uid)),
+      query(collection(db, 'shops', uid, 'suppliers'), where('ownerId', '==', uid), limit(500)),
       (snap) => {
         const list: Supplier[] = snap.docs
           .map((d) => ({ id: d.id, ...(d.data() as Omit<Supplier, 'id'>) }))
@@ -720,7 +726,7 @@ export default function App() {
     );
 
     const unsubSupplierTxs = onSnapshot(
-      query(collection(db, 'shops', uid, 'supplierTransactions'), where('ownerId', '==', uid)),
+      query(collection(db, 'shops', uid, 'supplierTransactions'), where('ownerId', '==', uid), limit(5000)),
       (snap) => {
         const list: SupplierTransaction[] = snap.docs
           .map((d) => ({ id: d.id, ...(d.data() as Omit<SupplierTransaction, 'id'>) }))
@@ -735,7 +741,7 @@ export default function App() {
     );
 
     const unsubCashMemos = onSnapshot(
-      query(collection(db, 'shops', uid, 'cashMemos'), where('ownerId', '==', uid)),
+      query(collection(db, 'shops', uid, 'cashMemos'), where('ownerId', '==', uid), limit(2000)),
       (snap) => {
         const list: CashMemo[] = snap.docs
           .map((d) => ({ id: d.id, ...(d.data() as Omit<CashMemo, 'id'>) }))
@@ -750,7 +756,7 @@ export default function App() {
     );
 
     const unsubStock = onSnapshot(
-      query(collection(db, 'shops', uid, 'stockItems'), where('ownerId', '==', uid)),
+      query(collection(db, 'shops', uid, 'stockItems'), where('ownerId', '==', uid), limit(300)),
       (snap) => {
         const list: StockItem[] = snap.docs
           .map((d) => ({ id: d.id, ...(d.data() as Omit<StockItem, 'id'>) }))
@@ -765,7 +771,7 @@ export default function App() {
     );
 
     const unsubTrash = onSnapshot(
-      query(collection(db, 'shops', uid, 'trash'), where('ownerId', '==', uid)),
+      query(collection(db, 'shops', uid, 'trash'), where('ownerId', '==', uid), limit(200)),
       (snap) => {
         const list: TrashItem[] = snap.docs
           .map((d) => ({ id: d.id, ...(d.data() as Omit<TrashItem, 'id'>) }))
@@ -795,7 +801,7 @@ export default function App() {
     };
 
     const unsubOrders = onSnapshot(
-      query(collection(db, 'shops', uid, 'orders'), where('ownerId', '==', uid)),
+      query(collection(db, 'shops', uid, 'orders'), where('ownerId', '==', uid), limit(500)),
       (snap) => {
         if (snap.empty && !snap.metadata.fromCache && !isMigrated('orders')) {
           const local = loadLocalList<MaterialOrder>(uid, 'orders');
@@ -830,7 +836,7 @@ export default function App() {
     );
 
     const unsubQuotations = onSnapshot(
-      query(collection(db, 'shops', uid, 'quotations'), where('ownerId', '==', uid)),
+      query(collection(db, 'shops', uid, 'quotations'), where('ownerId', '==', uid), limit(500)),
       (snap) => {
         if (snap.empty && !snap.metadata.fromCache && !isMigrated('quotations')) {
           const local = loadLocalList<Quotation>(uid, 'quotations');
@@ -865,7 +871,7 @@ export default function App() {
     );
 
     const unsubStaffMembers = onSnapshot(
-      query(collection(db, 'shops', uid, 'staffMembers'), where('ownerId', '==', uid)),
+      query(collection(db, 'shops', uid, 'staffMembers'), where('ownerId', '==', uid), limit(200)),
       (snap) => {
         if (snap.empty && !snap.metadata.fromCache && !isMigrated('staffMembers')) {
           const local = loadLocalList<StaffMember>(uid, 'staffMembers');
@@ -901,7 +907,7 @@ export default function App() {
     );
 
     const unsubStaffLogs = onSnapshot(
-      query(collection(db, 'shops', uid, 'staffLogs'), where('ownerId', '==', uid)),
+      query(collection(db, 'shops', uid, 'staffLogs'), where('ownerId', '==', uid), limit(2000)),
       (snap) => {
         if (snap.empty && !snap.metadata.fromCache && !isMigrated('staffLogs')) {
           const local = loadLocalList<StaffAttendanceLog>(uid, 'staffLogs');
@@ -936,7 +942,7 @@ export default function App() {
     );
 
     const unsubSettings = onSnapshot(
-      query(collection(db, 'shops', uid, 'settings'), where('ownerId', '==', uid)),
+      query(collection(db, 'shops', uid, 'settings'), where('ownerId', '==', uid), limit(50)),
       (snap) => {
         const docsMap = new Map<string, Record<string, unknown>>();
         snap.docs.forEach((d) => {
@@ -1093,7 +1099,8 @@ export default function App() {
     const custPath = `shops/${user.uid}/halkhatas/${activeHalkhataId}/customers`;
     const custQ = query(
       collection(db, 'shops', user.uid, 'halkhatas', activeHalkhataId, 'customers'),
-      where('ownerId', '==', user.uid)
+      where('ownerId', '==', user.uid),
+      limit(2500)
     );
     const unsubCust = onSnapshot(
       custQ,
@@ -1112,7 +1119,8 @@ export default function App() {
     const txPath = `shops/${user.uid}/halkhatas/${activeHalkhataId}/transactions`;
     const txQ = query(
       collection(db, 'shops', user.uid, 'halkhatas', activeHalkhataId, 'transactions'),
-      where('ownerId', '==', user.uid)
+      where('ownerId', '==', user.uid),
+      limit(5000)
     );
     const unsubTx = onSnapshot(
       txQ,
@@ -1436,7 +1444,7 @@ export default function App() {
 
   const fmt = shop.numeralFormat;
   const isClosed = activeHalkhata.status === 'closed';
-  const isOwnerAccount = user.email?.toLowerCase() === OWNER_EMAIL;
+  const isOwnerAccount = isOwnerEmail(user.email);
 
   // --- Helper: Soft-Delete Archive to Trash ---
   const pushToTrash = async (item: Omit<TrashItem, 'id' | 'ownerId' | 'deletedAt'>) => {
@@ -1640,18 +1648,72 @@ export default function App() {
     });
   };
 
+  const applyStockDeltasBatch = async (
+    entries: Array<{
+      materialName?: string;
+      qtyStr?: string;
+      direction: 1 | -1;
+      stockItemId?: string;
+    }>
+  ) => {
+    if (entries.length === 0 || stockItems.length === 0) return;
+    const netById = new Map<string, { item: StockItem; delta: number }>();
+    for (const entry of entries) {
+      if (!entry.qtyStr || isExtraChargeMaterial(entry.materialName)) continue;
+      const num = Number(toEnDigits(entry.qtyStr).replace(/[^\d.]/g, ''));
+      if (!Number.isFinite(num) || num <= 0) continue;
+      const matched = findMatchingStockItem(stockItems, entry.materialName, entry.stockItemId);
+      if (!matched) continue;
+      const existing = netById.get(matched.id);
+      if (existing) {
+        existing.delta += entry.direction * num;
+      } else {
+        netById.set(matched.id, { item: matched, delta: entry.direction * num });
+      }
+    }
+    const updates = Array.from(netById.values()).filter((u) => Math.abs(u.delta) > 1e-6);
+    if (updates.length === 0) return;
+
+    const batch = writeBatch(db);
+    const updatedMap = new Map<string, StockItem>();
+    for (const { item, delta } of updates) {
+      const nextQty = Math.max(0, Math.round((item.quantity + delta) * 100) / 100);
+      updatedMap.set(item.id, { ...item, quantity: nextQty });
+      batch.set(
+        doc(db, 'shops', user.uid, 'stockItems', item.id),
+        {
+          ownerId: user.uid,
+          materialId: item.materialId,
+          label: item.label,
+          unit: item.unit,
+          quantity: nextQty,
+          minThreshold: item.minThreshold,
+          createdAt: item.createdAt ?? serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+    }
+    try {
+      await batch.commit();
+    } catch (err) {
+      if (isPermissionDeniedError(err)) {
+        const next = stockItems.map((s) => updatedMap.get(s.id) ?? s);
+        setStockItems(next);
+        saveLocalList(user.uid, 'stockItems', next);
+      } else {
+        throw err;
+      }
+    }
+  };
+
   const applyStockDeltaByMaterial = async (
     materialName: string | undefined,
     qtyStr: string | undefined,
     direction: 1 | -1,
     stockItemId?: string
   ) => {
-    if (!qtyStr || stockItems.length === 0 || isExtraChargeMaterial(materialName)) return;
-    const num = Number(toEnDigits(qtyStr).replace(/[^\d.]/g, ''));
-    if (!Number.isFinite(num) || num <= 0) return;
-    const matched = findMatchingStockItem(stockItems, materialName, stockItemId);
-    if (!matched) return;
-    await handleAdjustStock(matched, direction * num);
+    await applyStockDeltasBatch([{ materialName, qtyStr, direction, stockItemId }]);
   };
 
   // --- Customer CRUD + Promise Date + Site Name ---
@@ -1709,7 +1771,8 @@ export default function App() {
     const path = `shops/${user.uid}/halkhatas/${activeHalkhata.id}/customers`;
     const { promiseDate, siteName, ...baseData } = data;
     const cleanPromise = (promiseDate ?? '').trim();
-    const cleanSite = (siteName ?? '').trim().slice(0, 100);
+    const cleanSite = (siteName ?? '').trim().slice(0, 80);
+    baseData.notes = (baseData.notes ?? '').trim().slice(0, 500);
 
     try {
       if (editingCustomer) {
@@ -1788,6 +1851,7 @@ export default function App() {
         subtitle: target.address || target.mobile || `নং ${target.serialNo}`,
         amount: getRemainingBalance(target),
         payload: {
+          originalId: target.id,
           customer: {
             serialNo: target.serialNo,
             pageNo: target.pageNo,
@@ -1921,7 +1985,7 @@ export default function App() {
         type,
         amount,
         dateStr: dateStr.slice(0, 40),
-        note: note.slice(0, 200),
+        note: note.slice(0, 500),
         createdAt: serverTimestamp(),
       };
       if (material && material.trim()) txPayload.material = material.trim().slice(0, 40);
@@ -1930,7 +1994,7 @@ export default function App() {
       if (typeof unitPrice === 'number' && Number.isFinite(unitPrice) && unitPrice > 0) {
         txPayload.unitPrice = unitPrice;
       }
-      if (stockItemId && stockItemId.trim()) txPayload.stockItemId = stockItemId.trim().slice(0, 60);
+      if (stockItemId && stockItemId.trim()) txPayload.stockItemId = stockItemId.trim().slice(0, 128);
       const resolvedSite = (siteName ?? customer.siteName ?? '').trim();
       if (resolvedSite) txPayload.siteName = resolvedSite.slice(0, 80);
       batch.set(txRef, txPayload);
@@ -1938,13 +2002,13 @@ export default function App() {
       try {
         await batch.commit();
       } catch (commitErr) {
-        if (
-          isPermissionDeniedError(commitErr) &&
-          ('stockItemId' in txPayload || 'siteName' in txPayload)
-        ) {
+        if (isPermissionDeniedError(commitErr)) {
           const legacyBatch = writeBatch(db);
           legacyBatch.update(custRef, updateFields);
-          const legacyTxPayload = { ...txPayload };
+          const legacyTxPayload: Record<string, unknown> = {
+            ...txPayload,
+            note: note.slice(0, 200),
+          };
           delete legacyTxPayload.stockItemId;
           delete legacyTxPayload.siteName;
           legacyBatch.set(txRef, legacyTxPayload);
@@ -2025,7 +2089,7 @@ export default function App() {
           type: item.type,
           amount: item.amount,
           dateStr: item.dateStr.slice(0, 40),
-          note: item.note.slice(0, 200),
+          note: item.note.slice(0, 500),
           createdAt: serverTimestamp(),
         };
         if (item.material && item.material.trim()) txPayload.material = item.material.trim().slice(0, 40);
@@ -2035,7 +2099,7 @@ export default function App() {
           txPayload.unitPrice = item.unitPrice;
         }
         if (item.stockItemId && item.stockItemId.trim()) {
-          txPayload.stockItemId = item.stockItemId.trim().slice(0, 60);
+          txPayload.stockItemId = item.stockItemId.trim().slice(0, 128);
         }
         const resolvedSite = (item.siteName ?? firstCustomer.siteName ?? '').trim();
         if (resolvedSite) txPayload.siteName = resolvedSite.slice(0, 80);
@@ -2060,13 +2124,13 @@ export default function App() {
       try {
         await batch.commit();
       } catch (commitErr) {
-        const hasExtendedFields = createdTxItems.some(
-          (entry) => 'stockItemId' in entry.payload || 'siteName' in entry.payload
-        );
-        if (isPermissionDeniedError(commitErr) && hasExtendedFields) {
+        if (isPermissionDeniedError(commitErr)) {
           const legacyBatch = writeBatch(db);
           for (const entry of createdTxItems) {
-            const legacyPayload = { ...entry.payload };
+            const legacyPayload: Record<string, unknown> = {
+              ...entry.payload,
+              note: String(entry.payload.note ?? '').slice(0, 200),
+            };
             delete legacyPayload.stockItemId;
             delete legacyPayload.siteName;
             legacyBatch.set(entry.ref, legacyPayload);
@@ -2086,6 +2150,12 @@ export default function App() {
       }
 
       const unsyncedBatchIds: string[] = [];
+      const stockDeltaQueue: Array<{
+        materialName?: string;
+        qtyStr?: string;
+        direction: 1 | -1;
+        stockItemId?: string;
+      }> = [];
       for (const { id: txId, item } of createdTxItems) {
         const shouldSkipStock =
           item.skipStockDeduct !== undefined
@@ -2094,18 +2164,32 @@ export default function App() {
         if ((item.material || item.stockItemId) && item.quantity) {
           if (!shouldSkipStock) {
             if (item.type === 'due_added') {
-              await applyStockDeltaByMaterial(item.material, item.quantity, -1, item.stockItemId);
+              stockDeltaQueue.push({
+                materialName: item.material,
+                qtyStr: item.quantity,
+                direction: -1,
+                stockItemId: item.stockItemId,
+              });
             } else if (item.type === 'return') {
-              await applyStockDeltaByMaterial(item.material, item.quantity, 1, item.stockItemId);
+              stockDeltaQueue.push({
+                materialName: item.material,
+                qtyStr: item.quantity,
+                direction: 1,
+                stockItemId: item.stockItemId,
+              });
             }
           } else if (item.type === 'due_added' || item.type === 'return') {
             unsyncedBatchIds.push(txId);
           }
         }
       }
+      if (stockDeltaQueue.length > 0) {
+        await applyStockDeltasBatch(stockDeltaQueue);
+      }
       if (unsyncedBatchIds.length > 0) {
         markUnSyncedTxIds(unsyncedBatchIds);
       }
+      toast.success(`${formatNumberText(payloads.length, fmt)}টি লেনদেন সংরক্ষণ হয়েছে`);
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, path);
     }
@@ -2225,11 +2309,11 @@ export default function App() {
         customer.id
       );
       const custUpdate: Record<string, unknown> = {
-        totalDue: totals.totalDue,
-        cashPaid: totals.cashPaid,
-        bankPaid: totals.bankPaid,
         updatedAt: serverTimestamp(),
       };
+      if (totals.totalDue !== customer.totalDue) custUpdate.totalDue = totals.totalDue;
+      if (totals.cashPaid !== customer.cashPaid) custUpdate.cashPaid = totals.cashPaid;
+      if (totals.bankPaid !== customer.bankPaid) custUpdate.bankPaid = totals.bankPaid;
       const settledNow =
         Math.max(0, Math.round(totals.totalDue - totals.cashPaid - totals.bankPaid)) === 0;
       if (settledNow && customer.promiseDate) {
@@ -2249,8 +2333,8 @@ export default function App() {
       const txUpdate: Record<string, unknown> = {
         type: updates.type,
         amount: updates.amount,
-        dateStr: updates.dateStr.slice(0, 40),
-        note: updates.note.slice(0, 200),
+        dateStr: updates.dateStr.trim().slice(0, 40) || getTodayDateLabel(fmt),
+        note: updates.note.slice(0, 500),
         updatedAt: serverTimestamp(),
       };
       txUpdate.material =
@@ -2269,35 +2353,83 @@ export default function App() {
           : deleteField();
       txUpdate.stockItemId =
         updates.stockItemId && updates.stockItemId.trim()
-          ? updates.stockItemId.trim().slice(0, 60)
+          ? updates.stockItemId.trim().slice(0, 128)
           : deleteField();
       txUpdate.siteName =
         updates.siteName && updates.siteName.trim()
-          ? updates.siteName.trim().slice(0, 100)
+          ? updates.siteName.trim().slice(0, 80)
           : deleteField();
 
       batch.update(txRef, txUpdate);
-      await batch.commit();
+      try {
+        await batch.commit();
+      } catch (commitErr) {
+        if (isPermissionDeniedError(commitErr)) {
+          const legacyBatch = writeBatch(db);
+          legacyBatch.update(custRef, custUpdate);
+          const legacyTxUpdate: Record<string, unknown> = {
+            ...txUpdate,
+            note: updates.note.slice(0, 200),
+          };
+          delete legacyTxUpdate.stockItemId;
+          delete legacyTxUpdate.siteName;
+          legacyBatch.update(txRef, legacyTxUpdate);
+          await legacyBatch.commit();
+        } else {
+          throw commitErr;
+        }
+      }
 
-      // Reconcile net stock changes (reverse old stock if synced, then apply new stock if synced)
+      // Reconcile net stock changes in a single atomic batch
+      const stockQueue: Array<{
+        materialName?: string;
+        qtyStr?: string;
+        direction: 1 | -1;
+        stockItemId?: string;
+      }> = [];
       const oldWasSynced = !unSyncedTxIds[oldTx.id];
       if (oldWasSynced && (oldTx.material || oldTx.stockItemId) && oldTx.quantity) {
         if (oldTx.type === 'due_added') {
-          await applyStockDeltaByMaterial(oldTx.material, oldTx.quantity, 1, oldTx.stockItemId);
+          stockQueue.push({
+            materialName: oldTx.material,
+            qtyStr: oldTx.quantity,
+            direction: 1,
+            stockItemId: oldTx.stockItemId,
+          });
         } else if (oldTx.type === 'return') {
-          await applyStockDeltaByMaterial(oldTx.material, oldTx.quantity, -1, oldTx.stockItemId);
+          stockQueue.push({
+            materialName: oldTx.material,
+            qtyStr: oldTx.quantity,
+            direction: -1,
+            stockItemId: oldTx.stockItemId,
+          });
         }
       }
       if ((oldWasSynced || stockSyncPrefs.autoDeductOnSale) && (updates.material || updates.stockItemId) && updates.quantity) {
         if (updates.type === 'due_added') {
-          await applyStockDeltaByMaterial(updates.material, updates.quantity, -1, updates.stockItemId);
+          stockQueue.push({
+            materialName: updates.material,
+            qtyStr: updates.quantity,
+            direction: -1,
+            stockItemId: updates.stockItemId,
+          });
           if (!oldWasSynced) clearUnSyncedTxId(oldTx.id);
         } else if (updates.type === 'return') {
-          await applyStockDeltaByMaterial(updates.material, updates.quantity, 1, updates.stockItemId);
+          stockQueue.push({
+            materialName: updates.material,
+            qtyStr: updates.quantity,
+            direction: 1,
+            stockItemId: updates.stockItemId,
+          });
           if (!oldWasSynced) clearUnSyncedTxId(oldTx.id);
         }
       }
+      if (stockQueue.length > 0) {
+        await applyStockDeltasBatch(stockQueue);
+      }
+      toast.success('লেনদেন আপডেট হয়েছে');
     } catch (err) {
+      toast.error('লেনদেন আপডেট করা যায়নি। আবার চেষ্টা করুন।');
       handleFirestoreError(err, OperationType.UPDATE, path);
     }
   };
@@ -2676,17 +2808,31 @@ export default function App() {
     }
 
     const unsyncedIds: string[] = [];
+    const supStockQueue: Array<{
+      materialName?: string;
+      qtyStr?: string;
+      direction: 1 | -1;
+      stockItemId?: string;
+    }> = [];
     for (let i = 0; i < payloads.length; i += 1) {
       const p = payloads[i];
       const createdId = txRecords[i]?.id;
       if (p.type === 'purchase' && (p.material || p.stockItemId) && p.quantity) {
         const shouldSync = p.syncStock ?? stockSyncPrefs.autoAddOnPurchase;
         if (shouldSync) {
-          await applyStockDeltaByMaterial(p.material, p.quantity, 1, p.stockItemId);
+          supStockQueue.push({
+            materialName: p.material,
+            qtyStr: p.quantity,
+            direction: 1,
+            stockItemId: p.stockItemId,
+          });
         } else if (createdId) {
           unsyncedIds.push(createdId);
         }
       }
+    }
+    if (supStockQueue.length > 0) {
+      await applyStockDeltasBatch(supStockQueue);
     }
     if (unsyncedIds.length > 0) {
       markUnSyncedTxIds(unsyncedIds);
@@ -2810,12 +2956,31 @@ export default function App() {
     }
 
     const oldWasSynced = !unSyncedTxIds[oldTx.id];
+    const supEditStockQueue: Array<{
+      materialName?: string;
+      qtyStr?: string;
+      direction: 1 | -1;
+      stockItemId?: string;
+    }> = [];
     if (oldWasSynced && oldTx.type === 'purchase' && (oldTx.material || oldTx.stockItemId) && oldTx.quantity) {
-      await applyStockDeltaByMaterial(oldTx.material, oldTx.quantity, -1, oldTx.stockItemId);
+      supEditStockQueue.push({
+        materialName: oldTx.material,
+        qtyStr: oldTx.quantity,
+        direction: -1,
+        stockItemId: oldTx.stockItemId,
+      });
     }
     if ((oldWasSynced || stockSyncPrefs.autoAddOnPurchase) && updates.type === 'purchase' && (updates.material || updates.stockItemId) && updates.quantity) {
-      await applyStockDeltaByMaterial(updates.material, updates.quantity, 1, updates.stockItemId);
+      supEditStockQueue.push({
+        materialName: updates.material,
+        qtyStr: updates.quantity,
+        direction: 1,
+        stockItemId: updates.stockItemId,
+      });
       if (!oldWasSynced) clearUnSyncedTxId(oldTx.id);
+    }
+    if (supEditStockQueue.length > 0) {
+      await applyStockDeltasBatch(supEditStockQueue);
     }
   };
 
@@ -2893,9 +3058,14 @@ export default function App() {
 
     const shouldSyncMemoStock = options?.syncStock ?? stockSyncPrefs.autoDeductOnSale;
     if (shouldSyncMemoStock) {
-      for (const item of cleanItems) {
-        await applyStockDeltaByMaterial(item.material, item.quantity, -1, item.stockItemId);
-      }
+      await applyStockDeltasBatch(
+        cleanItems.map((item) => ({
+          materialName: item.material,
+          qtyStr: item.quantity,
+          direction: -1 as const,
+          stockItemId: item.stockItemId,
+        }))
+      );
     } else {
       markUnSyncedTxIds([id]);
     }
@@ -2985,18 +3155,37 @@ export default function App() {
       }
     }
 
-    // Reconcile net stock changes
+    // Reconcile net stock changes in a single atomic batch
     const oldMemoSynced = !unSyncedTxIds[oldMemo.id];
+    const memoEditStockQueue: Array<{
+      materialName?: string;
+      qtyStr?: string;
+      direction: 1 | -1;
+      stockItemId?: string;
+    }> = [];
     if (oldMemoSynced) {
       for (const item of oldMemo.items) {
-        await applyStockDeltaByMaterial(item.material, item.quantity, 1, item.stockItemId);
+        memoEditStockQueue.push({
+          materialName: item.material,
+          qtyStr: item.quantity,
+          direction: 1,
+          stockItemId: item.stockItemId,
+        });
       }
     }
     if (oldMemoSynced || stockSyncPrefs.autoDeductOnSale) {
       for (const item of cleanItems) {
-        await applyStockDeltaByMaterial(item.material, item.quantity, -1, item.stockItemId);
+        memoEditStockQueue.push({
+          materialName: item.material,
+          qtyStr: item.quantity,
+          direction: -1,
+          stockItemId: item.stockItemId,
+        });
       }
       if (!oldMemoSynced) clearUnSyncedTxId(oldMemo.id);
+    }
+    if (memoEditStockQueue.length > 0) {
+      await applyStockDeltasBatch(memoEditStockQueue);
     }
 
     // Reconcile linked customer ledger transaction if this memo was synced to ledger
@@ -3042,9 +3231,9 @@ export default function App() {
             batch.update(txRef, {
               amount: newDueDelta,
               dateStr: updatedPayload.dateStr.slice(0, 40),
-              note: `${updatedPayload.docType === 'challan' ? 'চালান' : 'মেমো'} ${updatedPayload.memoNo}${summaryLabel ? `: ${summaryLabel}` : ''}`.slice(0, 200),
+              note: `${updatedPayload.docType === 'challan' ? 'চালান' : 'মেমো'} ${updatedPayload.memoNo}${summaryLabel ? `: ${summaryLabel}` : ''}`.slice(0, 500),
               material: cleanItems[0]?.material ? cleanItems[0].material.slice(0, 40) : deleteField(),
-              siteName: updatedPayload.siteName ? updatedPayload.siteName.slice(0, 100) : deleteField(),
+              siteName: updatedPayload.siteName ? updatedPayload.siteName.slice(0, 80) : deleteField(),
               updatedAt: serverTimestamp(),
             });
           } else {
@@ -3061,9 +3250,9 @@ export default function App() {
             type: 'due_added',
             amount: newDueDelta,
             dateStr: updatedPayload.dateStr.slice(0, 40),
-            note: `${updatedPayload.docType === 'challan' ? 'চালান' : 'মেমো'} ${updatedPayload.memoNo}${summaryLabel ? `: ${summaryLabel}` : ''}`.slice(0, 200),
+            note: `${updatedPayload.docType === 'challan' ? 'চালান' : 'মেমো'} ${updatedPayload.memoNo}${summaryLabel ? `: ${summaryLabel}` : ''}`.slice(0, 500),
             ...(cleanItems[0]?.material ? { material: cleanItems[0].material.slice(0, 40) } : {}),
-            ...(updatedPayload.siteName ? { siteName: updatedPayload.siteName.slice(0, 100) } : {}),
+            ...(updatedPayload.siteName ? { siteName: updatedPayload.siteName.slice(0, 80) } : {}),
             createdAt: serverTimestamp(),
           });
         }
@@ -3114,9 +3303,14 @@ export default function App() {
     }
 
     if (!unSyncedTxIds[memo.id]) {
-      for (const item of memo.items) {
-        await applyStockDeltaByMaterial(item.material, item.quantity, 1, item.stockItemId);
-      }
+      await applyStockDeltasBatch(
+        memo.items.map((item) => ({
+          materialName: item.material,
+          qtyStr: item.quantity,
+          direction: 1 as const,
+          stockItemId: item.stockItemId,
+        }))
+      );
     }
 
     if (memo.linkedCustomerId && memo.linkedTxId && !isClosed) {
@@ -3224,11 +3418,17 @@ export default function App() {
     if (item.itemType === 'customer' && p.customer && typeof p.customer === 'object') {
       const c = p.customer as Record<string, unknown>;
       const targetHId = item.halkhataId || activeHalkhata.id;
-      const newCustRef = doc(
-        collection(db, 'shops', user.uid, 'halkhatas', targetHId, 'customers')
-      );
+      const origId =
+        typeof p.originalId === 'string' &&
+        /^[a-zA-Z0-9_-]{1,128}$/.test(p.originalId) &&
+        !customers.some((existing) => existing.id === p.originalId)
+          ? p.originalId
+          : '';
+      const newCustRef = origId
+        ? doc(db, 'shops', user.uid, 'halkhatas', targetHId, 'customers', origId)
+        : doc(collection(db, 'shops', user.uid, 'halkhatas', targetHId, 'customers'));
       const batch = writeBatch(db);
-      const restoredSite = typeof c.siteName === 'string' ? c.siteName.trim().slice(0, 100) : '';
+      const restoredSite = typeof c.siteName === 'string' ? c.siteName.trim().slice(0, 80) : '';
       batch.set(newCustRef, {
         ownerId: user.uid,
         serialNo: Number(c.serialNo) || nextSerialNo,
@@ -3240,7 +3440,7 @@ export default function App() {
         totalDue: Math.max(0, Number(c.totalDue) || 0),
         cashPaid: Math.max(0, Number(c.cashPaid) || 0),
         bankPaid: Math.max(0, Number(c.bankPaid) || 0),
-        notes: String(c.notes ?? '').slice(0, 300),
+        notes: String(c.notes ?? '').slice(0, 500),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -3265,15 +3465,15 @@ export default function App() {
           type: validType,
           amount: Math.max(1, Number(t.amount) || 1),
           dateStr: String(t.dateStr ?? getTodayDateLabel(fmt)).slice(0, 40),
-          note: String(t.note ?? '').slice(0, 200),
+          note: String(t.note ?? '').slice(0, 500),
           createdAt: serverTimestamp(),
         };
         if (t.material) txObj.material = String(t.material).slice(0, 40);
         if (t.quantity) txObj.quantity = String(t.quantity).slice(0, 30);
         if (t.unit) txObj.unit = String(t.unit).slice(0, 20);
         if (Number(t.unitPrice) > 0) txObj.unitPrice = Number(t.unitPrice);
-        if (t.stockItemId) txObj.stockItemId = String(t.stockItemId).slice(0, 60);
-        if (t.siteName) txObj.siteName = String(t.siteName).slice(0, 100);
+        if (t.stockItemId) txObj.stockItemId = String(t.stockItemId).slice(0, 128);
+        if (t.siteName) txObj.siteName = String(t.siteName).slice(0, 80);
         batch.set(txRef, txObj);
       });
       await batch.commit();
@@ -3373,25 +3573,34 @@ export default function App() {
       }
     } else if (item.itemType === 'cash_memo') {
       const items = Array.isArray(p.items) ? (p.items as CashMemo['items']) : [];
-      await handleCreateCashMemo({
-        memoNo: String(p.memoNo ?? item.title),
-        docType: p.docType === 'challan' ? 'challan' : 'cash_memo',
-        customerName: String(p.customerName ?? ''),
-        customerMobile: String(p.customerMobile ?? ''),
-        customerAddress: String(p.customerAddress ?? ''),
-        siteName: p.siteName ? String(p.siteName) : undefined,
-        dateStr: String(p.dateStr ?? getTodayDateLabel(fmt)),
-        isoDate: String(p.isoDate ?? getTodayIsoDate()),
-        vehicleNo: String(p.vehicleNo ?? ''),
-        driverName: String(p.driverName ?? ''),
-        driverMobile: String(p.driverMobile ?? ''),
-        paymentMethod:
-          p.paymentMethod === 'bank' || p.paymentMethod === 'due' ? p.paymentMethod : 'cash',
-        items,
-        totalAmount: Math.max(0, Number(p.totalAmount) || item.amount || 0),
-        paidAmount: Math.max(0, Number(p.paidAmount) || 0),
-        note: String(p.note ?? ''),
-      });
+      const linkedCustId = typeof p.linkedCustomerId === 'string' ? p.linkedCustomerId : '';
+      const hasLinkedCust = Boolean(
+        linkedCustId && customersWithDates.some((c) => c.id === linkedCustId)
+      );
+      await handleCreateCashMemo(
+        {
+          memoNo: String(p.memoNo ?? item.title),
+          docType: p.docType === 'challan' ? 'challan' : 'cash_memo',
+          customerName: String(p.customerName ?? ''),
+          customerMobile: String(p.customerMobile ?? ''),
+          customerAddress: String(p.customerAddress ?? ''),
+          siteName: p.siteName ? String(p.siteName).slice(0, 80) : undefined,
+          dateStr: String(p.dateStr ?? getTodayDateLabel(fmt)),
+          isoDate: String(p.isoDate ?? getTodayIsoDate()),
+          vehicleNo: String(p.vehicleNo ?? ''),
+          driverName: String(p.driverName ?? ''),
+          driverMobile: String(p.driverMobile ?? ''),
+          paymentMethod:
+            p.paymentMethod === 'bank' || p.paymentMethod === 'due' ? p.paymentMethod : 'cash',
+          items,
+          totalAmount: Math.max(0, Number(p.totalAmount) || item.amount || 0),
+          paidAmount: Math.max(0, Number(p.paidAmount) || 0),
+          note: String(p.note ?? ''),
+        },
+        hasLinkedCust
+          ? { customerId: linkedCustId, syncDueToLedger: true }
+          : undefined
+      );
     } else if (item.itemType === 'supplier_transaction') {
       const supId = String(p.supplierId ?? '');
       const matchedSup = suppliers.find((s) => s.id === supId);
@@ -3412,6 +3621,7 @@ export default function App() {
       }
     }
     await handlePermanentDeleteTrash(item);
+    toast.success('রিসাইকেল বিন থেকে রিস্টোর সম্পন্ন হয়েছে');
   };
 
   // --- PIN Config & Full JSON Backup / Restore ---
@@ -3578,7 +3788,7 @@ export default function App() {
             const oldId = typeof c.id === 'string' ? c.id : '';
             if (oldId) customerIdMap.set(oldId, ref.id);
             customerIdMap.set(String(c.name ?? '').trim().toLowerCase(), ref.id);
-            const site = String(c.siteName ?? '').trim().slice(0, 100);
+            const site = String(c.siteName ?? '').trim().slice(0, 80);
             const promise = String(c.promiseDate ?? '').trim();
             batch.set(ref, {
               ownerId: user.uid,
@@ -3592,7 +3802,7 @@ export default function App() {
               totalDue: parseFlexibleNumber(Number(c.totalDue) || 0),
               cashPaid: parseFlexibleNumber(Number(c.cashPaid) || 0),
               bankPaid: parseFlexibleNumber(Number(c.bankPaid) || 0),
-              notes: String(c.notes ?? '').trim().slice(0, 300),
+              notes: String(c.notes ?? '').trim().slice(0, 500),
               createdAt: serverTimestamp(),
               updatedAt: serverTimestamp(),
             });
@@ -4222,6 +4432,10 @@ export default function App() {
   };
 
   // --- V3.0 Orders, Quotations, Staff, Stock Cost, Credit Limits & Payment Accounts Handlers (Cloud Sync + Local Fallback) ---
+  const notifyCloudSyncIssue = (label: string) => {
+    toast.error(`${label} ক্লাউডে সিঙ্ক হয়নি — ডিভাইসে সেভ আছে।`);
+  };
+
   const handleAddOrder = (order: Omit<MaterialOrder, 'id'>) => {
     const id = createClientId('ord');
     const next = [{ id, ...order }, ...orders];
@@ -4230,7 +4444,7 @@ export default function App() {
     void setDoc(
       doc(db, 'shops', user.uid, 'orders', id),
       stripUndefined({ ownerId: user.uid, ...order })
-    ).catch(() => {});
+    ).catch(() => notifyCloudSyncIssue('অর্ডার'));
   };
 
   const handleUpdateOrderStatus = (
@@ -4251,7 +4465,7 @@ export default function App() {
       void setDoc(
         doc(db, 'shops', user.uid, 'orders', id),
         stripUndefined({ ownerId: user.uid, ...rest })
-      ).catch(() => {});
+      ).catch(() => notifyCloudSyncIssue('অর্ডার স্ট্যাটাস'));
     }
   };
 
@@ -4259,7 +4473,9 @@ export default function App() {
     const next = orders.filter((o) => o.id !== orderId);
     setOrders(next);
     saveLocalList(user.uid, 'orders', next);
-    void deleteDoc(doc(db, 'shops', user.uid, 'orders', orderId)).catch(() => {});
+    void deleteDoc(doc(db, 'shops', user.uid, 'orders', orderId)).catch(() =>
+      notifyCloudSyncIssue('অর্ডার মুছে ফেলা')
+    );
   };
 
   const handleAddQuotation = (quote: Omit<Quotation, 'id'>) => {
@@ -4270,14 +4486,16 @@ export default function App() {
     void setDoc(
       doc(db, 'shops', user.uid, 'quotations', id),
       stripUndefined({ ownerId: user.uid, ...quote })
-    ).catch(() => {});
+    ).catch(() => notifyCloudSyncIssue('দরপত্র'));
   };
 
   const handleDeleteQuotation = (quoteId: string) => {
     const next = quotations.filter((q) => q.id !== quoteId);
     setQuotations(next);
     saveLocalList(user.uid, 'quotations', next);
-    void deleteDoc(doc(db, 'shops', user.uid, 'quotations', quoteId)).catch(() => {});
+    void deleteDoc(doc(db, 'shops', user.uid, 'quotations', quoteId)).catch(() =>
+      notifyCloudSyncIssue('দরপত্র মুছে ফেলা')
+    );
   };
 
   const handleAddStaff = (member: Omit<StaffMember, 'id'>) => {
@@ -4288,7 +4506,7 @@ export default function App() {
     void setDoc(
       doc(db, 'shops', user.uid, 'staffMembers', id),
       stripUndefined({ ownerId: user.uid, ...member })
-    ).catch(() => {});
+    ).catch(() => notifyCloudSyncIssue('স্টাফ তথ্য'));
   };
 
   const handleUpdateStaff = (updated: StaffMember) => {
@@ -4299,14 +4517,16 @@ export default function App() {
     void setDoc(
       doc(db, 'shops', user.uid, 'staffMembers', id),
       stripUndefined({ ownerId: user.uid, ...rest })
-    ).catch(() => {});
+    ).catch(() => notifyCloudSyncIssue('স্টাফ আপডেট'));
   };
 
   const handleDeleteStaff = (staffId: string) => {
     const next = staffMembers.filter((m) => m.id !== staffId);
     setStaffMembers(next);
     saveLocalList(user.uid, 'staffMembers', next);
-    void deleteDoc(doc(db, 'shops', user.uid, 'staffMembers', staffId)).catch(() => {});
+    void deleteDoc(doc(db, 'shops', user.uid, 'staffMembers', staffId)).catch(() =>
+      notifyCloudSyncIssue('স্টাফ মুছে ফেলা')
+    );
   };
 
   const handleSaveStaffLog = (log: Omit<StaffAttendanceLog, 'id'>) => {
@@ -4329,14 +4549,16 @@ export default function App() {
     void setDoc(
       doc(db, 'shops', user.uid, 'staffLogs', id),
       stripUndefined({ ownerId: user.uid, ...log })
-    ).catch(() => {});
+    ).catch(() => notifyCloudSyncIssue('হাজিরা/বেতন'));
   };
 
   const handleDeleteStaffLog = (logId: string) => {
     const next = staffLogs.filter((l) => l.id !== logId);
     setStaffLogs(next);
     saveLocalList(user.uid, 'staffLogs', next);
-    void deleteDoc(doc(db, 'shops', user.uid, 'staffLogs', logId)).catch(() => {});
+    void deleteDoc(doc(db, 'shops', user.uid, 'staffLogs', logId)).catch(() =>
+      notifyCloudSyncIssue('হাজিরা মুছে ফেলা')
+    );
   };
 
   const handleSaveStockCost = (materialId: string, cost: number) => {

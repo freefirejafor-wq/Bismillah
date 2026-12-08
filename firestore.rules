@@ -98,7 +98,7 @@ service cloud.firestore {
       && data.totalDue is number && data.totalDue >= 0 && data.totalDue <= 1000000000
       && data.cashPaid is number && data.cashPaid >= 0 && data.cashPaid <= 1000000000
       && data.bankPaid is number && data.bankPaid >= 0 && data.bankPaid <= 1000000000
-      && data.notes is string && data.notes.size() <= 300
+      && data.notes is string && data.notes.size() <= 500
       && (!('promiseDate' in data) || (data.promiseDate is string && data.promiseDate.size() <= 20))
       && (!('siteName' in data) || (data.siteName is string && data.siteName.size() <= 80))
       && data.createdAt is timestamp
@@ -122,7 +122,7 @@ service cloud.firestore {
       )
       && data.amount is number && data.amount > 0 && data.amount <= 1000000000
       && data.dateStr is string && data.dateStr.size() >= 1 && data.dateStr.size() <= 40
-      && data.note is string && data.note.size() <= 200
+      && data.note is string && data.note.size() <= 500
       && (!('material' in data) || (data.material is string && data.material.size() <= 40))
       && (!('quantity' in data) || (data.quantity is string && data.quantity.size() <= 30))
       && (!('unit' in data) || (data.unit is string && data.unit.size() <= 20))
@@ -270,44 +270,79 @@ service cloud.firestore {
       return data.keys().hasAll([
         'ownerId', 'orderNo', 'customerName', 'deliveryIsoDate', 'items', 'totalAmount', 'advancePaid', 'status', 'createdIsoDate'
       ])
+      && data.keys().hasOnly([
+        'ownerId', 'orderNo', 'customerId', 'customerName', 'customerMobile', 'customerAddress',
+        'deliveryIsoDate', 'items', 'totalAmount', 'advancePaid', 'status',
+        'vehicleInfo', 'note', 'createdIsoDate', 'convertedMemoNo'
+      ])
       && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
       && data.orderNo is string && data.orderNo.size() >= 1 && data.orderNo.size() <= 40
+      && (!('customerId' in data) || (data.customerId is string && data.customerId.size() <= 128))
       && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120
-      && data.items is list && data.items.size() >= 1 && data.items.size() <= 30
+      && (!('customerMobile' in data) || (data.customerMobile is string && data.customerMobile.size() <= 30))
+      && (!('customerAddress' in data) || (data.customerAddress is string && data.customerAddress.size() <= 160))
+      && data.deliveryIsoDate is string && data.deliveryIsoDate.size() >= 1 && data.deliveryIsoDate.size() <= 20
+      && data.items is list && data.items.size() >= 1 && data.items.size() <= 30 && data.items[0] is map
       && data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 1000000000
       && data.advancePaid is number && data.advancePaid >= 0 && data.advancePaid <= 1000000000
-      && data.status is string && (data.status == 'pending' || data.status == 'dispatched' || data.status == 'delivered' || data.status == 'cancelled');
+      && data.status is string && (data.status == 'pending' || data.status == 'dispatched' || data.status == 'delivered' || data.status == 'cancelled')
+      && (!('vehicleInfo' in data) || (data.vehicleInfo is string && data.vehicleInfo.size() <= 100))
+      && (!('note' in data) || (data.note is string && data.note.size() <= 400))
+      && data.createdIsoDate is string && data.createdIsoDate.size() >= 1 && data.createdIsoDate.size() <= 20
+      && (!('convertedMemoNo' in data) || (data.convertedMemoNo is string && data.convertedMemoNo.size() <= 40));
     }
 
     function isValidQuotation(data) {
       return data.keys().hasAll([
         'ownerId', 'quoteNo', 'customerName', 'dateStr', 'isoDate', 'items', 'totalAmount'
       ])
+      && data.keys().hasOnly([
+        'ownerId', 'quoteNo', 'customerName', 'customerMobile', 'customerAddress',
+        'dateStr', 'isoDate', 'validDays', 'items', 'totalAmount', 'note'
+      ])
       && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
       && data.quoteNo is string && data.quoteNo.size() >= 1 && data.quoteNo.size() <= 40
       && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120
-      && data.items is list && data.items.size() >= 1 && data.items.size() <= 40
-      && data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 1000000000;
+      && (!('customerMobile' in data) || (data.customerMobile is string && data.customerMobile.size() <= 30))
+      && (!('customerAddress' in data) || (data.customerAddress is string && data.customerAddress.size() <= 160))
+      && data.dateStr is string && data.dateStr.size() >= 1 && data.dateStr.size() <= 40
+      && data.isoDate is string && data.isoDate.size() >= 1 && data.isoDate.size() <= 20
+      && (!('validDays' in data) || (data.validDays is number && data.validDays >= 0 && data.validDays <= 3650))
+      && data.items is list && data.items.size() >= 1 && data.items.size() <= 40 && data.items[0] is map
+      && data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 1000000000
+      && (!('note' in data) || (data.note is string && data.note.size() <= 400));
     }
 
     function isValidStaffMember(data) {
       return data.keys().hasAll(['ownerId', 'name', 'role', 'mobile', 'dailyWage'])
+      && data.keys().hasOnly(['ownerId', 'name', 'role', 'mobile', 'dailyWage', 'salaryType', 'monthlySalary'])
       && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
       && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
-      && data.dailyWage is number && data.dailyWage >= 0 && data.dailyWage <= 100000000;
+      && data.role is string && data.role.size() <= 60
+      && data.mobile is string && data.mobile.size() <= 30
+      && data.dailyWage is number && data.dailyWage >= 0 && data.dailyWage <= 100000000
+      && (!('salaryType' in data) || (data.salaryType is string && (data.salaryType == 'monthly' || data.salaryType == 'daily')))
+      && (!('monthlySalary' in data) || (data.monthlySalary is number && data.monthlySalary >= 0 && data.monthlySalary <= 100000000));
     }
 
     function isValidStaffLog(data) {
       return data.keys().hasAll(['ownerId', 'staffId', 'staffName', 'isoDate', 'status', 'wageAmount', 'advancePaid', 'note'])
+      && data.keys().hasOnly(['ownerId', 'staffId', 'staffName', 'isoDate', 'status', 'wageAmount', 'advancePaid', 'note', 'syncedToExpense', 'entryType'])
       && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
       && data.staffId is string && isValidId(data.staffId)
+      && data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 100
       && data.isoDate is string && data.isoDate.size() >= 1 && data.isoDate.size() <= 20
+      && data.status is string && (data.status == 'present' || data.status == 'half' || data.status == 'absent')
       && data.wageAmount is number && data.wageAmount >= 0 && data.wageAmount <= 100000000
-      && data.advancePaid is number && data.advancePaid >= 0 && data.advancePaid <= 100000000;
+      && data.advancePaid is number && data.advancePaid >= 0 && data.advancePaid <= 100000000
+      && data.note is string && data.note.size() <= 300
+      && (!('syncedToExpense' in data) || data.syncedToExpense is bool)
+      && (!('entryType' in data) || (data.entryType is string && (data.entryType == 'attendance' || data.entryType == 'payment')));
     }
 
     function isValidShopSetting(data) {
       return data.keys().hasAll(['ownerId', 'data', 'updatedAt'])
+      && data.keys().hasOnly(['ownerId', 'data', 'updatedAt'])
       && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
       && data.data is map
       && data.updatedAt is timestamp;

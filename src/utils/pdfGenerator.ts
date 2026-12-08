@@ -24,6 +24,57 @@ export interface GeneratedPdfResult {
   fileName: string;
 }
 
+export interface HalkhataLedgerPdfOverrides {
+  shopName?: string;
+  shopProprietor?: string;
+  shopAddress?: string;
+  shopPhone?: string;
+  shopTagline?: string;
+  title?: string;
+  dateLabel?: string;
+  footerNote?: string;
+}
+
+export interface CustomerReceiptPdfRow {
+  description: string;
+  dateStr: string;
+  isExtra?: boolean;
+  quantity: string;
+  rate: string;
+  amount: number;
+}
+
+export interface CustomerReceiptPdfOverrides {
+  shopName?: string;
+  shopProprietor?: string;
+  shopAddress?: string;
+  shopPhone?: string;
+  shopTagline?: string;
+  badgeTitle?: string;
+  serialNoText?: string;
+  dateLabel?: string;
+  customerName?: string;
+  customerMobile?: string;
+  customerAddress?: string;
+  customerPageNo?: string;
+  customRows?: CustomerReceiptPdfRow[];
+  openingDueOverride?: number;
+  totalPaidOverride?: number;
+  returnTotalOverride?: number;
+  discountTotalOverride?: number;
+  footerMotto?: string;
+  customNote?: string;
+  showMaterialSummary?: boolean;
+  materialSummaryLines?: Array<{
+    material: string;
+    quantitySummary: string;
+    totalAmount: number;
+  }>;
+  showPaymentHistory?: boolean;
+  showPaymentAccounts?: boolean;
+  amountWordsOverride?: string;
+}
+
 const BN_FONT = '"Noto Sans Bengali", "Anek Bangla", system-ui, sans-serif';
 const BN_DISPLAY_FONT = '"Anek Bangla", "Noto Sans Bengali", system-ui, sans-serif';
 
@@ -159,12 +210,26 @@ export async function generateHalkhataLedgerPdf(options: {
   printMode: 'filled' | 'blank_deposit';
   showRemainingCol: boolean;
   onlyPageIndex?: number;
+  overrides?: HalkhataLedgerPdfOverrides;
 }): Promise<GeneratedPdfResult> {
   await ensurePdfFontsLoaded();
 
-  const { customers, shop, halkhata, printMode, showRemainingCol, onlyPageIndex } = options;
+  const { customers, shop, halkhata, printMode, showRemainingCol, onlyPageIndex, overrides } = options;
   const fmt = shop.numeralFormat;
   const includeRemaining = showRemainingCol;
+
+  const effShopName = overrides?.shopName?.trim() || shop.shopName;
+  const effShopProprietor =
+    overrides?.shopProprietor !== undefined ? overrides.shopProprietor : shop.shopProprietor;
+  const effShopAddress =
+    overrides?.shopAddress !== undefined ? overrides.shopAddress : shop.shopAddress;
+  const effShopPhone =
+    overrides?.shopPhone !== undefined ? overrides.shopPhone : shop.shopPhone;
+  const effShopTagline =
+    overrides?.shopTagline !== undefined ? overrides.shopTagline : shop.shopTagline;
+  const effTitle = overrides?.title?.trim() || halkhata.title;
+  const effDateLabel = overrides?.dateLabel?.trim() || halkhata.dateLabel;
+  const effFooterNote = overrides?.footerNote?.trim() || '';
 
   // A4 at 200 DPI: 1654 x 2339
   const PAGE_W = 1654;
@@ -251,12 +316,12 @@ export async function generateHalkhataLedgerPdf(options: {
 
     // Official Shop Letterhead Banner
     const propPhoneLine = [
-      shop.shopProprietor?.trim(),
-      shop.shopPhone ? `মোবাইল: ${formatNumberText(shop.shopPhone, fmt)}` : '',
+      effShopProprietor?.trim(),
+      effShopPhone ? `মোবাইল: ${formatNumberText(effShopPhone, fmt)}` : '',
     ]
       .filter(Boolean)
       .join('   ·   ');
-    const hasTagline = Boolean(shop.shopTagline?.trim());
+    const hasTagline = Boolean(effShopTagline?.trim());
     const hasPropPhone = Boolean(propPhoneLine);
     const BANNER_H = 166 + (hasTagline ? 30 : 0) + (hasPropPhone ? 32 : 0);
     ctx.fillStyle = '#ecfdf5';
@@ -274,13 +339,13 @@ export async function generateHalkhataLedgerPdf(options: {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     ctx.font = `bold 52px ${BN_DISPLAY_FONT}`;
-    ctx.fillText(shop.shopName, PAGE_W / 2, y);
+    ctx.fillText(effShopName, PAGE_W / 2, y);
 
     if (hasTagline) {
       y += 60;
       ctx.fillStyle = '#1e293b';
       ctx.font = `600 22px ${BN_FONT}`;
-      ctx.fillText(fitText(ctx, shop.shopTagline!.trim(), CONTENT_W - 60), PAGE_W / 2, y);
+      ctx.fillText(fitText(ctx, effShopTagline!.trim(), CONTENT_W - 60), PAGE_W / 2, y);
       y += 32;
     } else {
       y += 62;
@@ -295,7 +360,7 @@ export async function generateHalkhataLedgerPdf(options: {
 
     ctx.fillStyle = '#0f172a';
     ctx.font = `600 24px ${BN_FONT}`;
-    ctx.fillText(shop.shopAddress, PAGE_W / 2, y);
+    ctx.fillText(effShopAddress, PAGE_W / 2, y);
 
     // Sub-bar inside masthead bottom
     const subY = MARGIN_TOP + BANNER_H - 40;
@@ -304,14 +369,14 @@ export async function generateHalkhataLedgerPdf(options: {
     ctx.textAlign = 'left';
     const pageTag =
       chunks.length > 1
-        ? `${formatNumberText(halkhata.title, fmt)} (পাতা ${formatNumberText(pageIdx + 1, fmt)}/${formatNumberText(chunks.length, fmt)})`
-        : formatNumberText(halkhata.title, fmt);
+        ? `${formatNumberText(effTitle, fmt)} (পাতা ${formatNumberText(pageIdx + 1, fmt)}/${formatNumberText(chunks.length, fmt)})`
+        : formatNumberText(effTitle, fmt);
     ctx.fillText(pageTag, MARGIN_X + 20, subY);
 
     ctx.fillStyle = '#9f1239';
     ctx.font = `700 24px ${BN_FONT}`;
     ctx.textAlign = 'right';
-    ctx.fillText(`তারিখ: ${formatNumberText(halkhata.dateLabel, fmt)}`, PAGE_W - MARGIN_X - 20, subY);
+    ctx.fillText(`তারিখ: ${formatNumberText(effDateLabel, fmt)}`, PAGE_W - MARGIN_X - 20, subY);
 
     y = MARGIN_TOP + BANNER_H + 18;
 
@@ -403,9 +468,10 @@ export async function generateHalkhataLedgerPdf(options: {
           },
         ];
         if (includeRemaining) {
+          const rowRem = getRemainingBalance(c);
           cells.push({
-            text: '',
-            color: '#be123c',
+            text: printMode === 'filled' ? formatAmount(rowRem, fmt) : '',
+            color: rowRem <= 0 ? '#047857' : '#be123c',
             bold: true,
             size: 25,
           });
@@ -480,7 +546,7 @@ export async function generateHalkhataLedgerPdf(options: {
       ];
       if (includeRemaining) {
         totalValues.push({
-          text: '',
+          text: printMode === 'filled' ? formatAmount(grandTotals.remaining, fmt) : '',
           color: '#fcd34d',
         });
       }
@@ -514,7 +580,11 @@ export async function generateHalkhataLedgerPdf(options: {
     ctx.fillStyle = '#065f46';
     ctx.font = `600 21px ${BN_FONT}`;
     ctx.textAlign = 'left';
-    ctx.fillText(shop.shopName, MARGIN_X, PAGE_H - 44);
+    ctx.fillText(
+      effFooterNote ? `${effShopName} — ${effFooterNote}` : effShopName,
+      MARGIN_X,
+      PAGE_H - 44
+    );
     ctx.fillStyle = '#475569';
     ctx.textAlign = 'right';
     ctx.fillText(`প্রিন্ট তারিখ: ${getTodayDateLabel(fmt)}`, PAGE_W - MARGIN_X, PAGE_H - 44);
@@ -525,7 +595,7 @@ export async function generateHalkhataLedgerPdf(options: {
   }
 
   const blob = pdf.output('blob');
-  const safeDate = halkhata.dateLabel.replace(/[^\w\u0980-\u09FF.-]+/g, '_');
+  const safeDate = effDateLabel.replace(/[^\w\u0980-\u09FF.-]+/g, '_');
   const fileName =
     typeof onlyPageIndex === 'number'
       ? `Bismillah_Halkhata_${safeDate}_Page_${onlyPageIndex + 1}.pdf`
@@ -706,16 +776,40 @@ export async function generateCustomerReceiptPdf(options: {
   halkhata: HalkhataSession;
   transactions?: Transaction[];
   paymentAccounts?: ShopPaymentAccounts;
+  overrides?: CustomerReceiptPdfOverrides;
 }): Promise<GeneratedPdfResult> {
   await ensurePdfFontsLoaded();
 
-  const { customer, shop, paymentAccounts } = options;
+  const { customer, shop, paymentAccounts, overrides } = options;
   const customerTransactions = (options.transactions ?? []).filter(
     (t) => t.customerId === customer.id
   );
   const fmt = shop.numeralFormat;
-  const remaining = getRemainingBalance(customer);
-  const totalPaid = customer.cashPaid + customer.bankPaid;
+
+  const effShopName = overrides?.shopName?.trim() || shop.shopName;
+  const effShopTagline =
+    overrides?.shopTagline !== undefined ? overrides.shopTagline : shop.shopTagline;
+  const effShopAddress =
+    overrides?.shopAddress !== undefined ? overrides.shopAddress : shop.shopAddress;
+  const effShopProprietor =
+    overrides?.shopProprietor !== undefined ? overrides.shopProprietor : shop.shopProprietor;
+  const effShopPhone =
+    overrides?.shopPhone !== undefined ? overrides.shopPhone : shop.shopPhone;
+  const effBadgeTitle = overrides?.badgeTitle?.trim() || 'ক্যাশ মেমো';
+  const effSerialNoText = overrides?.serialNoText?.trim() || formatSerial(customer.serialNo, fmt);
+  const effDateLabel = overrides?.dateLabel?.trim() || getTodayDateLabel(fmt);
+  const effCustomerName = overrides?.customerName?.trim() || customer.name;
+  const effCustomerMobile =
+    overrides?.customerMobile !== undefined ? overrides.customerMobile : customer.mobile;
+  const effCustomerAddress =
+    overrides?.customerAddress !== undefined ? overrides.customerAddress : customer.address;
+  const effCustomerPageNo =
+    overrides?.customerPageNo !== undefined ? overrides.customerPageNo : customer.pageNo;
+  const effFooterMotto =
+    overrides?.footerMotto !== undefined ? overrides.footerMotto : '“নামায কায়েম করুন”';
+  const effNote = overrides?.customNote !== undefined ? overrides.customNote : customer.notes || '';
+  const showPaymentHistory = overrides?.showPaymentHistory !== false;
+  const showPaymentAccountsOpt = overrides?.showPaymentAccounts !== false;
 
   // Chronological oldest-first order
   const orderedTxs = [...customerTransactions].reverse();
@@ -724,15 +818,11 @@ export async function generateCustomerReceiptPdf(options: {
   const discountTxs = orderedTxs.filter((t) => t.type === 'discount');
   const paymentTxs = orderedTxs.filter((t) => t.type === 'cash' || t.type === 'bank');
 
-  const loggedDueTotal = dueTxs.reduce((sum, t) => sum + t.amount, 0);
-  const returnTotal = returnTxs.reduce((sum, t) => sum + t.amount, 0);
-  const discountTotal = discountTxs.reduce((sum, t) => sum + t.amount, 0);
-  const netLoggedDue = Math.max(0, loggedDueTotal - returnTotal - discountTotal);
-  const extraChargeTotal = dueTxs
-    .filter((t) => isExtraChargeMaterial(t.material))
-    .reduce((sum, t) => sum + t.amount, 0);
-  const materialsOnlyTotal = Math.max(0, loggedDueTotal - extraChargeTotal);
-  const openingDue = Math.max(0, customer.totalDue - netLoggedDue);
+  const rawLoggedDueTotal = dueTxs.reduce((sum, t) => sum + t.amount, 0);
+  const rawReturnTotal = returnTxs.reduce((sum, t) => sum + t.amount, 0);
+  const rawDiscountTotal = discountTxs.reduce((sum, t) => sum + t.amount, 0);
+  const rawNetLoggedDue = Math.max(0, rawLoggedDueTotal - rawReturnTotal - rawDiscountTotal);
+  const rawOpeningDue = Math.max(0, customer.totalDue - rawNetLoggedDue);
 
   interface MemoRow {
     description: string;
@@ -743,30 +833,75 @@ export async function generateCustomerReceiptPdf(options: {
     amount: number;
   }
 
-  const allMemoRows: MemoRow[] = dueTxs.map((tx) => ({
-    description: formatNumberText(getCashMemoItemDescription(tx), fmt),
-    dateStr: tx.dateStr ? formatNumberText(tx.dateStr, fmt) : '',
-    isExtra: isExtraChargeMaterial(tx.material),
-    quantity: tx.quantity
-      ? formatNumberText(tx.unit ? `${tx.quantity} ${tx.unit}` : tx.quantity, fmt)
-      : '—',
-    rate: tx.unitPrice ? formatAmount(tx.unitPrice, fmt) : '—',
-    amount: tx.amount,
-  }));
+  const allMemoRows: MemoRow[] = overrides?.customRows
+    ? overrides.customRows.map((r) => ({
+        description: formatNumberText(r.description || 'মালামাল', fmt),
+        dateStr: r.dateStr ? formatNumberText(r.dateStr, fmt) : '',
+        isExtra: Boolean(r.isExtra),
+        quantity: r.quantity ? formatNumberText(r.quantity, fmt) : '—',
+        rate: r.rate ? formatNumberText(r.rate, fmt) : '—',
+        amount: Math.max(0, Number(r.amount) || 0),
+      }))
+    : dueTxs.map((tx) => ({
+        description: formatNumberText(getCashMemoItemDescription(tx), fmt),
+        dateStr: tx.dateStr ? formatNumberText(tx.dateStr, fmt) : '',
+        isExtra: isExtraChargeMaterial(tx.material),
+        quantity: tx.quantity
+          ? formatNumberText(tx.unit ? `${tx.quantity} ${tx.unit}` : tx.quantity, fmt)
+          : '—',
+        rate: tx.unitPrice ? formatAmount(tx.unitPrice, fmt) : '—',
+        amount: tx.amount,
+      }));
 
-  const shopPhones = (shop.shopPhone || '')
+  const loggedDueTotal = allMemoRows.reduce((sum, r) => sum + r.amount, 0);
+  const extraChargeTotal = allMemoRows
+    .filter((r) => r.isExtra)
+    .reduce((sum, r) => sum + r.amount, 0);
+  const materialsOnlyTotal = Math.max(0, loggedDueTotal - extraChargeTotal);
+
+  const returnTotal =
+    overrides?.returnTotalOverride !== undefined
+      ? Math.max(0, overrides.returnTotalOverride)
+      : rawReturnTotal;
+  const discountTotal =
+    overrides?.discountTotalOverride !== undefined
+      ? Math.max(0, overrides.discountTotalOverride)
+      : rawDiscountTotal;
+  const openingDue =
+    overrides?.openingDueOverride !== undefined
+      ? Math.max(0, overrides.openingDueOverride)
+      : rawOpeningDue;
+
+  const hasFinancialOverride =
+    overrides?.customRows !== undefined ||
+    overrides?.openingDueOverride !== undefined ||
+    overrides?.returnTotalOverride !== undefined ||
+    overrides?.discountTotalOverride !== undefined;
+
+  const effTotalDue = hasFinancialOverride
+    ? Math.max(0, openingDue + loggedDueTotal - returnTotal - discountTotal)
+    : customer.totalDue;
+
+  const totalPaid =
+    overrides?.totalPaidOverride !== undefined
+      ? Math.max(0, overrides.totalPaidOverride)
+      : customer.cashPaid + customer.bankPaid;
+  const remaining = Math.max(0, effTotalDue - totalPaid);
+
+  const shopPhones = (effShopPhone || '')
     .split(/[,/]+/)
     .map((p) => p.trim())
     .filter(Boolean);
 
   const amountWordsText =
-    remaining > 0
+    overrides?.amountWordsOverride?.trim() ||
+    (remaining > 0
       ? totalPaid > 0
         ? `বাকি ${amountToBengaliWords(remaining)} মাত্র।`
         : `${amountToBengaliWords(remaining)} মাত্র।`
-      : customer.totalDue > 0
-      ? `সম্পূর্ণ পরিশোধিত (মোট ${amountToBengaliWords(customer.totalDue)} মাত্র)।`
-      : 'শূন্য টাকা মাত্র।';
+      : effTotalDue > 0
+      ? `সম্পূর্ণ পরিশোধিত (মোট ${amountToBengaliWords(effTotalDue)} মাত্র)।`
+      : 'শূন্য টাকা মাত্র।');
 
   // A4 portrait at 200 DPI: 1654 x 2339
   const PAGE_W = 1654;
@@ -796,19 +931,23 @@ export async function generateCustomerReceiptPdf(options: {
     throw new Error('ক্যানভাস চালু করা যায়নি।');
   }
 
-  const payAccountParts = paymentAccounts
-    ? [
-        paymentAccounts.bkash ? `বিকাশ: ${formatNumberText(paymentAccounts.bkash, fmt)}` : '',
-        paymentAccounts.nagad ? `নগদ: ${formatNumberText(paymentAccounts.nagad, fmt)}` : '',
-        paymentAccounts.rocket ? `রকেট: ${formatNumberText(paymentAccounts.rocket, fmt)}` : '',
-        paymentAccounts.bankDetails ? `ব্যাংক: ${paymentAccounts.bankDetails}` : '',
-      ].filter(Boolean)
-    : [];
+  const payAccountParts =
+    showPaymentAccountsOpt && paymentAccounts
+      ? [
+          paymentAccounts.bkash ? `বিকাশ: ${formatNumberText(paymentAccounts.bkash, fmt)}` : '',
+          paymentAccounts.nagad ? `নগদ: ${formatNumberText(paymentAccounts.nagad, fmt)}` : '',
+          paymentAccounts.rocket ? `রকেট: ${formatNumberText(paymentAccounts.rocket, fmt)}` : '',
+          paymentAccounts.bankDetails ? `ব্যাংক: ${paymentAccounts.bankDetails}` : '',
+        ].filter(Boolean)
+      : [];
   const hasPayAccounts = payAccountParts.length > 0;
 
-  // Split rows into pages (14 rows max on final page so structured summary + deposits fit cleanly)
+  // Split rows into pages (adjust final page capacity when material summary adds extra footer lines)
+  const hasMatSummary =
+    Boolean(overrides?.showMaterialSummary) &&
+    Boolean(overrides?.materialSummaryLines && overrides.materialSummaryLines.length > 0);
   const ROWS_PER_CONT_PAGE = 19;
-  const ROWS_ON_FINAL_PAGE = 14;
+  const ROWS_ON_FINAL_PAGE = hasMatSummary ? 11 : 14;
   const rowPages: MemoRow[][] = [];
   if (allMemoRows.length <= ROWS_ON_FINAL_PAGE) {
     rowPages.push(allMemoRows);
@@ -865,17 +1004,17 @@ export async function generateCustomerReceiptPdf(options: {
     ctx.textBaseline = 'top';
     ctx.fillStyle = CRIMSON;
     ctx.font = `800 72px ${BN_DISPLAY_FONT}`;
-    ctx.fillText(fitText(ctx, shop.shopName, LEFT_W - 28), leftCenterX, TOP_Y + 2);
+    ctx.fillText(fitText(ctx, effShopName, LEFT_W - 28), leftCenterX, TOP_Y + 2);
 
-    if (shop.shopTagline?.trim()) {
+    if (effShopTagline?.trim()) {
       ctx.fillStyle = '#1e293b';
       ctx.font = `600 25px ${BN_FONT}`;
-      ctx.fillText(fitText(ctx, shop.shopTagline.trim(), LEFT_W - 24), leftCenterX, TOP_Y + 94);
+      ctx.fillText(fitText(ctx, effShopTagline.trim(), LEFT_W - 24), leftCenterX, TOP_Y + 94);
     }
 
-    if (shop.shopAddress?.trim()) {
+    if (effShopAddress?.trim()) {
       ctx.font = `700 25px ${BN_FONT}`;
-      const addrText = fitText(ctx, shop.shopAddress.trim(), LEFT_W - 110);
+      const addrText = fitText(ctx, effShopAddress.trim(), LEFT_W - 110);
       const addrPillW = Math.min(LEFT_W - 60, ctx.measureText(addrText).width + 64);
       const addrPillH = 48;
       const addrPillX = leftCenterX - addrPillW / 2;
@@ -886,22 +1025,22 @@ export async function generateCustomerReceiptPdf(options: {
       ctx.fillText(addrText, leftCenterX, addrPillY + addrPillH / 2 + 1);
     }
 
-    // Right Column: Royal Crimson ক্যাশ মেমো badge, Emerald Proprietor, Phone icon + numbers
+    // Right Column: Royal Crimson Badge, Emerald Proprietor, Phone icon + numbers
     const rightCenterX = RIGHT_X + RIGHT_W / 2;
-    const badgeW = 248;
+    const badgeW = Math.min(RIGHT_W - 12, Math.max(248, effBadgeTitle.length * 18 + 64));
     const badgeH = 48;
     drawRoundedBox(ctx, rightCenterX - badgeW / 2, TOP_Y + 4, badgeW, badgeH, 10, CRIMSON);
     ctx.fillStyle = '#ffffff';
     ctx.font = `700 27px ${BN_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('ক্যাশ মেমো', rightCenterX, TOP_Y + 29);
+    ctx.fillText(fitText(ctx, effBadgeTitle, badgeW - 20), rightCenterX, TOP_Y + 29);
 
-    if (shop.shopProprietor?.trim()) {
+    if (effShopProprietor?.trim()) {
       ctx.fillStyle = '#065f46';
       ctx.font = `700 30px ${BN_FONT}`;
       ctx.textBaseline = 'top';
-      ctx.fillText(fitText(ctx, shop.shopProprietor.trim(), RIGHT_W), rightCenterX, TOP_Y + 68);
+      ctx.fillText(fitText(ctx, effShopProprietor.trim(), RIGHT_W), rightCenterX, TOP_Y + 68);
     }
 
     if (shopPhones.length > 0) {
@@ -945,7 +1084,7 @@ export async function generateCustomerReceiptPdf(options: {
 
     ctx.fillStyle = CRIMSON;
     ctx.font = `800 38px ${BN_FONT}`;
-    ctx.fillText(formatSerial(customer.serialNo, fmt), MX + 150, META_Y + 42);
+    ctx.fillText(fitText(ctx, formatNumberText(effSerialNoText, fmt), 260), MX + 150, META_Y + 42);
 
     // Center construction materials colorful vector emblem
     drawMaterialsEmblem(ctx, PAGE_W / 2 - 220, META_Y - 12, 410, 96, 1);
@@ -960,7 +1099,7 @@ export async function generateCustomerReceiptPdf(options: {
     ctx.fillStyle = INK_DEEP;
     ctx.font = `700 28px ${BN_FONT}`;
     ctx.textAlign = 'center';
-    ctx.fillText(getTodayDateLabel(fmt), dateLabelX + 232, META_Y + 34);
+    ctx.fillText(fitText(ctx, formatNumberText(effDateLabel, fmt), 275), dateLabelX + 232, META_Y + 34);
 
     ctx.save();
     ctx.setLineDash([4, 6]);
@@ -992,15 +1131,15 @@ export async function generateCustomerReceiptPdf(options: {
     ctx.fillStyle = INK_DEEP;
     ctx.font = `700 30px ${BN_FONT}`;
     ctx.textAlign = 'left';
-    const maxNameW = customer.mobile ? CW - TAG_W - 390 : CW - TAG_W - 44;
-    ctx.fillText(fitText(ctx, customer.name, maxNameW), MX + TAG_W + 24, BAR1_Y + BAR_H / 2 + 1);
+    const maxNameW = effCustomerMobile ? CW - TAG_W - 390 : CW - TAG_W - 44;
+    ctx.fillText(fitText(ctx, effCustomerName, maxNameW), MX + TAG_W + 24, BAR1_Y + BAR_H / 2 + 1);
 
-    if (customer.mobile) {
+    if (effCustomerMobile) {
       ctx.fillStyle = EMERALD;
       ctx.font = `700 24px ${BN_FONT}`;
       ctx.textAlign = 'right';
       ctx.fillText(
-        `মোবাইল: ${formatNumberText(customer.mobile, fmt)}`,
+        `মোবাইল: ${formatNumberText(effCustomerMobile, fmt)}`,
         PAGE_W - MX - 26,
         BAR1_Y + BAR_H / 2 + 1
       );
@@ -1018,15 +1157,15 @@ export async function generateCustomerReceiptPdf(options: {
     ctx.fillStyle = '#1e293b';
     ctx.font = `600 27px ${BN_FONT}`;
     ctx.textAlign = 'left';
-    const maxAddrW = customer.pageNo || rowPages.length > 1 ? CW - TAG_W - 390 : CW - TAG_W - 44;
+    const maxAddrW = effCustomerPageNo || rowPages.length > 1 ? CW - TAG_W - 390 : CW - TAG_W - 44;
     ctx.fillText(
-      fitText(ctx, customer.address || '—', maxAddrW),
+      fitText(ctx, effCustomerAddress || '—', maxAddrW),
       MX + TAG_W + 24,
       BAR2_Y + BAR_H / 2 + 1
     );
 
     const rightBar2Meta = [
-      customer.pageNo ? `পৃষ্ঠা: ${formatNumberText(customer.pageNo, fmt)}` : '',
+      effCustomerPageNo ? `পৃষ্ঠা: ${formatNumberText(effCustomerPageNo, fmt)}` : '',
       rowPages.length > 1
         ? `পাতা ${formatNumberText(pIdx + 1, fmt)}/${formatNumberText(rowPages.length, fmt)}`
         : '',
@@ -1101,7 +1240,7 @@ export async function generateCustomerReceiptPdf(options: {
     ctx.font = `800 44px ${BN_DISPLAY_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    ctx.fillText(fitText(ctx, shop.shopName, COL_W[0] - 80), wmCenterX, wmCenterY + 26);
+    ctx.fillText(fitText(ctx, effShopName, COL_W[0] - 80), wmCenterX, wmCenterY + 26);
     ctx.restore();
 
     // Precompute bottom summary & footnote heights on last page
@@ -1140,7 +1279,7 @@ export async function generateCustomerReceiptPdf(options: {
         pillBg: INDIGO,
         valBg: '#eef2ff',
         valBorder: INDIGO,
-        value: formatAmount(customer.totalDue, fmt),
+        value: formatAmount(effTotalDue, fmt),
         color: '#1e1b4b',
       },
       {
@@ -1171,6 +1310,22 @@ export async function generateCustomerReceiptPdf(options: {
 
     const footLines: Array<{ text: string; color: string; bold: boolean }> = [];
     if (isLastPage) {
+      if (hasMatSummary && overrides?.materialSummaryLines) {
+        const summaryChunks = overrides.materialSummaryLines.map((m) =>
+          m.quantitySummary
+            ? `${m.material} (${formatNumberText(m.quantitySummary, fmt)}) ৳${formatAmount(m.totalAmount, fmt)}`
+            : `${m.material} ৳${formatAmount(m.totalAmount, fmt)}`
+        );
+        // Group 2 items per line so every material stays legible inside বিবরণ box
+        for (let i = 0; i < summaryChunks.length; i += 2) {
+          const prefix = i === 0 ? 'মালামাল মোট: ' : '   ';
+          footLines.push({
+            text: `${prefix}${summaryChunks.slice(i, i + 2).join('  ·  ')}`,
+            color: INDIGO,
+            bold: true,
+          });
+        }
+      }
       if (extraChargeTotal > 0 && materialsOnlyTotal > 0) {
         footLines.push({
           text: `মালের দাম: ৳${formatAmount(materialsOnlyTotal, fmt)}  +  গাড়ি ভাড়া ও লেবার: ৳${formatAmount(extraChargeTotal, fmt)}  =  বর্তমান বিল: ৳${formatAmount(loggedDueTotal, fmt)}`,
@@ -1189,29 +1344,39 @@ export async function generateCustomerReceiptPdf(options: {
           bold: true,
         });
       }
-      if (totalPaid > 0) {
-        const parts = [
-          customer.cashPaid > 0 ? `নগদ ৳${formatAmount(customer.cashPaid, fmt)}` : '',
-          customer.bankPaid > 0 ? `ব্যাংক/বিকাশ ৳${formatAmount(customer.bankPaid, fmt)}` : '',
-        ].filter(Boolean);
-        footLines.push({
-          text: `জমা হিসাব: ${parts.join('  ·  ')}`,
-          color: EMERALD,
-          bold: true,
+      if (showPaymentHistory && totalPaid > 0) {
+        if (overrides?.totalPaidOverride !== undefined) {
+          footLines.push({
+            text: `মোট জমা / অগ্রিম: ৳${formatAmount(totalPaid, fmt)}`,
+            color: EMERALD,
+            bold: true,
+          });
+        } else {
+          const parts = [
+            customer.cashPaid > 0 ? `নগদ ৳${formatAmount(customer.cashPaid, fmt)}` : '',
+            customer.bankPaid > 0 ? `ব্যাংক/বিকাশ ৳${formatAmount(customer.bankPaid, fmt)}` : '',
+          ].filter(Boolean);
+          footLines.push({
+            text: `জমা হিসাব: ${parts.join('  ·  ')}`,
+            color: EMERALD,
+            bold: true,
+          });
+        }
+      }
+      if (showPaymentHistory) {
+        paymentTxs.slice(-3).forEach((p) => {
+          const kind = p.type === 'cash' ? 'নগদ' : 'ব্যাংক';
+          const notePart = p.note ? ` — ${p.note}` : '';
+          footLines.push({
+            text: `• ${formatNumberText(p.dateStr, fmt)} (${kind}): ৳${formatAmount(p.amount, fmt)}${notePart}`,
+            color: '#334155',
+            bold: false,
+          });
         });
       }
-      paymentTxs.slice(-3).forEach((p) => {
-        const kind = p.type === 'cash' ? 'নগদ' : 'ব্যাংক';
-        const notePart = p.note ? ` — ${p.note}` : '';
+      if (effNote.trim()) {
         footLines.push({
-          text: `• ${formatNumberText(p.dateStr, fmt)} (${kind}): ৳${formatAmount(p.amount, fmt)}${notePart}`,
-          color: '#334155',
-          bold: false,
-        });
-      });
-      if (customer.notes) {
-        footLines.push({
-          text: `মন্তব্য: ${customer.notes}`,
+          text: `মন্তব্য: ${effNote.trim()}`,
           color: '#78350f',
           bold: false,
         });
@@ -1458,9 +1623,11 @@ export async function generateCustomerReceiptPdf(options: {
     ctx.fillText('ক্রেতার স্বাক্ষর', MX + 200, SIG_LINE_Y + 12);
     ctx.fillText('বিক্রেতার স্বাক্ষর', PAGE_W - MX - 200, SIG_LINE_Y + 12);
 
-    ctx.fillStyle = EMERALD;
-    ctx.font = `800 30px ${BN_DISPLAY_FONT}`;
-    ctx.fillText('“নামায কায়েম করুন”', PAGE_W / 2, SIG_LINE_Y + 4);
+    if (effFooterMotto.trim()) {
+      ctx.fillStyle = EMERALD;
+      ctx.font = `800 30px ${BN_DISPLAY_FONT}`;
+      ctx.fillText(fitText(ctx, effFooterMotto.trim(), 540), PAGE_W / 2, SIG_LINE_Y + 4);
+    }
 
     if (pIdx > 0) pdf.addPage();
     pdf.addImage(canvas.toDataURL('image/jpeg', 0.86), 'JPEG', 0, 0, pdfW, pdfH);

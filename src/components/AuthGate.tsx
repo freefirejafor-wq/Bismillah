@@ -232,7 +232,7 @@ export function AuthGate({
 
       {/* Floating Top Glass Capsule */}
       <div className="relative z-10 max-w-5xl w-full mx-auto mb-5">
-        <div className="glass-header-bar rounded-full px-3.5 py-2 flex items-center justify-between gap-3">
+        <div className="fintech-brand-bar rounded-full px-3.5 py-2 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <img
               src="./halkhata-icon-192.png"
