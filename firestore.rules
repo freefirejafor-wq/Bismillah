@@ -138,14 +138,15 @@ service cloud.firestore {
         'ownerId', 'category', 'amount', 'dateStr', 'isoDate', 'note', 'createdAt'
       ])
       && data.keys().hasOnly([
-        'ownerId', 'category', 'amount', 'dateStr', 'isoDate', 'note', 'createdAt'
+        'ownerId', 'category', 'amount', 'dateStr', 'isoDate', 'note', 'createdAt', 'updatedAt'
       ])
       && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
       && data.category is string && data.category.size() >= 1 && data.category.size() <= 50
       && data.amount is number && data.amount > 0 && data.amount <= 1000000000
       && data.dateStr is string && data.dateStr.size() >= 1 && data.dateStr.size() <= 40
       && data.isoDate is string && data.isoDate.size() >= 1 && data.isoDate.size() <= 20
-      && data.note is string && data.note.size() <= 200
+      && data.note is string && data.note.size() <= 300
+      && (!('updatedAt' in data) || data.updatedAt is timestamp)
       && data.createdAt is timestamp;
     }
 
@@ -459,7 +460,15 @@ service cloud.firestore {
           && isValidExpense(incoming())
           && incoming().createdAt == request.time
           && shopOwned(shopId);
-        allow update: if false;
+        allow update: if isValidId(shopId) && isValidId(expenseId) && isShopOwner(shopId)
+          && isValidExpense(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && ('updatedAt' in incoming()) && incoming().updatedAt == request.time
+          && shopOwned(shopId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'category', 'amount', 'dateStr', 'isoDate', 'note', 'updatedAt'
+          ]);
         allow delete: if isValidId(shopId) && isValidId(expenseId) && isShopOwner(shopId);
       }
 

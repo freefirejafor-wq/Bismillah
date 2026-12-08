@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  BookOpen,
   CalendarClock,
   CheckCircle2,
   ClipboardList,
@@ -24,6 +25,7 @@ import type {
   ShopProfile,
   StockItem,
   Supplier,
+  TransactionSubmitPayload,
 } from '../types.ts';
 import {
   formatAmount,
@@ -86,6 +88,7 @@ interface OrdersViewProps {
     payload: Omit<CashMemo, 'id' | 'ownerId' | 'createdAt'>,
     options?: { customerId?: string; syncDueToLedger?: boolean }
   ) => Promise<CashMemo>;
+  onBatchTransactionsSubmit?: (payloads: TransactionSubmitPayload[]) => Promise<void>;
 }
 
 export function OrdersView({
@@ -100,6 +103,7 @@ export function OrdersView({
   onUpdateOrderStatus,
   onDeleteOrder,
   onCreateCashMemo,
+  onBatchTransactionsSubmit,
 }: OrdersViewProps) {
   const fmt = shop.numeralFormat;
   const todayIso = getTodayIsoDate();
@@ -122,6 +126,9 @@ export function OrdersView({
   );
   const [error, setError] = useState<string | null>(null);
   const [convertingId, setConvertingId] = useState<string | null>(null);
+  const [convertingDueId, setConvertingDueId] = useState<string | null>(null);
+  const [pickingCustomerOrderId, setPickingCustomerOrderId] = useState<string | null>(null);
+  const [pickedCustomerId, setPickedCustomerId] = useState('');
   const [confirmDeleteOrderId, setConfirmDeleteOrderId] = useState<string | null>(null);
 
   // Supplier PO State
@@ -277,6 +284,65 @@ export function OrdersView({
       onUpdateOrderStatus(order.id, 'delivered', created.memoNo);
     } finally {
       setConvertingId(null);
+    }
+  };
+
+  const handleConvertOrderToDue = async (order: MaterialOrder, explicitCustomerId?: string) => {
+    if (!onBatchTransactionsSubmit || isClosed) return;
+    const targetCustId = explicitCustomerId || order.customerId;
+    const customer = customers.find((c) => c.id === targetCustId);
+    if (!customer) {
+      setPickingCustomerOrderId(order.id);
+      setPickedCustomerId('');
+      return;
+    }
+
+    setConvertingDueId(order.id);
+    try {
+      const dateStr = getTodayDateLabel(fmt);
+      const payloads: TransactionSubmitPayload[] = order.items
+        .filter((item) => item.amount > 0)
+        .map((item) => ({
+          customer,
+          type: 'due_added' as const,
+          amount: Math.round(item.amount),
+          dateStr,
+          material: item.material,
+          quantity: item.quantity || undefined,
+          unit: item.unit || undefined,
+          unitPrice: item.rate > 0 ? item.rate : undefined,
+          stockItemId: item.stockItemId || undefined,
+          note: `অর্ডার #${order.orderNo}${order.note ? ` · ${order.note}` : ''}`.slice(0, 200),
+        }));
+
+      if (payloads.length === 0 && order.totalAmount > 0) {
+        payloads.push({
+          customer,
+          type: 'due_added',
+          amount: Math.round(order.totalAmount),
+          dateStr,
+          note: `অর্ডার #${order.orderNo}${order.note ? ` · ${order.note}` : ''}`.slice(0, 200),
+        });
+      }
+
+      if (order.advancePaid > 0) {
+        payloads.push({
+          customer,
+          type: 'cash',
+          amount: Math.round(order.advancePaid),
+          dateStr,
+          note: `অর্ডার #${order.orderNo} বায়না / অগ্রিম জমা`.slice(0, 200),
+        });
+      }
+
+      if (payloads.length > 0) {
+        await onBatchTransactionsSubmit(payloads);
+        onUpdateOrderStatus(order.id, 'delivered', `খাতা-${order.orderNo}`);
+        setPickingCustomerOrderId(null);
+        setPickedCustomerId('');
+      }
+    } finally {
+      setConvertingDueId(null);
     }
   };
 
@@ -676,7 +742,7 @@ export function OrdersView({
                           {order.status !== 'delivered' && order.status !== 'cancelled' && (
                             <button
                               type="button"
-                              disabled={convertingId === order.id}
+                              disabled={convertingId === order.id || convertingDueId === order.id}
                               onClick={() => void handleConvertOrderToChallan(order)}
                               className="px-3 py-1.5 rounded-full bg-emerald-600 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
                             >
@@ -688,9 +754,31 @@ export function OrdersView({
                               </span>
                             </button>
                           )}
+                          {order.status !== 'delivered' &&
+                            order.status !== 'cancelled' &&
+                            !isClosed &&
+                            onBatchTransactionsSubmit &&
+                            customers.length > 0 && (
+                              <button
+                                type="button"
+                                disabled={convertingId === order.id || convertingDueId === order.id}
+                                onClick={() => void handleConvertOrderToDue(order)}
+                                className="px-3 py-1.5 rounded-full bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                              >
+                                <BookOpen className="w-3.5 h-3.5" />
+                                <span>
+                                  {convertingDueId === order.id
+                                    ? 'খাতায় যোগ হচ্ছে...'
+                                    : 'কাস্টমার বাকিতে যোগ করুন'}
+                                </span>
+                              </button>
+                            )}
                           {order.convertedMemoNo && (
                             <span className="text-[11px] font-bold text-emerald-700">
-                              ✓ চালান #{order.convertedMemoNo} তৈরি হয়েছে
+                              ✓{' '}
+                              {order.convertedMemoNo.startsWith('খাতা-')
+                                ? `কাস্টমার বাকিতে যোগ হয়েছে (${order.convertedMemoNo})`
+                                : `চালান #${order.convertedMemoNo} তৈরি হয়েছে`}
                             </span>
                           )}
                         </div>
@@ -739,6 +827,44 @@ export function OrdersView({
                           )}
                         </div>
                       </div>
+
+                      {pickingCustomerOrderId === order.id && (
+                        <div className="p-3 rounded-2xl bg-indigo-50/90 border border-indigo-200 flex flex-wrap items-center gap-2">
+                          <span className="text-xs font-bold text-indigo-950">
+                            কোন কাস্টমারের খাতায় বাকি যোগ করবেন?
+                          </span>
+                          <select
+                            value={pickedCustomerId}
+                            onChange={(e) => setPickedCustomerId(e.target.value)}
+                            className="px-3 py-1.5 text-xs font-bold bg-white border border-indigo-200 rounded-xl flex-1 min-w-[180px]"
+                          >
+                            <option value="">-- কাস্টমার বাছুন --</option>
+                            {customers.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {c.name} {c.address ? `(${c.address})` : ''}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            disabled={!pickedCustomerId || convertingDueId === order.id}
+                            onClick={() => void handleConvertOrderToDue(order, pickedCustomerId)}
+                            className="px-3.5 py-1.5 text-xs font-bold text-white bg-indigo-700 disabled:opacity-50 rounded-full cursor-pointer"
+                          >
+                            যোগ করুন
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPickingCustomerOrderId(null);
+                              setPickedCustomerId('');
+                            }}
+                            className="px-2.5 py-1.5 text-xs font-bold text-slate-600 bg-white border border-slate-200 rounded-full cursor-pointer"
+                          >
+                            বাতিল
+                          </button>
+                        </div>
+                      )}
                     </div>
                   );
                 })}

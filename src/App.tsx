@@ -63,6 +63,7 @@ import {
   CONSTRUCTION_MATERIALS,
   findMatchingStockItem,
   isExtraChargeMaterial,
+  sanitizeMaterialUnitsMap,
 } from './constants/materials.ts';
 import { useToast } from './context/ToastContext.tsx';
 import { auth, db, handleFirestoreError, OperationType } from './firebase.ts';
@@ -415,7 +416,7 @@ export default function App() {
     setStaffLogs(loadLocalList<StaffAttendanceLog>(uid, 'staffLogs'));
     setStockCosts(loadLocalMap<number>(uid, 'stockCosts'));
     setStockSellRates(loadLocalMap<number>(uid, 'stockSellRates'));
-    setMaterialUnits(loadLocalMap<string>(uid, 'materialUnits'));
+    setMaterialUnits(sanitizeMaterialUnitsMap(loadLocalMap<string>(uid, 'materialUnits')));
     const savedStockPrefs = loadLocalMap<boolean>(uid, 'stockPreferences');
     setStockSyncPrefs({
       autoAddOnPurchase:
@@ -980,9 +981,11 @@ export default function App() {
         syncMap<number>('cashRegister', setCashRegisterMap);
         syncMap<number>('stockCosts', setStockCosts);
         syncMap<number>('stockSellRates', setStockSellRates);
-        syncMap<string>('materialUnits', setMaterialUnits);
+        syncMap<string>('materialUnits', (val) => setMaterialUnits(sanitizeMaterialUnitsMap(val)));
         syncMap<number>('creditLimits', setCreditLimits);
         syncMap<true>('stockSyncHistory', setUnSyncedTxIds);
+        syncMap<string>('promiseDates', setLocalPromiseDates);
+        syncMap<string>('siteNames', setLocalSiteNames);
 
         const cloudStockPrefs = docsMap.get('stockPreferences') as
           | Partial<StockSyncPrefs>
@@ -1568,11 +1571,13 @@ export default function App() {
     try {
       await setDoc(doc(db, 'shops', user.uid, 'settings', key), {
         ownerId: user.uid,
-        data,
+        data: stripUndefined(data),
         updatedAt: serverTimestamp(),
       });
-    } catch {
-      // Fallback already persisted in localStorage
+    } catch (err) {
+      if (!isPermissionDeniedError(err)) {
+        notifyCloudSyncIssue('সেটিংস');
+      }
     }
   };
 
@@ -1723,6 +1728,7 @@ export default function App() {
     else delete nextMap[customerId];
     setLocalPromiseDates(nextMap);
     saveLocalMap(user.uid, 'promiseDates', nextMap);
+    void saveCloudSettingMap('promiseDates', nextMap);
   };
 
   const saveLocalSiteName = (customerId: string, siteName: string) => {
@@ -1731,6 +1737,7 @@ export default function App() {
     else delete nextMap[customerId];
     setLocalSiteNames(nextMap);
     saveLocalMap(user.uid, 'siteNames', nextMap);
+    void saveCloudSettingMap('siteNames', nextMap);
   };
 
   const handleUpdatePromiseDate = async (customer: Customer, promiseDate: string) => {
@@ -2452,19 +2459,70 @@ export default function App() {
     try {
       await setDoc(doc(db, 'shops', user.uid, 'expenses', id), {
         ownerId: user.uid,
-        category: payload.category,
+        category: payload.category.slice(0, 50),
         amount: payload.amount,
-        dateStr: payload.dateStr,
-        isoDate: payload.isoDate,
-        note: payload.note,
+        dateStr: payload.dateStr.slice(0, 40),
+        isoDate: payload.isoDate.slice(0, 20),
+        note: payload.note.slice(0, 300),
         createdAt: serverTimestamp(),
       });
+      toast.success('দোকানের খরচ যোগ হয়েছে।');
     } catch (err) {
       if (isPermissionDeniedError(err)) {
         const next = [record, ...expenses];
         setExpenses(next);
         saveLocalList(user.uid, 'expenses', next);
       } else {
+        throw err;
+      }
+    }
+  };
+
+  const handleEditExpense = async (
+    expense: Expense,
+    updates: {
+      category: string;
+      amount: number;
+      dateStr: string;
+      isoDate: string;
+      note: string;
+    }
+  ) => {
+    const cleanCategory = updates.category.trim().slice(0, 50) || expense.category;
+    const cleanDateStr = updates.dateStr.trim().slice(0, 40) || expense.dateStr;
+    const cleanIsoDate = updates.isoDate.trim().slice(0, 20) || expense.isoDate;
+    const cleanNote = updates.note.trim().slice(0, 300);
+    const cleanAmount = Math.max(1, Math.round(updates.amount));
+
+    try {
+      await updateDoc(doc(db, 'shops', user.uid, 'expenses', expense.id), {
+        category: cleanCategory,
+        amount: cleanAmount,
+        dateStr: cleanDateStr,
+        isoDate: cleanIsoDate,
+        note: cleanNote,
+        updatedAt: serverTimestamp(),
+      });
+      toast.success('খরচের হিসাব আপডেট হয়েছে।');
+    } catch (err) {
+      if (isPermissionDeniedError(err)) {
+        const next = expenses.map((item) =>
+          item.id === expense.id
+            ? {
+                ...item,
+                category: cleanCategory,
+                amount: cleanAmount,
+                dateStr: cleanDateStr,
+                isoDate: cleanIsoDate,
+                note: cleanNote,
+              }
+            : item
+        );
+        setExpenses(next);
+        saveLocalList(user.uid, 'expenses', next);
+        toast.success('খরচ ডিভাইসে আপডেট হয়েছে।');
+      } else {
+        toast.error('খরচ আপডেট করতে সমস্যা হয়েছে।');
         throw err;
       }
     }
@@ -4199,9 +4257,10 @@ export default function App() {
         const u = typeof units[key] === 'string' ? units[key].trim().slice(0, 20) : '';
         if (u) sanitizedUnits[key] = u;
       }
-      setMaterialUnits(sanitizedUnits);
-      saveLocalMap(user.uid, 'materialUnits', sanitizedUnits);
-      void saveCloudSettingMap('materialUnits', sanitizedUnits);
+      const normalizedUnits = sanitizeMaterialUnitsMap(sanitizedUnits);
+      setMaterialUnits(normalizedUnits);
+      saveLocalMap(user.uid, 'materialUnits', normalizedUnits);
+      void saveCloudSettingMap('materialUnits', normalizedUnits);
     }
     try {
       await updateDoc(doc(db, 'shops', user.uid), {
@@ -4424,11 +4483,13 @@ export default function App() {
   const todayIso = getTodayIsoDate();
   const todayOpeningCash = cashRegisterMap[todayIso] ?? 0;
 
-  const handleSaveOpeningCash = (amount: number) => {
-    const next = { ...cashRegisterMap, [todayIso]: amount };
+  const handleSaveOpeningCash = (amount: number, targetIsoDate?: string) => {
+    const keyIso = targetIsoDate || todayIso;
+    const next = { ...cashRegisterMap, [keyIso]: Math.max(0, Math.round(amount)) };
     setCashRegisterMap(next);
     saveLocalMap(user.uid, 'cashRegister', next);
     void saveCloudSettingMap('cashRegister', next);
+    toast.success('ক্যাশবক্সের সকালের ক্যাশ সেভ ও সিঙ্ক হয়েছে।');
   };
 
   // --- V3.0 Orders, Quotations, Staff, Stock Cost, Credit Limits & Payment Accounts Handlers (Cloud Sync + Local Fallback) ---
@@ -5213,6 +5274,7 @@ export default function App() {
                 onUpdateOrderStatus={handleUpdateOrderStatus}
                 onDeleteOrder={handleDeleteOrder}
                 onCreateCashMemo={handleCreateCashMemo}
+                onBatchTransactionsSubmit={handleBatchTransactionsSubmit}
               />
             )}
 
@@ -5270,6 +5332,7 @@ export default function App() {
                 staffMembers={staffMembers}
                 staffLogs={staffLogs}
                 onAddExpense={handleAddExpense}
+                onEditExpense={handleEditExpense}
                 onDeleteExpense={handleDeleteExpense}
                 onAddStaff={handleAddStaff}
                 onUpdateStaff={handleUpdateStaff}
@@ -5323,6 +5386,7 @@ export default function App() {
             {activeTab === 'stock' && (
               <StockView
                 stockItems={stockItems}
+                suppliers={suppliers}
                 shop={shop}
                 stockCosts={stockCosts}
                 stockSellRates={stockSellRates}
@@ -5361,7 +5425,13 @@ export default function App() {
             {activeTab === 'transactions' && (
               <TransactionsView
                 transactions={transactions}
+                expenses={expenses}
+                cashMemos={cashMemos}
+                supplierTransactions={supplierTransactions}
+                cashRegisterMap={cashRegisterMap}
+                shop={shop}
                 numeralFormat={fmt}
+                onSaveOpeningCash={handleSaveOpeningCash}
                 onSelectCustomerId={(customerId) => setSelectedCustomerId(customerId)}
               />
             )}

@@ -1,11 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import {
   Download,
+  ExternalLink,
   FileText,
   MessageCircle,
   Pencil,
   Receipt,
   Share2,
+  SlidersHorizontal,
   Trash2,
   Truck,
   Users,
@@ -37,6 +39,10 @@ import {
   parseFlexibleNumber,
   toEnDigits,
 } from '../utils/bengali.ts';
+import type {
+  CashMemoChallanPdfOverrides,
+  GeneratedPdfResult,
+} from '../utils/pdfGenerator.ts';
 
 interface RowState {
   id: string;
@@ -128,8 +134,28 @@ export function CashMemoChallanView({
   const [confirmDeleteMemoId, setConfirmDeleteMemoId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [exportingId, setExportingId] = useState<string | null>(null);
+  const [pdfEditMemo, setPdfEditMemo] = useState<CashMemo | null>(null);
+  const [pdfDraft, setPdfDraft] = useState<CashMemoChallanPdfOverrides>({});
+  const [customPdfResult, setCustomPdfResult] = useState<GeneratedPdfResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  const recentTransportPresets = useMemo(() => {
+    const seen = new Set<string>();
+    const list: Array<{ vehicleNo: string; driverName: string; driverMobile: string }> = [];
+    for (const m of cashMemos) {
+      const v = (m.vehicleNo || '').trim();
+      const d = (m.driverName || '').trim();
+      const p = (m.driverMobile || '').trim();
+      if (!v && !d) continue;
+      const key = `${v.toLowerCase()}|${d.toLowerCase()}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      list.push({ vehicleNo: v, driverName: d, driverMobile: p });
+      if (list.length >= 6) break;
+    }
+    return list;
+  }, [cashMemos]);
 
   const nextMemoNo = useMemo(() => {
     if (editingMemo) return editingMemo.memoNo;
@@ -339,21 +365,30 @@ export function CashMemoChallanView({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleDownloadPdf = async (memo: CashMemo, share = false) => {
+  const handleDownloadPdf = async (
+    memo: CashMemo,
+    share = false,
+    overrides?: CashMemoChallanPdfOverrides
+  ) => {
     setExportingId(memo.id);
     try {
       const { generateCashMemoOrChallanPdf } = await import('../utils/pdfGenerator.ts');
-      const result = await generateCashMemoOrChallanPdf({ memo, shop });
+      const result = await generateCashMemoOrChallanPdf({ memo, shop, overrides });
+      if (overrides) {
+        setCustomPdfResult(result);
+      }
       if (share && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
         const file = new File([result.blob], result.fileName, { type: 'application/pdf' });
         if (navigator.canShare && navigator.canShare({ files: [file] })) {
           await navigator.share({
             files: [file],
-            title: `${shop.shopName} — ${memo.memoNo}`,
+            title: `${overrides?.shopName || shop.shopName} — ${overrides?.memoNo || memo.memoNo}`,
           });
         }
       }
-      setTimeout(() => URL.revokeObjectURL(result.url), 10000);
+      if (!overrides) {
+        setTimeout(() => URL.revokeObjectURL(result.url), 10000);
+      }
     } catch {
       // Ignore user cancel
     } finally {
@@ -381,7 +416,7 @@ export function CashMemoChallanView({
         customerName: customerName.trim().slice(0, 120),
         customerMobile: customerMobile.trim().slice(0, 30),
         customerAddress: customerAddress.trim().slice(0, 160),
-        ...(siteName.trim() ? { siteName: siteName.trim().slice(0, 100) } : {}),
+        ...(siteName.trim() ? { siteName: siteName.trim().slice(0, 80) } : {}),
         dateStr: editingMemo ? editingMemo.dateStr : getTodayDateLabel(fmt),
         isoDate: editingMemo ? editingMemo.isoDate : getTodayIsoDate(),
         vehicleNo: vehicleNo.trim().slice(0, 60),
@@ -575,17 +610,38 @@ export function CashMemoChallanView({
             value={siteName}
             onChange={(e) => setSiteName(e.target.value)}
             placeholder="প্রজেক্ট / সাইট (ঐচ্ছিক)"
-            maxLength={100}
+            maxLength={80}
             className="px-3.5 py-2.5 text-sm glass-input rounded-xl focus:outline-none focus:border-[var(--accent-600)]"
           />
         </div>
 
         {/* Transport & Driver Info (always visible for Challan, optional for Cash Memo) */}
         <div className="p-3.5 rounded-2xl bg-sky-50/70 border border-sky-200/80 space-y-2.5">
-          <p className="text-xs font-bold text-sky-900 inline-flex items-center gap-1.5">
-            <Truck className="w-3.5 h-3.5" />
-            <span>গাড়ি ও ড্রাইভারের তথ্য ({docType === 'challan' ? 'চালানের জন্য' : 'ঐচ্ছিক'})</span>
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-bold text-sky-900 inline-flex items-center gap-1.5">
+              <Truck className="w-3.5 h-3.5" />
+              <span>গাড়ি ও ড্রাইভারের তথ্য ({docType === 'challan' ? 'চালানের জন্য' : 'ঐচ্ছিক'})</span>
+            </p>
+            {recentTransportPresets.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[10px] font-bold text-sky-700">সাম্প্রতিক:</span>
+                {recentTransportPresets.map((preset, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => {
+                      if (preset.vehicleNo) setVehicleNo(preset.vehicleNo);
+                      if (preset.driverName) setDriverName(preset.driverName);
+                      if (preset.driverMobile) setDriverMobile(preset.driverMobile);
+                    }}
+                    className="px-2.5 py-1 text-[11px] font-bold text-sky-900 bg-white hover:bg-sky-100 border border-sky-200 rounded-full cursor-pointer transition-colors"
+                  >
+                    {[preset.vehicleNo, preset.driverName].filter(Boolean).join(' · ')}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <input
               type="text"
@@ -930,6 +986,35 @@ export function CashMemoChallanView({
                     <Download className="w-3.5 h-3.5" />
                     <span>PDF</span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPdfEditMemo(memo);
+                      setPdfDraft({
+                        shopName: shop.shopName,
+                        shopPhone: shop.shopPhone,
+                        shopAddress: shop.shopAddress,
+                        badgeTitle:
+                          memo.docType === 'challan' ? 'ডেলিভারি চালান' : 'নগদ ক্যাশ মেমো',
+                        memoNo: memo.memoNo,
+                        dateStr: memo.dateStr,
+                        customerName: memo.customerName,
+                        customerMobile: memo.customerMobile,
+                        customerAddress: memo.customerAddress,
+                        vehicleNo: memo.vehicleNo,
+                        driverName: memo.driverName,
+                        driverMobile: memo.driverMobile,
+                        note: memo.note,
+                        footerMotto: '“নামায কায়েম করুন”',
+                      });
+                      setCustomPdfResult(null);
+                    }}
+                    title="PDF এডিট করে ডাউনলোড"
+                    className="px-2.5 py-1.5 text-xs font-bold text-sky-900 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-full inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">PDF এডিট</span>
+                  </button>
                   {onEditCashMemo && (
                     <button
                       type="button"
@@ -1003,6 +1088,189 @@ export function CashMemoChallanView({
           </div>
         )}
       </section>
+
+      {/* Cash Memo / Challan PDF Editor Modal */}
+      {pdfEditMemo && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setPdfEditMemo(null);
+              setCustomPdfResult(null);
+            }
+          }}
+        >
+          <div className="glass-modal w-full sm:max-w-xl max-h-[92vh] sm:rounded-3xl rounded-t-3xl flex flex-col overflow-hidden animate-modal-rise">
+            <div className="px-5 py-3.5 bg-white/95 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
+              <div className="min-w-0">
+                <h3 className="font-display-bn text-base font-extrabold text-slate-900 inline-flex items-center gap-1.5">
+                  <SlidersHorizontal className="w-4 h-4 text-sky-700" />
+                  <span>PDF এডিট করুন ({pdfEditMemo.memoNo})</span>
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  ডাউনলোডের আগে শিরোনাম, তারিখ, গাড়ি/ড্রাইভার বা নোট নিজের মতো বদলে নিন
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setPdfEditMemo(null);
+                  setCustomPdfResult(null);
+                }}
+                className="p-2 text-slate-500 hover:bg-slate-100 rounded-full cursor-pointer"
+                aria-label="বন্ধ"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-3 overflow-y-auto">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">ব্যাজ শিরোনাম</label>
+                  <input
+                    type="text"
+                    value={pdfDraft.badgeTitle ?? ''}
+                    onChange={(e) => setPdfDraft((p) => ({ ...p, badgeTitle: e.target.value }))}
+                    className="w-full px-3 py-2 text-xs sm:text-sm glass-input rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">তারিখ</label>
+                  <input
+                    type="text"
+                    value={pdfDraft.dateStr ?? ''}
+                    onChange={(e) => setPdfDraft((p) => ({ ...p, dateStr: e.target.value }))}
+                    className="w-full px-3 py-2 text-xs sm:text-sm glass-input rounded-xl font-mono-num"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">দোকানের নাম</label>
+                  <input
+                    type="text"
+                    value={pdfDraft.shopName ?? ''}
+                    onChange={(e) => setPdfDraft((p) => ({ ...p, shopName: e.target.value }))}
+                    className="w-full px-3 py-2 text-xs sm:text-sm glass-input rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">দোকানের ফোন</label>
+                  <input
+                    type="text"
+                    value={pdfDraft.shopPhone ?? ''}
+                    onChange={(e) => setPdfDraft((p) => ({ ...p, shopPhone: e.target.value }))}
+                    className="w-full px-3 py-2 text-xs sm:text-sm glass-input rounded-xl font-mono-num"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">ক্রেতার নাম</label>
+                  <input
+                    type="text"
+                    value={pdfDraft.customerName ?? ''}
+                    onChange={(e) => setPdfDraft((p) => ({ ...p, customerName: e.target.value }))}
+                    className="w-full px-3 py-2 text-xs sm:text-sm glass-input rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">ঠিকানা / সাইট</label>
+                  <input
+                    type="text"
+                    value={pdfDraft.customerAddress ?? ''}
+                    onChange={(e) => setPdfDraft((p) => ({ ...p, customerAddress: e.target.value }))}
+                    className="w-full px-3 py-2 text-xs sm:text-sm glass-input rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">গাড়ি নম্বর</label>
+                  <input
+                    type="text"
+                    value={pdfDraft.vehicleNo ?? ''}
+                    onChange={(e) => setPdfDraft((p) => ({ ...p, vehicleNo: e.target.value }))}
+                    className="w-full px-3 py-2 text-xs sm:text-sm glass-input rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">ড্রাইভারের নাম</label>
+                  <input
+                    type="text"
+                    value={pdfDraft.driverName ?? ''}
+                    onChange={(e) => setPdfDraft((p) => ({ ...p, driverName: e.target.value }))}
+                    className="w-full px-3 py-2 text-xs sm:text-sm glass-input rounded-xl"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">বিশেষ মন্তব্য / নোট</label>
+                  <input
+                    type="text"
+                    value={pdfDraft.note ?? ''}
+                    onChange={(e) => setPdfDraft((p) => ({ ...p, note: e.target.value }))}
+                    className="w-full px-3 py-2 text-xs sm:text-sm glass-input rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">নিচের স্লোগান</label>
+                  <input
+                    type="text"
+                    value={pdfDraft.footerMotto ?? ''}
+                    onChange={(e) => setPdfDraft((p) => ({ ...p, footerMotto: e.target.value }))}
+                    className="w-full px-3 py-2 text-xs sm:text-sm glass-input rounded-xl"
+                  />
+                </div>
+              </div>
+
+              {customPdfResult && (
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 bg-emerald-50 border border-emerald-200 rounded-2xl text-xs">
+                  <span className="font-bold text-emerald-900">✓ {customPdfResult.fileName} তৈরি হয়েছে!</span>
+                  <div className="flex items-center gap-1.5">
+                    <a
+                      href={customPdfResult.url}
+                      download={customPdfResult.fileName}
+                      className="px-3 py-1 font-bold text-white bg-emerald-700 rounded-full inline-flex items-center gap-1"
+                    >
+                      <Download className="w-3 h-3" />
+                      <span>সেভ</span>
+                    </a>
+                    <a
+                      href={customPdfResult.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3 py-1 font-bold text-emerald-800 bg-white border border-emerald-300 rounded-full inline-flex items-center gap-1"
+                    >
+                      <ExternalLink className="w-3 h-3" />
+                      <span>খুলুন</span>
+                    </a>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPdfEditMemo(null);
+                    setCustomPdfResult(null);
+                  }}
+                  className="px-4 py-2 text-xs font-bold text-slate-600 bg-slate-100 rounded-full cursor-pointer"
+                >
+                  বন্ধ করুন
+                </button>
+                <button
+                  type="button"
+                  disabled={exportingId === pdfEditMemo.id}
+                  onClick={() => void handleDownloadPdf(pdfEditMemo, false, pdfDraft)}
+                  className="px-5 py-2 text-xs font-bold text-white glass-btn-crimson disabled:opacity-50 rounded-full inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>{exportingId === pdfEditMemo.id ? 'তৈরি হচ্ছে...' : 'কাস্টম PDF ডাউনলোড'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

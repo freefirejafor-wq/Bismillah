@@ -7,45 +7,50 @@ export interface MaterialPreset {
 
 export const ALL_MATERIAL_UNITS: string[] = [
   'পিস',
-  'কেজি',
-  'ফুট',
-  'লিটার',
-  'বস্তা',
   'হাজার',
+  'ফুট',
+  'বস্তা',
+  'কেজি',
   'গাড়ি',
-  'ট্রলি',
-  'টন',
-  'সেট',
-  'মিটার',
-  'গজ',
-  'বর্গফুট',
-  'সিএফটি',
-  'ড্রাম',
-  'বোতল',
-  'প্যাকেট',
 ];
 
 export const CONSTRUCTION_MATERIALS: MaterialPreset[] = [
-  { id: 'ইট', label: 'ইট', defaultUnit: 'হাজার', units: ['হাজার', 'পিস', 'গাড়ি', 'ফুট'] },
-  { id: 'বালু', label: 'বালু', defaultUnit: 'গাড়ি', units: ['গাড়ি', 'ফুট', 'সিএফটি', 'ট্রলি'] },
-  { id: 'রড', label: 'রড', defaultUnit: 'কেজি', units: ['কেজি', 'টন', 'পিস', 'ফুট'] },
-  { id: 'সিমেন্ট', label: 'সিমেন্ট', defaultUnit: 'বস্তা', units: ['বস্তা', 'কেজি', 'পিস'] },
-  { id: 'কনক্রিট', label: 'কনক্রিট', defaultUnit: 'গাড়ি', units: ['গাড়ি', 'ফুট', 'সিএফটি', 'ট্রলি'] },
-  { id: 'রিং', label: 'রিং', defaultUnit: 'পিস', units: ['পিস', 'কেজি', 'সেট', 'ফুট'] },
-  { id: 'অন্যান্য', label: 'অন্যান্য', defaultUnit: 'পিস', units: ['পিস', 'কেজি', 'ফুট', 'লিটার', 'বস্তা', 'গাড়ি'] },
+  { id: 'ইট', label: 'ইট', defaultUnit: 'পিস', units: ['পিস', 'হাজার'] },
+  { id: 'বালু', label: 'বালু', defaultUnit: 'ফুট', units: ['ফুট'] },
+  { id: 'রড', label: 'রড', defaultUnit: 'কেজি', units: ['কেজি'] },
+  { id: 'সিমেন্ট', label: 'সিমেন্ট', defaultUnit: 'বস্তা', units: ['বস্তা'] },
+  { id: 'কনক্রিট', label: 'কনক্রিট', defaultUnit: 'ফুট', units: ['ফুট'] },
+  { id: 'রিং', label: 'রিং', defaultUnit: 'কেজি', units: ['কেজি'] },
+  { id: 'অন্যান্য', label: 'অন্যান্য', defaultUnit: 'পিস', units: ['পিস', 'হাজার', 'ফুট', 'বস্তা', 'কেজি', 'গাড়ি'] },
 ];
+
+export function resolveMaterialPreset(materialId?: string): MaterialPreset | undefined {
+  const clean = (materialId || '').trim();
+  if (!clean) return undefined;
+  const exact = CONSTRUCTION_MATERIALS.find((m) => m.id === clean);
+  if (exact) return exact;
+  if (clean.includes('সিমেন্ট')) return CONSTRUCTION_MATERIALS.find((m) => m.id === 'সিমেন্ট');
+  if (clean.includes('ইট')) return CONSTRUCTION_MATERIALS.find((m) => m.id === 'ইট');
+  if (clean.includes('বালু')) return CONSTRUCTION_MATERIALS.find((m) => m.id === 'বালু');
+  if (clean.includes('কনক্রিট') || clean.includes('খোয়া')) {
+    return CONSTRUCTION_MATERIALS.find((m) => m.id === 'কনক্রিট');
+  }
+  if (clean.includes('রড')) return CONSTRUCTION_MATERIALS.find((m) => m.id === 'রড');
+  if (clean.includes('রিং')) return CONSTRUCTION_MATERIALS.find((m) => m.id === 'রিং');
+  return undefined;
+}
 
 export function getUnitOptionsForMaterial(
   materialId?: string,
   currentUnit?: string
 ): string[] {
-  const preset = materialId
-    ? CONSTRUCTION_MATERIALS.find((m) => m.id === materialId)
-    : undefined;
+  const preset = resolveMaterialPreset(materialId);
+  if (preset && preset.id !== 'অন্যান্য') {
+    return [...preset.units];
+  }
   const combined = [
     ...(currentUnit?.trim() ? [currentUnit.trim()] : []),
-    ...(preset?.units ?? []),
-    ...ALL_MATERIAL_UNITS,
+    ...(preset?.units ?? ALL_MATERIAL_UNITS),
   ];
   const seen = new Set<string>();
   const unique: string[] = [];
@@ -56,6 +61,20 @@ export function getUnitOptionsForMaterial(
     }
   }
   return unique;
+}
+
+export function sanitizeMaterialUnitsMap(raw: Record<string, string>): Record<string, string> {
+  const next: Record<string, string> = {};
+  for (const [key, val] of Object.entries(raw || {})) {
+    const cleanVal = typeof val === 'string' ? val.trim() : '';
+    const preset = resolveMaterialPreset(key);
+    if (preset && preset.id !== 'অন্যান্য') {
+      next[key] = preset.units.includes(cleanVal) ? cleanVal : preset.defaultUnit;
+    } else if (cleanVal) {
+      next[key] = cleanVal;
+    }
+  }
+  return next;
 }
 
 export const CEMENT_BRAND_PRESETS: string[] = [

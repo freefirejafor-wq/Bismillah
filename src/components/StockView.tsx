@@ -3,12 +3,16 @@ import {
   AlertTriangle,
   Boxes,
   Check,
+  Download,
+  ExternalLink,
   FileText,
+  MessageCircle,
   Minus,
   NotebookPen,
   PackagePlus,
   Pencil,
   Plus,
+  Share2,
   Sparkles,
   Trash2,
   X,
@@ -21,7 +25,7 @@ import {
   getUnitOptionsForMaterial,
   matchesStockCategory,
 } from '../constants/materials.ts';
-import type { ShopProfile, StockItem, StockManualNote, StockSyncPrefs } from '../types.ts';
+import type { ShopProfile, StockItem, StockManualNote, StockSyncPrefs, Supplier } from '../types.ts';
 import {
   formatAmount,
   formatNumberText,
@@ -29,9 +33,14 @@ import {
   getTodayIsoDate,
   toEnDigits,
 } from '../utils/bengali.ts';
+import {
+  generateStockInventoryPdf,
+  type GeneratedPdfResult,
+} from '../utils/pdfGenerator.ts';
 
 interface StockViewProps {
   stockItems: StockItem[];
+  suppliers?: Supplier[];
   shop: ShopProfile;
   stockCosts?: Record<string, number>;
   stockSellRates?: Record<string, number>;
@@ -67,6 +76,7 @@ function parseDecimal(val: string): number {
 
 export function StockView({
   stockItems,
+  suppliers = [],
   shop,
   stockCosts = {},
   stockSellRates = {},
@@ -87,6 +97,10 @@ export function StockView({
   const fmt = shop.numeralFormat;
 
   const [filterMode, setFilterMode] = useState<StockFilterMode>('all');
+  const [exportingStockPdf, setExportingStockPdf] = useState(false);
+  const [stockPdfResult, setStockPdfResult] = useState<GeneratedPdfResult | null>(null);
+  const [stockPdfError, setStockPdfError] = useState<string | null>(null);
+  const [lowStockSupplierId, setLowStockSupplierId] = useState('');
   const [addingOpen, setAddingOpen] = useState(false);
   const [materialId, setMaterialId] = useState<string>('সিমেন্ট');
   const [brandName, setBrandName] = useState('');
@@ -498,6 +512,33 @@ export function StockView({
               )}
               <button
                 type="button"
+                disabled={exportingStockPdf || stockItems.length === 0}
+                onClick={async () => {
+                  setExportingStockPdf(true);
+                  setStockPdfError(null);
+                  try {
+                    const res = await generateStockInventoryPdf({
+                      stockItems,
+                      stockCosts,
+                      stockSellRates,
+                      shop,
+                    });
+                    setStockPdfResult(res);
+                  } catch (err) {
+                    setStockPdfError(
+                      err instanceof Error ? err.message : 'স্টক রিপোর্ট PDF তৈরি করা যায়নি।'
+                    );
+                  } finally {
+                    setExportingStockPdf(false);
+                  }
+                }}
+                className="px-3.5 py-2 text-xs font-bold text-sky-900 bg-sky-50 hover:bg-sky-100 border border-sky-200 disabled:opacity-50 rounded-full inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>{exportingStockPdf ? 'তৈরি হচ্ছে...' : 'স্টক A4 PDF'}</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => handleOpenCementBrandForm()}
                 className="px-4 py-2 text-xs sm:text-sm font-bold text-white glass-btn-crimson rounded-full inline-flex items-center gap-1.5 cursor-pointer"
               >
@@ -506,6 +547,71 @@ export function StockView({
               </button>
             </div>
           </div>
+
+          {stockPdfError && (
+            <p className="text-xs font-semibold accent-text bg-rose-50 border border-rose-200 rounded-2xl px-3.5 py-2">
+              {stockPdfError}
+            </p>
+          )}
+
+          {stockPdfResult && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 bg-emerald-50 border border-emerald-200 rounded-2xl text-xs">
+              <span className="font-bold text-emerald-900">
+                ✓ {stockPdfResult.fileName} তৈরি হয়েছে!
+              </span>
+              <div className="flex items-center gap-2">
+                <a
+                  href={stockPdfResult.url}
+                  download={stockPdfResult.fileName}
+                  className="px-3 py-1 font-bold text-white bg-emerald-700 rounded-full inline-flex items-center gap-1"
+                >
+                  <Download className="w-3 h-3" />
+                  <span>সেভ</span>
+                </a>
+                <a
+                  href={stockPdfResult.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-1 font-bold text-emerald-800 bg-white border border-emerald-300 rounded-full inline-flex items-center gap-1"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  <span>খুলুন</span>
+                </a>
+                {typeof navigator !== 'undefined' && typeof navigator.share === 'function' && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        const file = new File([stockPdfResult.blob], stockPdfResult.fileName, {
+                          type: 'application/pdf',
+                        });
+                        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                          await navigator.share({
+                            files: [file],
+                            title: `${shop.shopName} — স্টক রিপোর্ট`,
+                          });
+                        }
+                      } catch {
+                        // ignore cancel
+                      }
+                    }}
+                    className="px-3 py-1 font-bold text-indigo-800 bg-indigo-50 border border-indigo-200 rounded-full inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Share2 className="w-3 h-3" />
+                    <span>শেয়ার</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setStockPdfResult(null)}
+                  className="p-1 text-slate-500 hover:text-slate-800 cursor-pointer"
+                  aria-label="বন্ধ"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
 
           <p className="text-[11px] text-slate-600 leading-relaxed">
             {stockSyncPrefs.autoAddOnPurchase
@@ -548,20 +654,78 @@ export function StockView({
         </div>
       )}
 
-      {/* Low Stock Alert Strip */}
+      {/* Low Stock Alert Strip + 1-Click Supplier WhatsApp Reorder */}
       {lowStockItems.length > 0 && (
-        <section className="rounded-3xl bg-rose-50/90 border border-rose-200 px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-start gap-2.5">
-            <AlertTriangle className="w-5 h-5 accent-text shrink-0 mt-0.5" />
-            <div>
-              <p className="text-xs sm:text-sm font-bold accent-text">
-                স্টক ফুরিয়ে আসছে ({formatNumberText(lowStockItems.length, fmt)}টি আইটেম)
-              </p>
-              <p className="text-xs text-rose-900/80 mt-0.5">
-                {lowStockItems
-                  .map((i) => `${i.label} (${formatNumberText(i.quantity, fmt)} ${i.unit})`)
-                  .join(' · ')}
-              </p>
+        <section className="rounded-3xl bg-rose-50/90 border border-rose-200 px-4 sm:px-5 py-3.5 space-y-2.5">
+          <div className="flex flex-wrap items-start justify-between gap-2.5">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="w-5 h-5 accent-text shrink-0 mt-0.5" />
+              <div>
+                <p className="text-xs sm:text-sm font-bold accent-text">
+                  স্টক ফুরিয়ে আসছে ({formatNumberText(lowStockItems.length, fmt)}টি আইটেম)
+                </p>
+                <p className="text-xs text-rose-900/80 mt-0.5">
+                  {lowStockItems
+                    .map((i) => `${i.label} (${formatNumberText(i.quantity, fmt)} ${i.unit})`)
+                    .join(' · ')}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {suppliers.length > 0 && (
+                <select
+                  value={lowStockSupplierId}
+                  onChange={(e) => setLowStockSupplierId(e.target.value)}
+                  aria-label="মহাজন বাছুন"
+                  className="px-3 py-1.5 text-xs font-bold bg-white border border-rose-200 rounded-full text-slate-800"
+                >
+                  <option value="">-- মহাজন বাছুন (ঐচ্ছিক) --</option>
+                  {suppliers.map((sup) => (
+                    <option key={sup.id} value={sup.id}>
+                      {sup.name}
+                      {sup.company ? ` (${sup.company})` : ''}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <a
+                href={(() => {
+                  const chosen = suppliers.find((s) => s.id === lowStockSupplierId);
+                  const rawDigits = chosen?.mobile
+                    ? toEnDigits(chosen.mobile).replace(/\D/g, '')
+                    : '';
+                  const phone =
+                    rawDigits.length >= 10
+                      ? rawDigits.startsWith('01') && rawDigits.length === 11
+                        ? `88${rawDigits}`
+                        : rawDigits
+                      : '';
+                  const greeting = chosen
+                    ? `আসসালামু আলাইকুম ${chosen.name},`
+                    : 'আসসালামু আলাইকুম,';
+                  const itemsText = lowStockItems
+                    .map(
+                      (item, idx) =>
+                        `${idx + 1}. ${item.label} — বর্তমান স্টক: ${formatNumberText(item.quantity, 'bn')} ${item.unit} (প্রয়োজন: ${formatNumberText(Math.max(item.minThreshold * 2, 20), 'bn')} ${item.unit})`
+                    )
+                    .join('\n');
+                  const msg =
+                    `${greeting}\n` +
+                    `${shop.shopName} (${shop.shopAddress || ''}) থেকে জরুরি মালের অর্ডার (${getTodayDateLabel('bn')}):\n\n` +
+                    `${itemsText}\n\n` +
+                    `দয়া করে বর্তমান রেট ও গাড়ি পাঠানোর সময় জানাবেন। ধন্যবাদ।`;
+                  return phone
+                    ? `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`
+                    : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+                })()}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3.5 py-1.5 text-xs font-bold text-white bg-green-600 hover:bg-green-700 rounded-full inline-flex items-center gap-1.5 shadow-xs transition-colors"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                <span>মহাজনকে WhatsApp অর্ডার</span>
+              </a>
             </div>
           </div>
         </section>

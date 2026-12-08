@@ -62,6 +62,16 @@ interface ExpensesViewProps {
     isoDate: string;
     note: string;
   }) => Promise<void>;
+  onEditExpense?: (
+    expense: Expense,
+    updates: {
+      category: string;
+      amount: number;
+      dateStr: string;
+      isoDate: string;
+      note: string;
+    }
+  ) => Promise<void>;
   onDeleteExpense: (expense: Expense) => Promise<void>;
   onAddStaff?: (member: Omit<StaffMember, 'id'>) => void;
   onUpdateStaff?: (member: StaffMember) => void;
@@ -80,6 +90,7 @@ export function ExpensesView({
   staffMembers = [],
   staffLogs = [],
   onAddExpense,
+  onEditExpense,
   onDeleteExpense,
   onAddStaff,
   onUpdateStaff,
@@ -104,6 +115,15 @@ export function ExpensesView({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  // Inline Expense Edit State
+  const [editingExpId, setEditingExpId] = useState<string | null>(null);
+  const [editExpCat, setEditExpCat] = useState<string>(EXPENSE_CATEGORIES[0]);
+  const [editExpAmount, setEditExpAmount] = useState('');
+  const [editExpIsoDate, setEditExpIsoDate] = useState(todayIso);
+  const [editExpNote, setEditExpNote] = useState('');
+  const [editExpSaving, setEditExpSaving] = useState(false);
+  const [editExpErr, setEditExpErr] = useState<string | null>(null);
 
   // Staff State
   const [staffName, setStaffName] = useState('');
@@ -1302,67 +1322,198 @@ export function ExpensesView({
                   কোনো খরচের এন্ট্রি পাওয়া যায়নি। উপরের ফর্ম থেকে আজকের খরচ যোগ করুন।
                 </div>
               ) : (
-                <div className="divide-y divide-slate-200/75 max-h-[420px] overflow-y-auto">
-                  {filteredExpenses.map((exp) => (
-                    <div
-                      key={exp.id}
-                      className="px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-rose-50/35 transition-colors"
-                    >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-sm text-slate-900">{exp.category}</span>
-                          <span className="text-[11px] font-semibold text-slate-500 font-mono-num">
-                            · {formatNumberText(exp.dateStr, fmt)}
-                          </span>
+                <div className="divide-y divide-slate-200/75 max-h-[460px] overflow-y-auto">
+                  {filteredExpenses.map((exp) => {
+                    const isEditing = editingExpId === exp.id;
+                    if (isEditing) {
+                      return (
+                        <div key={exp.id} className="px-4 sm:px-5 py-3.5 bg-indigo-50/60 space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-indigo-900">খরচ সম্পাদনা করুন</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingExpId(null);
+                                setEditExpErr(null);
+                              }}
+                              className="p-1 text-slate-500 hover:text-slate-800 cursor-pointer"
+                              aria-label="বাতিল"
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
+                          </div>
+                          {editExpErr && (
+                            <p className="text-xs font-semibold accent-text bg-rose-50 border border-rose-200 rounded-xl px-2.5 py-1.5">
+                              {editExpErr}
+                            </p>
+                          )}
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            <select
+                              value={editExpCat}
+                              onChange={(e) => setEditExpCat(e.target.value)}
+                              className="px-2.5 py-2 text-xs font-bold glass-input rounded-xl"
+                            >
+                              {EXPENSE_CATEGORIES.map((c) => (
+                                <option key={c} value={c}>
+                                  {c}
+                                </option>
+                              ))}
+                              {!EXPENSE_CATEGORIES.includes(editExpCat as (typeof EXPENSE_CATEGORIES)[number]) && (
+                                <option value={editExpCat}>{editExpCat}</option>
+                              )}
+                            </select>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              value={editExpAmount}
+                              onChange={(e) => setEditExpAmount(e.target.value)}
+                              placeholder="টাকা"
+                              className="px-2.5 py-2 text-xs font-bold glass-input rounded-xl font-mono-num"
+                            />
+                            <input
+                              type="date"
+                              value={editExpIsoDate}
+                              onChange={(e) => setEditExpIsoDate(e.target.value)}
+                              className="px-2.5 py-2 text-xs font-semibold glass-input rounded-xl font-mono-num"
+                            />
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <input
+                              type="text"
+                              value={editExpNote}
+                              onChange={(e) => setEditExpNote(e.target.value)}
+                              maxLength={300}
+                              placeholder="বিবরণ / নোট"
+                              className="flex-1 min-w-[160px] px-2.5 py-2 text-xs glass-input rounded-xl"
+                            />
+                            <button
+                              type="button"
+                              disabled={editExpSaving}
+                              onClick={async () => {
+                                if (!onEditExpense) return;
+                                const amt = Math.round(parseFlexibleNumber(editExpAmount));
+                                if (amt <= 0) {
+                                  setEditExpErr('সঠিক টাকার পরিমাণ লিখুন।');
+                                  return;
+                                }
+                                const safeIso = editExpIsoDate || todayIso;
+                                setEditExpSaving(true);
+                                setEditExpErr(null);
+                                try {
+                                  await onEditExpense(exp, {
+                                    category: editExpCat,
+                                    amount: amt,
+                                    isoDate: safeIso,
+                                    dateStr: formatIsoDateDisplay(safeIso, fmt),
+                                    note: editExpNote.trim().slice(0, 300),
+                                  });
+                                  setEditingExpId(null);
+                                } catch (err) {
+                                  setEditExpErr(
+                                    err instanceof Error ? err.message : 'খরচ আপডেট করা যায়নি।'
+                                  );
+                                } finally {
+                                  setEditExpSaving(false);
+                                }
+                              }}
+                              className="px-3.5 py-2 text-xs font-bold text-white bg-indigo-700 hover:bg-indigo-800 disabled:opacity-50 rounded-full cursor-pointer"
+                            >
+                              {editExpSaving ? 'সেভ হচ্ছে...' : 'আপডেট করুন'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingExpId(null);
+                                setEditExpErr(null);
+                              }}
+                              className="px-3 py-2 text-xs font-bold text-slate-600 bg-white border border-slate-200 rounded-full cursor-pointer"
+                            >
+                              বাতিল
+                            </button>
+                          </div>
                         </div>
-                        {exp.note && (
-                          <p className="text-xs text-slate-600 truncate mt-0.5">{exp.note}</p>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-2.5 shrink-0">
-                        <span className="text-sm sm:text-base font-bold accent-text font-mono-num">
-                          − ৳ {formatAmount(exp.amount, fmt)}
-                        </span>
-                        {confirmDeleteExpId === exp.id ? (
-                          <div className="flex items-center gap-1 bg-rose-50 border border-rose-200 rounded-full px-2 py-0.5">
+                      );
+                    }
+
+                    return (
+                      <div
+                        key={exp.id}
+                        className="px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-rose-50/35 transition-colors"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="font-bold text-sm text-slate-900">{exp.category}</span>
+                            <span className="text-[11px] font-semibold text-slate-500 font-mono-num">
+                              · {formatNumberText(exp.dateStr, fmt)}
+                            </span>
+                          </div>
+                          {exp.note && (
+                            <p className="text-xs text-slate-600 truncate mt-0.5">{exp.note}</p>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                          <span className="text-sm sm:text-base font-bold accent-text font-mono-num">
+                            − ৳ {formatAmount(exp.amount, fmt)}
+                          </span>
+                          {onEditExpense && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingExpId(exp.id);
+                                setEditExpCat(exp.category);
+                                setEditExpAmount(String(exp.amount));
+                                setEditExpIsoDate(exp.isoDate || todayIso);
+                                setEditExpNote(exp.note || '');
+                                setEditExpErr(null);
+                                setConfirmDeleteExpId(null);
+                              }}
+                              title="খরচ সম্পাদনা করুন"
+                              className="p-1.5 text-slate-400 hover:text-indigo-700 hover:bg-indigo-50 rounded-full cursor-pointer transition-colors"
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </button>
+                          )}
+                          {confirmDeleteExpId === exp.id ? (
+                            <div className="flex items-center gap-1 bg-rose-50 border border-rose-200 rounded-full px-2 py-0.5">
+                              <button
+                                type="button"
+                                disabled={deletingId === exp.id}
+                                onClick={async () => {
+                                  setDeletingId(exp.id);
+                                  setConfirmDeleteExpId(null);
+                                  try {
+                                    await onDeleteExpense(exp);
+                                  } finally {
+                                    setDeletingId(null);
+                                  }
+                                }}
+                                className="px-2 py-0.5 text-[11px] font-bold text-white bg-[var(--accent-700)] rounded-full cursor-pointer"
+                              >
+                                মুছুন
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteExpId(null)}
+                                className="px-1.5 py-0.5 text-[11px] font-bold text-slate-600 cursor-pointer"
+                              >
+                                না
+                              </button>
+                            </div>
+                          ) : (
                             <button
                               type="button"
                               disabled={deletingId === exp.id}
-                              onClick={async () => {
-                                setDeletingId(exp.id);
-                                setConfirmDeleteExpId(null);
-                                try {
-                                  await onDeleteExpense(exp);
-                                } finally {
-                                  setDeletingId(null);
-                                }
-                              }}
-                              className="px-2 py-0.5 text-[11px] font-bold text-white bg-[var(--accent-700)] rounded-full cursor-pointer"
+                              onClick={() => setConfirmDeleteExpId(exp.id)}
+                              title="খরচ মুছে ফেলুন"
+                              className="p-1.5 text-slate-400 hover:accent-text hover:bg-rose-50 rounded-full cursor-pointer transition-colors"
                             >
-                              মুছুন
+                              <Trash2 className="w-4 h-4" />
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDeleteExpId(null)}
-                              className="px-1.5 py-0.5 text-[11px] font-bold text-slate-600 cursor-pointer"
-                            >
-                              না
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={deletingId === exp.id}
-                            onClick={() => setConfirmDeleteExpId(exp.id)}
-                            title="খরচ মুছে ফেলুন"
-                            className="p-1.5 text-slate-400 hover:accent-text hover:bg-rose-50 rounded-full cursor-pointer transition-colors"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        )}
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </section>
