@@ -1932,10 +1932,27 @@ export default function App() {
       }
       if (stockItemId && stockItemId.trim()) txPayload.stockItemId = stockItemId.trim().slice(0, 60);
       const resolvedSite = (siteName ?? customer.siteName ?? '').trim();
-      if (resolvedSite) txPayload.siteName = resolvedSite.slice(0, 100);
+      if (resolvedSite) txPayload.siteName = resolvedSite.slice(0, 80);
       batch.set(txRef, txPayload);
 
-      await batch.commit();
+      try {
+        await batch.commit();
+      } catch (commitErr) {
+        if (
+          isPermissionDeniedError(commitErr) &&
+          ('stockItemId' in txPayload || 'siteName' in txPayload)
+        ) {
+          const legacyBatch = writeBatch(db);
+          legacyBatch.update(custRef, updateFields);
+          const legacyTxPayload = { ...txPayload };
+          delete legacyTxPayload.stockItemId;
+          delete legacyTxPayload.siteName;
+          legacyBatch.set(txRef, legacyTxPayload);
+          await legacyBatch.commit();
+        } else {
+          throw commitErr;
+        }
+      }
 
       if (settledNow && localPromiseDates[customer.id]) {
         const nextMap = { ...localPromiseDates };
@@ -1989,14 +2006,18 @@ export default function App() {
         bankPaid: firstCustomer.bankPaid,
       };
 
-      const createdTxItems: Array<{ id: string; item: TransactionSubmitPayload }> = [];
+      const createdTxItems: Array<{
+        id: string;
+        ref: ReturnType<typeof doc>;
+        payload: Record<string, unknown>;
+        item: TransactionSubmitPayload;
+      }> = [];
       for (const item of payloads) {
         applyTxEffect(totals, item.type, item.amount, 1);
 
         const txRef = doc(
           collection(db, 'shops', user.uid, 'halkhatas', activeHalkhata.id, 'transactions')
         );
-        createdTxItems.push({ id: txRef.id, item });
         const txPayload: Record<string, unknown> = {
           ownerId: user.uid,
           customerId: firstCustomer.id,
@@ -2017,8 +2038,9 @@ export default function App() {
           txPayload.stockItemId = item.stockItemId.trim().slice(0, 60);
         }
         const resolvedSite = (item.siteName ?? firstCustomer.siteName ?? '').trim();
-        if (resolvedSite) txPayload.siteName = resolvedSite.slice(0, 100);
+        if (resolvedSite) txPayload.siteName = resolvedSite.slice(0, 80);
         batch.set(txRef, txPayload);
+        createdTxItems.push({ id: txRef.id, ref: txRef, payload: txPayload, item });
       }
 
       const updateFields: Record<string, unknown> = {
@@ -2035,7 +2057,26 @@ export default function App() {
       }
 
       batch.update(custRef, updateFields);
-      await batch.commit();
+      try {
+        await batch.commit();
+      } catch (commitErr) {
+        const hasExtendedFields = createdTxItems.some(
+          (entry) => 'stockItemId' in entry.payload || 'siteName' in entry.payload
+        );
+        if (isPermissionDeniedError(commitErr) && hasExtendedFields) {
+          const legacyBatch = writeBatch(db);
+          for (const entry of createdTxItems) {
+            const legacyPayload = { ...entry.payload };
+            delete legacyPayload.stockItemId;
+            delete legacyPayload.siteName;
+            legacyBatch.set(entry.ref, legacyPayload);
+          }
+          legacyBatch.update(custRef, updateFields);
+          await legacyBatch.commit();
+        } else {
+          throw commitErr;
+        }
+      }
 
       if (settledNow && localPromiseDates[firstCustomer.id]) {
         const nextMap = { ...localPromiseDates };
@@ -2477,7 +2518,24 @@ export default function App() {
       if (payload.unit) txDoc.unit = payload.unit.slice(0, 20);
       if (payload.stockItemId) txDoc.stockItemId = payload.stockItemId.slice(0, 60);
       batch.set(doc(db, 'shops', user.uid, 'supplierTransactions', txId), txDoc);
-      await batch.commit();
+      try {
+        await batch.commit();
+      } catch (commitErr) {
+        if (isPermissionDeniedError(commitErr) && 'stockItemId' in txDoc) {
+          const legacyBatch = writeBatch(db);
+          legacyBatch.update(doc(db, 'shops', user.uid, 'suppliers', payload.supplier.id), {
+            totalPayable: nextPayable,
+            totalPaid: nextPaid,
+            updatedAt: serverTimestamp(),
+          });
+          const legacyTxDoc = { ...txDoc };
+          delete legacyTxDoc.stockItemId;
+          legacyBatch.set(doc(db, 'shops', user.uid, 'supplierTransactions', txId), legacyTxDoc);
+          await legacyBatch.commit();
+        } else {
+          throw commitErr;
+        }
+      }
     } catch (err) {
       if (isPermissionDeniedError(err)) {
         const nextSups = suppliers.map((s) =>
@@ -2525,6 +2583,7 @@ export default function App() {
     let nextPaid = sup.totalPaid;
     const txRecords: SupplierTransaction[] = [];
 
+    const batchDocs: Array<{ id: string; doc: Record<string, unknown> }> = [];
     const batch = writeBatch(db);
     payloads.forEach((p, idx) => {
       if (p.type === 'purchase') nextPayable += p.amount;
@@ -2561,6 +2620,7 @@ export default function App() {
       if (p.quantity) txDoc.quantity = p.quantity.slice(0, 30);
       if (p.unit) txDoc.unit = p.unit.slice(0, 20);
       if (p.stockItemId) txDoc.stockItemId = p.stockItemId.slice(0, 60);
+      batchDocs.push({ id: txId, doc: txDoc });
       batch.set(doc(db, 'shops', user.uid, 'supplierTransactions', txId), txDoc);
     });
 
@@ -2573,7 +2633,35 @@ export default function App() {
     try {
       await batch.commit();
     } catch (err) {
-      if (isPermissionDeniedError(err)) {
+      if (isPermissionDeniedError(err) && batchDocs.some((d) => 'stockItemId' in d.doc)) {
+        try {
+          const legacyBatch = writeBatch(db);
+          batchDocs.forEach((entry) => {
+            const legacyDoc = { ...entry.doc };
+            delete legacyDoc.stockItemId;
+            legacyBatch.set(doc(db, 'shops', user.uid, 'supplierTransactions', entry.id), legacyDoc);
+          });
+          legacyBatch.update(doc(db, 'shops', user.uid, 'suppliers', sup.id), {
+            totalPayable: nextPayable,
+            totalPaid: nextPaid,
+            updatedAt: serverTimestamp(),
+          });
+          await legacyBatch.commit();
+        } catch (retryErr) {
+          if (isPermissionDeniedError(retryErr)) {
+            const nextSups = suppliers.map((s) =>
+              s.id === sup.id ? { ...s, totalPayable: nextPayable, totalPaid: nextPaid } : s
+            );
+            const nextTxs = [...txRecords.slice().reverse(), ...supplierTransactions];
+            setSuppliers(nextSups);
+            setSupplierTransactions(nextTxs);
+            saveLocalList(user.uid, 'suppliers', nextSups);
+            saveLocalList(user.uid, 'supplierTransactions', nextTxs);
+          } else {
+            throw retryErr;
+          }
+        }
+      } else if (isPermissionDeniedError(err)) {
         const nextSups = suppliers.map((s) =>
           s.id === sup.id ? { ...s, totalPayable: nextPayable, totalPaid: nextPaid } : s
         );
@@ -2778,9 +2866,26 @@ export default function App() {
       });
     } catch (err) {
       if (isPermissionDeniedError(err)) {
-        const next = [record, ...cashMemos];
-        setCashMemos(next);
-        saveLocalList(user.uid, 'cashMemos', next);
+        const legacyMemo: Record<string, unknown> = {
+          ownerId: user.uid,
+          ...cleanMemoData,
+          createdAt: serverTimestamp(),
+        };
+        delete legacyMemo.siteName;
+        delete legacyMemo.linkedCustomerId;
+        delete legacyMemo.linkedTxId;
+        delete legacyMemo.updatedAt;
+        try {
+          await setDoc(doc(db, 'shops', user.uid, 'cashMemos', id), legacyMemo);
+        } catch (retryErr) {
+          if (isPermissionDeniedError(retryErr)) {
+            const next = [record, ...cashMemos];
+            setCashMemos(next);
+            saveLocalList(user.uid, 'cashMemos', next);
+          } else {
+            throw retryErr;
+          }
+        }
       } else {
         throw err;
       }
@@ -2825,9 +2930,25 @@ export default function App() {
         createdAt: serverTimestamp(),
       };
       if (cleanItems[0]?.material) txBody.material = cleanItems[0].material.slice(0, 40);
-      if (payload.siteName) txBody.siteName = payload.siteName.slice(0, 100);
+      if (payload.siteName) txBody.siteName = payload.siteName.slice(0, 80);
       batch.set(preTxRef, txBody);
-      await batch.commit();
+      try {
+        await batch.commit();
+      } catch (commitErr) {
+        if (isPermissionDeniedError(commitErr) && 'siteName' in txBody) {
+          const legacyBatch = writeBatch(db);
+          legacyBatch.update(custRef, {
+            totalDue: targetCust.totalDue + dueDelta,
+            updatedAt: serverTimestamp(),
+          });
+          const legacyTxBody = { ...txBody };
+          delete legacyTxBody.siteName;
+          legacyBatch.set(preTxRef, legacyTxBody);
+          await legacyBatch.commit();
+        } else {
+          throw commitErr;
+        }
+      }
     }
 
     return record;
