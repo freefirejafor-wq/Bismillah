@@ -90,7 +90,7 @@ export function CustomerModal({
       setError('কাস্টমারের নাম অবশ্যই লিখতে হবে।');
       return;
     }
-    const parsedSerial = Math.max(1, parseFlexibleNumber(serialNo) || nextSerialNo);
+    const parsedSerial = Math.max(1, Math.round(parseFlexibleNumber(serialNo) || nextSerialNo));
     const parsedDue = parseFlexibleNumber(totalDue);
     const parsedCash = parseFlexibleNumber(cashPaid);
     const parsedBank = parseFlexibleNumber(bankPaid);
@@ -104,12 +104,12 @@ export function CustomerModal({
         name: cleanName.slice(0, 120),
         address: address.trim().slice(0, 120),
         mobile: mobile.trim().slice(0, 30),
-        siteName: siteName.trim().slice(0, 100),
+        siteName: siteName.trim().slice(0, 80),
         totalDue: parsedDue,
         cashPaid: parsedCash,
         bankPaid: parsedBank,
         notes: notes.trim().slice(0, 300),
-        promiseDate: promiseDate.trim(),
+        promiseDate: promiseDate.trim().slice(0, 20),
       });
       onClose();
     } catch (err) {
@@ -124,7 +124,7 @@ export function CustomerModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
+      className="fixed inset-0 z-[70] bg-slate-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -229,7 +229,7 @@ export function CustomerModal({
               value={siteName}
               onChange={(e) => setSiteName(e.target.value)}
               placeholder="প্রজেক্ট / সাইট / রাজমিস্ত্রির নাম (ঐচ্ছিক)"
-              maxLength={100}
+              maxLength={80}
               className="w-full text-sm sm:text-base text-slate-900 placeholder:text-slate-400 bg-transparent focus:outline-none"
             />
           </div>

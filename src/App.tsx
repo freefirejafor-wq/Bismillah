@@ -1777,8 +1777,9 @@ export default function App() {
   }) => {
     const path = `shops/${user.uid}/halkhatas/${activeHalkhata.id}/customers`;
     const { promiseDate, siteName, ...baseData } = data;
-    const cleanPromise = (promiseDate ?? '').trim();
+    const cleanPromise = (promiseDate ?? '').trim().slice(0, 20);
     const cleanSite = (siteName ?? '').trim().slice(0, 80);
+    baseData.serialNo = Math.max(1, Math.round(Number(baseData.serialNo) || 1));
     baseData.notes = (baseData.notes ?? '').trim().slice(0, 500);
 
     try {
@@ -1811,6 +1812,7 @@ export default function App() {
             throw err;
           }
         }
+        toast.success('কাস্টমারের তথ্য আপডেট হয়েছে।');
       } else {
         const newRef = doc(
           collection(db, 'shops', user.uid, 'halkhatas', activeHalkhata.id, 'customers')
@@ -1838,6 +1840,7 @@ export default function App() {
             throw err;
           }
         }
+        toast.success('নতুন কাস্টমার যোগ হয়েছে।');
       }
     } catch (err) {
       handleFirestoreError(err, editingCustomer ? OperationType.UPDATE : OperationType.CREATE, path);
@@ -5497,18 +5500,6 @@ export default function App() {
       />
 
       {/* Modals */}
-      <CustomerModal
-        open={customerModalOpen}
-        customer={editingCustomer}
-        nextSerialNo={nextSerialNo}
-        numeralFormat={fmt}
-        onClose={() => {
-          setCustomerModalOpen(false);
-          setEditingCustomer(null);
-        }}
-        onSave={handleSaveCustomer}
-      />
-
       <Suspense fallback={null}>
         {selectedCustomerId && (
           <CustomerDetailModal
@@ -5540,6 +5531,18 @@ export default function App() {
             onUpdatePromiseDate={handleUpdatePromiseDate}
           />
         )}
+
+        <CustomerModal
+          open={customerModalOpen}
+          customer={editingCustomer}
+          nextSerialNo={nextSerialNo}
+          numeralFormat={fmt}
+          onClose={() => {
+            setCustomerModalOpen(false);
+            setEditingCustomer(null);
+          }}
+          onSave={handleSaveCustomer}
+        />
 
         {receiptCustomer && (
           <ReceiptModal
