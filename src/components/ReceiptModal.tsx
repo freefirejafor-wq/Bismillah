@@ -626,7 +626,7 @@ export function ReceiptModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
+      className="fixed inset-0 z-[65] bg-slate-900/45 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

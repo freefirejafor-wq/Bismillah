@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Calendar,
   Download,
@@ -946,9 +947,10 @@ export function ExpensesView({
                     .join('\n')
                 : '');
 
-            return (
+            if (typeof document === 'undefined') return null;
+            return createPortal(
               <div
-                className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+                className="fixed inset-0 z-[65] bg-slate-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
                 onClick={(e) => {
                   if (e.target === e.currentTarget) setDetailStaffId(null);
                 }}
@@ -1142,7 +1144,8 @@ export function ExpensesView({
                     </div>
                   </div>
                 </div>
-              </div>
+              </div>,
+              document.body
             );
           })()}
         </div>

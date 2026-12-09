@@ -956,143 +956,143 @@ export function CustomerDetailModal({
           </button>
         </div>
 
-        {/* Inline Due Date / Tagada Tracker Strip */}
-        {currentRemaining > 0 && onUpdatePromiseDate && (
-          <div className="px-5 py-2 bg-white/90 border-b border-slate-200/75 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
-            <div className="flex items-center gap-2 min-w-0">
-              <CalendarClock
-                className={`w-4 h-4 shrink-0 ${
-                  getPromiseDateStatus(customer.promiseDate, currentRemaining) === 'overdue'
-                    ? 'accent-text'
-                    : getPromiseDateStatus(customer.promiseDate, currentRemaining) === 'today'
-                    ? 'text-amber-600'
-                    : 'text-slate-500'
-                }`}
-              />
-              <span className="font-bold text-slate-700 whitespace-nowrap">তাগাদার তারিখ:</span>
-              {customer.promiseDate ? (
-                <span
-                  className={`px-2 py-0.5 rounded-full text-[11px] font-bold font-mono-num ${
+        {/* Scrollable Content */}
+        <div className="overflow-y-auto flex-1 divide-y divide-slate-200/75">
+          {/* Inline Due Date / Tagada Tracker Strip */}
+          {currentRemaining > 0 && onUpdatePromiseDate && (
+            <div className="px-5 py-2.5 bg-white/90 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2 min-w-0">
+                <CalendarClock
+                  className={`w-4 h-4 shrink-0 ${
                     getPromiseDateStatus(customer.promiseDate, currentRemaining) === 'overdue'
-                      ? 'bg-rose-100 accent-text'
+                      ? 'accent-text'
                       : getPromiseDateStatus(customer.promiseDate, currentRemaining) === 'today'
-                      ? 'bg-amber-100 text-amber-800'
-                      : 'bg-sky-50 text-sky-800'
+                      ? 'text-amber-600'
+                      : 'text-slate-500'
                   }`}
-                >
-                  {formatIsoDateDisplay(customer.promiseDate, fmt)}
-                  {getPromiseDateStatus(customer.promiseDate, currentRemaining) === 'overdue'
-                    ? ' (তারিখ পার)'
-                    : getPromiseDateStatus(customer.promiseDate, currentRemaining) === 'today'
-                    ? ' (আজ)'
-                    : ''}
-                </span>
-              ) : (
-                <span className="text-slate-400 text-[11px]">নির্ধারিত নেই</span>
-              )}
-            </div>
-            {!isClosed && (
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="date"
-                  value={customer.promiseDate ?? ''}
-                  disabled={savingPromiseDate}
-                  onChange={async (e) => {
-                    setSavingPromiseDate(true);
-                    try {
-                      await onUpdatePromiseDate(customer, e.target.value);
-                    } finally {
-                      setSavingPromiseDate(false);
-                    }
-                  }}
-                  aria-label="তাগাদার তারিখ নির্বাচন"
-                  className="px-2 py-1 text-[11px] font-semibold glass-input rounded-lg font-mono-num focus:outline-none focus:border-[var(--accent-600)]"
                 />
-                {customer.promiseDate && (
-                  <button
-                    type="button"
+                <span className="font-bold text-slate-700 whitespace-nowrap">তাগাদার তারিখ:</span>
+                {customer.promiseDate ? (
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[11px] font-bold font-mono-num ${
+                      getPromiseDateStatus(customer.promiseDate, currentRemaining) === 'overdue'
+                        ? 'bg-rose-100 accent-text'
+                        : getPromiseDateStatus(customer.promiseDate, currentRemaining) === 'today'
+                        ? 'bg-amber-100 text-amber-800'
+                        : 'bg-sky-50 text-sky-800'
+                    }`}
+                  >
+                    {formatIsoDateDisplay(customer.promiseDate, fmt)}
+                    {getPromiseDateStatus(customer.promiseDate, currentRemaining) === 'overdue'
+                      ? ' (তারিখ পার)'
+                      : getPromiseDateStatus(customer.promiseDate, currentRemaining) === 'today'
+                      ? ' (আজ)'
+                      : ''}
+                  </span>
+                ) : (
+                  <span className="text-slate-400 text-[11px]">নির্ধারিত নেই</span>
+                )}
+              </div>
+              {!isClosed && (
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="date"
+                    value={customer.promiseDate ?? ''}
                     disabled={savingPromiseDate}
-                    onClick={async () => {
+                    onChange={async (e) => {
                       setSavingPromiseDate(true);
                       try {
-                        await onUpdatePromiseDate(customer, '');
+                        await onUpdatePromiseDate(customer, e.target.value);
                       } finally {
                         setSavingPromiseDate(false);
                       }
                     }}
-                    className="text-[11px] font-bold text-slate-500 hover:accent-text cursor-pointer px-1"
-                  >
-                    মুছুন
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Credit Limit Bar & Exceeded Alert */}
-        {onUpdateCreditLimit && (
-          <div
-            className={`px-5 py-2 border-b border-slate-200/75 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0 ${
-              creditLimit > 0 && currentRemaining >= creditLimit ? 'bg-rose-50/90' : 'bg-slate-50/70'
-            }`}
-          >
-            <div className="flex items-center gap-2">
-              <span className="font-bold text-slate-700">বাকির সীমা (Credit Limit):</span>
-              {creditLimit > 0 ? (
-                <span
-                  className={`px-2 py-0.5 rounded-full text-[11px] font-bold font-mono-num ${
-                    currentRemaining >= creditLimit
-                      ? 'bg-[var(--accent-700)] text-white'
-                      : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                  }`}
-                >
-                  ৳ {formatAmount(creditLimit, fmt)}
-                  {currentRemaining >= creditLimit ? ' (সীমা অতিক্রম!)' : ''}
-                </span>
-              ) : (
-                <span className="text-[11px] text-slate-400">নির্ধারিত নেই</span>
+                    aria-label="তাগাদার তারিখ নির্বাচন"
+                    className="px-2 py-1 text-[11px] font-semibold glass-input rounded-lg font-mono-num focus:outline-none focus:border-[var(--accent-600)]"
+                  />
+                  {customer.promiseDate && (
+                    <button
+                      type="button"
+                      disabled={savingPromiseDate}
+                      onClick={async () => {
+                        setSavingPromiseDate(true);
+                        try {
+                          await onUpdatePromiseDate(customer, '');
+                        } finally {
+                          setSavingPromiseDate(false);
+                        }
+                      }}
+                      className="text-[11px] font-bold text-slate-500 hover:accent-text cursor-pointer px-1"
+                    >
+                      মুছুন
+                    </button>
+                  )}
+                </div>
               )}
             </div>
+          )}
 
-            {editingLimit ? (
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={limitInput}
-                  onChange={(e) => setLimitInput(e.target.value)}
-                  placeholder="যেমন: 50000"
-                  className="w-24 px-2 py-1 text-[11px] glass-input rounded-lg font-mono-num"
-                />
+          {/* Credit Limit Bar & Exceeded Alert */}
+          {onUpdateCreditLimit && (
+            <div
+              className={`px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs ${
+                creditLimit > 0 && currentRemaining >= creditLimit ? 'bg-rose-50/90' : 'bg-slate-50/70'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <span className="font-bold text-slate-700">বাকির সীমা (Credit Limit):</span>
+                {creditLimit > 0 ? (
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[11px] font-bold font-mono-num ${
+                      currentRemaining >= creditLimit
+                        ? 'bg-[var(--accent-700)] text-white'
+                        : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                    }`}
+                  >
+                    ৳ {formatAmount(creditLimit, fmt)}
+                    {currentRemaining >= creditLimit ? ' (সীমা অতিক্রম!)' : ''}
+                  </span>
+                ) : (
+                  <span className="text-[11px] text-slate-400">নির্ধারিত নেই</span>
+                )}
+              </div>
+
+              {editingLimit ? (
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={limitInput}
+                    onChange={(e) => setLimitInput(e.target.value)}
+                    placeholder="যেমন: 50000"
+                    className="w-24 px-2 py-1 text-[11px] glass-input rounded-lg font-mono-num"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onUpdateCreditLimit(customer.id, parseFlexibleNumber(limitInput));
+                      setEditingLimit(false);
+                    }}
+                    className="px-2.5 py-1 text-[11px] font-bold bg-emerald-600 text-white rounded-lg cursor-pointer"
+                  >
+                    সেভ
+                  </button>
+                </div>
+              ) : (
                 <button
                   type="button"
                   onClick={() => {
-                    onUpdateCreditLimit(customer.id, parseFlexibleNumber(limitInput));
-                    setEditingLimit(false);
+                    setLimitInput(creditLimit > 0 ? String(creditLimit) : '');
+                    setEditingLimit(true);
                   }}
-                  className="px-2.5 py-1 text-[11px] font-bold bg-emerald-600 text-white rounded-lg cursor-pointer"
+                  className="text-[11px] font-bold accent-text hover:underline cursor-pointer"
                 >
-                  সেভ
+                  {creditLimit > 0 ? 'পরিবর্তন' : '+ সীমা সেট করুন'}
                 </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  setLimitInput(creditLimit > 0 ? String(creditLimit) : '');
-                  setEditingLimit(true);
-                }}
-                className="text-[11px] font-bold accent-text hover:underline cursor-pointer"
-              >
-                {creditLimit > 0 ? 'পরিবর্তন' : '+ সীমা সেট করুন'}
-              </button>
-            )}
-          </div>
-        )}
+              )}
+            </div>
+          )}
 
-        {/* Scrollable Content */}
-        <div className="overflow-y-auto flex-1 divide-y divide-slate-200/75">
           {!isClosed && (
             <form onSubmit={handleSubmit} className="p-5 space-y-4">
               {/* Split Dual Input Row + 3rd Mode Toggle (ফেরত / ছাড়) */}

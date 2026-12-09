@@ -117,7 +117,12 @@ export function TransactionsView({
     let cashMemoCash = 0;
     let cashMemoBank = 0;
     dayMemos.forEach((m) => {
-      const paid = typeof m.paidAmount === 'number' ? m.paidAmount : m.totalAmount;
+      const paid =
+        typeof m.paidAmount === 'number'
+          ? m.paidAmount
+          : m.paymentMethod === 'due'
+          ? 0
+          : m.totalAmount;
       if (m.paymentMethod === 'cash') cashMemoCash += paid;
       else if (m.paymentMethod === 'bank') cashMemoBank += paid;
       else if (m.paymentMethod === 'due' && paid > 0) cashMemoCash += paid;

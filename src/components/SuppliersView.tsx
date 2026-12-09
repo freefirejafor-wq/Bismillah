@@ -161,6 +161,19 @@ interface SuppliersViewProps {
     totalPaid: number;
     notes: string;
   }) => Promise<void>;
+  onEditSupplier?: (
+    supplier: Supplier,
+    updates: {
+      name: string;
+      company: string;
+      category: string;
+      mobile: string;
+      address: string;
+      totalPayable: number;
+      totalPaid: number;
+      notes: string;
+    }
+  ) => Promise<void>;
   onDeleteSupplier: (supplier: Supplier) => Promise<void>;
   onAddSupplierTransaction: (payload: SupplierTxPayload) => Promise<void>;
   onAddSupplierTransactions?: (payloads: SupplierTxPayload[]) => Promise<void>;
@@ -192,6 +205,7 @@ export function SuppliersView({
   onToggleAutoAddStock,
   shop,
   onAddSupplier,
+  onEditSupplier,
   onDeleteSupplier,
   onAddSupplierTransaction,
   onAddSupplierTransactions,
@@ -203,15 +217,17 @@ export function SuppliersView({
 
   const [searchQuery, setSearchQuery] = useState('');
   const [addModalOpen, setAddModalOpen] = useState(false);
+  const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
   const [selectedSupplierId, setSelectedSupplierId] = useState<string | null>(null);
 
-  // Add Supplier form state
+  // Add / Edit Supplier form state
   const [sName, setSName] = useState('');
   const [sCompany, setSCompany] = useState('');
   const [sCategory, setSCategory] = useState<string>(SUPPLIER_CATEGORIES[0]);
   const [sMobile, setSMobile] = useState('');
   const [sAddress, setSAddress] = useState('');
   const [sOpeningPayable, setSOpeningPayable] = useState('');
+  const [sOpeningPaid, setSOpeningPaid] = useState('');
   const [sNotes, setSNotes] = useState('');
   const [savingSupplier, setSavingSupplier] = useState(false);
   const [supplierError, setSupplierError] = useState<string | null>(null);
@@ -354,6 +370,26 @@ export function SuppliersView({
     );
   }, [suppliers, searchQuery]);
 
+  const openEditSupplierModal = (sup: Supplier) => {
+    setEditingSupplier(sup);
+    setSName(sup.name);
+    setSCompany(sup.company);
+    setSCategory(sup.category || SUPPLIER_CATEGORIES[0]);
+    setSMobile(sup.mobile);
+    setSAddress(sup.address);
+    setSOpeningPayable(String(sup.totalPayable));
+    setSOpeningPaid(String(sup.totalPaid));
+    setSNotes(sup.notes);
+    setSupplierError(null);
+    setAddModalOpen(true);
+  };
+
+  const closeSupplierFormModal = () => {
+    setAddModalOpen(false);
+    setEditingSupplier(null);
+    setSupplierError(null);
+  };
+
   const handleCreateSupplier = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!sName.trim()) {
@@ -363,25 +399,32 @@ export function SuppliersView({
     setSavingSupplier(true);
     setSupplierError(null);
     try {
-      await onAddSupplier({
+      const cleanData = {
         name: sName.trim().slice(0, 120),
         company: sCompany.trim().slice(0, 120),
-        category: sCategory,
+        category: (sCategory || SUPPLIER_CATEGORIES[0]).slice(0, 50),
         mobile: sMobile.trim().slice(0, 30),
         address: sAddress.trim().slice(0, 120),
         totalPayable: parseFlexibleNumber(sOpeningPayable),
-        totalPaid: 0,
+        totalPaid: editingSupplier ? parseFlexibleNumber(sOpeningPaid) : 0,
         notes: sNotes.trim().slice(0, 300),
-      });
+      };
+      if (editingSupplier && onEditSupplier) {
+        await onEditSupplier(editingSupplier, cleanData);
+      } else {
+        await onAddSupplier(cleanData);
+      }
       setSName('');
       setSCompany('');
       setSMobile('');
       setSAddress('');
       setSOpeningPayable('');
+      setSOpeningPaid('');
       setSNotes('');
+      setEditingSupplier(null);
       setAddModalOpen(false);
     } catch (err) {
-      setSupplierError(err instanceof Error ? err.message : 'মহাজন যোগ করা যায়নি।');
+      setSupplierError(err instanceof Error ? err.message : 'মহাজন সংরক্ষণ করা যায়নি।');
     } finally {
       setSavingSupplier(false);
     }
@@ -995,24 +1038,24 @@ export function SuppliersView({
         )}
       </section>
 
-      {/* Add Supplier Modal */}
+      {/* Add / Edit Supplier Modal */}
       {addModalOpen &&
         typeof document !== 'undefined' &&
         createPortal(
           <div
-            className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
+            className="fixed inset-0 z-[70] bg-slate-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
             onClick={(e) => {
-              if (e.target === e.currentTarget) setAddModalOpen(false);
+              if (e.target === e.currentTarget) closeSupplierFormModal();
             }}
           >
           <div className="glass-modal rounded-t-3xl sm:rounded-3xl w-full max-w-lg max-h-[92vh] overflow-y-auto animate-modal-rise">
             <div className="px-5 py-4 bg-white/95 border-b border-slate-200/80 flex items-center justify-between">
               <h3 className="font-display-bn text-lg font-bold text-slate-900">
-                নতুন মহাজন / সাপ্লায়ার যোগ
+                {editingSupplier ? 'মহাজনের তথ্য সংশোধন' : 'নতুন মহাজন / সাপ্লায়ার যোগ'}
               </h3>
               <button
                 type="button"
-                onClick={() => setAddModalOpen(false)}
+                onClick={closeSupplierFormModal}
                 className="p-2 text-slate-500 hover:bg-slate-100 rounded-full cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -1073,14 +1116,41 @@ export function SuppliersView({
                   className="w-full px-3.5 py-2.5 text-sm glass-input rounded-xl focus:outline-none focus:border-[var(--accent-600)]"
                 />
               </div>
-              <input
-                type="text"
-                inputMode="decimal"
-                value={sOpeningPayable}
-                onChange={(e) => setSOpeningPayable(e.target.value)}
-                placeholder="পূর্বের বকেয়া পাওনা (যদি থাকে, ৳)"
-                className="w-full px-3.5 py-2.5 text-sm font-bold glass-input rounded-xl font-mono-num focus:outline-none focus:border-[var(--accent-600)]"
-              />
+              {editingSupplier ? (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold accent-text mb-1">মোট ক্রয় (৳)</label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={sOpeningPayable}
+                      onChange={(e) => setSOpeningPayable(e.target.value)}
+                      placeholder="০"
+                      className="w-full px-3.5 py-2 text-sm font-bold glass-input rounded-xl font-mono-num focus:outline-none focus:border-[var(--accent-600)]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-emerald-700 mb-1">মোট পরিশোধ (৳)</label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={sOpeningPaid}
+                      onChange={(e) => setSOpeningPaid(e.target.value)}
+                      placeholder="০"
+                      className="w-full px-3.5 py-2 text-sm font-bold glass-input rounded-xl font-mono-num focus:outline-none focus:border-emerald-600"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={sOpeningPayable}
+                  onChange={(e) => setSOpeningPayable(e.target.value)}
+                  placeholder="পূর্বের বকেয়া পাওনা (যদি থাকে, ৳)"
+                  className="w-full px-3.5 py-2.5 text-sm font-bold glass-input rounded-xl font-mono-num focus:outline-none focus:border-[var(--accent-600)]"
+                />
+              )}
               <input
                 type="text"
                 value={sNotes}
@@ -1094,7 +1164,7 @@ export function SuppliersView({
                 disabled={savingSupplier}
                 className="w-full py-3 text-sm font-bold text-white glass-btn-crimson rounded-full cursor-pointer"
               >
-                {savingSupplier ? 'সংরক্ষণ হচ্ছে...' : 'মহাজন সংরক্ষণ করুন'}
+                {savingSupplier ? 'সংরক্ষণ হচ্ছে...' : editingSupplier ? 'আপডেট সংরক্ষণ করুন' : 'মহাজন সংরক্ষণ করুন'}
               </button>
             </form>
           </div>
@@ -1160,6 +1230,16 @@ export function SuppliersView({
                   <Download className="w-3.5 h-3.5" />
                   <span>{exportingStatementPdf ? 'তৈরি...' : 'A4 PDF'}</span>
                 </button>
+                {onEditSupplier && (
+                  <button
+                    type="button"
+                    onClick={() => openEditSupplierModal(selectedSupplier)}
+                    title="মহাজনের তথ্য এডিট করুন"
+                    className="p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-full cursor-pointer"
+                  >
+                    <Pencil className="w-4 h-4" />
+                  </button>
+                )}
                 {getTelHref(selectedSupplier.mobile) && (
                   <a
                     href={getTelHref(selectedSupplier.mobile)!}

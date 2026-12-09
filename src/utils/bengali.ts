@@ -190,6 +190,9 @@ export function buildSmsReminderUrl(
 }
 
 export function isTodayDateStr(dateStr: string): boolean {
+  if (!dateStr) return false;
+  const iso = parseDateStrToIso(dateStr);
+  if (iso) return iso === getTodayIsoDate();
   const normalized = toEnDigits(dateStr).replace(/[/\-]/g, '.').trim();
   const todayEn = getTodayDateLabel('en');
   return normalized === todayEn;
@@ -435,6 +438,12 @@ export function computeDailyCashSummary(params: {
   supplierTransactions: SupplierTransaction[];
 }): DailyCashSummary {
   const todayIso = params.todayIso || getTodayIsoDate();
+  const isTargetToday = todayIso === getTodayIsoDate();
+  const matchesTargetDate = (isoCandidate: string | null | undefined, rawDateStr: string): boolean => {
+    const iso = isoCandidate || parseDateStrToIso(rawDateStr);
+    if (iso) return iso === todayIso;
+    return isTargetToday && isTodayDateStr(rawDateStr);
+  };
   const openingCash = Number.isFinite(params.openingCash) ? Number(params.openingCash) : 0;
 
   let custCashToday = 0;
@@ -444,8 +453,7 @@ export function computeDailyCashSummary(params: {
   let custDiscountToday = 0;
 
   for (const tx of params.transactions) {
-    const iso = parseDateStrToIso(tx.dateStr);
-    if (iso !== todayIso && !isTodayDateStr(tx.dateStr)) continue;
+    if (!matchesTargetDate(null, tx.dateStr)) continue;
     if (tx.type === 'cash') custCashToday += tx.amount;
     else if (tx.type === 'bank') custBankToday += tx.amount;
     else if (tx.type === 'due_added') custDueToday += tx.amount;
@@ -456,9 +464,13 @@ export function computeDailyCashSummary(params: {
   let memoCashToday = 0;
   let memoBankToday = 0;
   for (const m of params.cashMemos) {
-    const iso = m.isoDate || parseDateStrToIso(m.dateStr);
-    if (iso !== todayIso && !isTodayDateStr(m.dateStr)) continue;
-    const paid = typeof m.paidAmount === 'number' ? m.paidAmount : m.totalAmount;
+    if (!matchesTargetDate(m.isoDate, m.dateStr)) continue;
+    const paid =
+      typeof m.paidAmount === 'number'
+        ? m.paidAmount
+        : m.paymentMethod === 'due'
+        ? 0
+        : m.totalAmount;
     if (m.paymentMethod === 'cash') {
       memoCashToday += paid;
     } else if (m.paymentMethod === 'bank') {
@@ -470,8 +482,7 @@ export function computeDailyCashSummary(params: {
 
   let expenseToday = 0;
   for (const ex of params.expenses) {
-    const iso = ex.isoDate || parseDateStrToIso(ex.dateStr);
-    if (iso === todayIso || isTodayDateStr(ex.dateStr)) {
+    if (matchesTargetDate(ex.isoDate, ex.dateStr)) {
       expenseToday += ex.amount;
     }
   }
@@ -480,8 +491,7 @@ export function computeDailyCashSummary(params: {
   let supplierBankToday = 0;
   let supplierPurchaseToday = 0;
   for (const st of params.supplierTransactions) {
-    const iso = parseDateStrToIso(st.dateStr);
-    if (iso !== todayIso && !isTodayDateStr(st.dateStr)) continue;
+    if (!matchesTargetDate(null, st.dateStr)) continue;
     if (st.type === 'cash_paid') supplierCashToday += st.amount;
     else if (st.type === 'bank_paid') supplierBankToday += st.amount;
     else if (st.type === 'purchase') supplierPurchaseToday += st.amount;
@@ -658,8 +668,12 @@ export function computeMonthlyProfitLossReport(params: {
 
   const resolveUnitCost = (material?: string, stockItemId?: string): number => {
     const matched = findMatchingStockItem(params.stockItems, material, stockItemId);
-    if (matched && typeof params.stockCosts[matched.id] === 'number' && params.stockCosts[matched.id] > 0) {
-      return params.stockCosts[matched.id];
+    if (matched) {
+      for (const key of [matched.id, matched.materialId, matched.label]) {
+        if (key && typeof params.stockCosts[key] === 'number' && params.stockCosts[key] > 0) {
+          return params.stockCosts[key];
+        }
+      }
     }
     if (material && typeof params.stockCosts[material] === 'number' && params.stockCosts[material] > 0) {
       return params.stockCosts[material];

@@ -981,7 +981,11 @@ export default function App() {
         syncMap<number>('cashRegister', setCashRegisterMap);
         syncMap<number>('stockCosts', setStockCosts);
         syncMap<number>('stockSellRates', setStockSellRates);
-        syncMap<string>('materialUnits', (val) => setMaterialUnits(sanitizeMaterialUnitsMap(val)));
+        syncMap<string>('materialUnits', (val) => {
+          const clean = sanitizeMaterialUnitsMap(val);
+          setMaterialUnits(clean);
+          saveLocalMap(uid, 'materialUnits', clean);
+        });
         syncMap<number>('creditLimits', setCreditLimits);
         syncMap<true>('stockSyncHistory', setUnSyncedTxIds);
         syncMap<string>('promiseDates', setLocalPromiseDates);
@@ -1462,10 +1466,10 @@ export default function App() {
       await setDoc(doc(db, 'shops', user.uid, 'trash', trashId), {
         ownerId: user.uid,
         itemType: item.itemType,
-        halkhataId: item.halkhataId,
-        title: item.title.slice(0, 140),
-        subtitle: item.subtitle.slice(0, 200),
-        amount: item.amount,
+        halkhataId: (item.halkhataId || '').slice(0, 128),
+        title: (item.title || 'হিসাব').trim().slice(0, 140) || 'হিসাব',
+        subtitle: (item.subtitle || '').slice(0, 240),
+        amount: Math.max(0, Math.min(1000000000, Number(item.amount) || 0)),
         payload: item.payload,
         deletedAt: serverTimestamp(),
       });
@@ -1496,27 +1500,34 @@ export default function App() {
     const record: StockItem = {
       id,
       ownerId: user.uid,
-      materialId: payload.materialId,
-      label: payload.label,
-      unit: payload.unit,
-      quantity: Math.max(0, payload.quantity),
-      minThreshold: Math.max(0, payload.minThreshold),
+      materialId: (payload.materialId || payload.label || 'item').trim().slice(0, 40) || 'item',
+      label: (payload.label || payload.materialId || 'মালামাল').trim().slice(0, 60) || 'মালামাল',
+      unit: (payload.unit || 'পিস').trim().slice(0, 20) || 'পিস',
+      quantity: Math.max(0, Math.min(1000000000, Number(payload.quantity) || 0)),
+      minThreshold: Math.max(0, Math.min(1000000000, Number(payload.minThreshold) || 0)),
     };
     try {
-      await setDoc(
-        doc(db, 'shops', user.uid, 'stockItems', id),
-        {
+      const stockRef = doc(db, 'shops', user.uid, 'stockItems', id);
+      if (existing) {
+        await updateDoc(stockRef, {
+          label: record.label,
+          unit: record.unit,
+          quantity: record.quantity,
+          minThreshold: record.minThreshold,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(stockRef, {
           ownerId: user.uid,
           materialId: record.materialId,
           label: record.label,
           unit: record.unit,
           quantity: record.quantity,
           minThreshold: record.minThreshold,
-          createdAt: existing?.createdAt ?? serverTimestamp(),
+          createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
-        },
-        { merge: true }
-      );
+        });
+      }
     } catch (err) {
       if (isPermissionDeniedError(err)) {
         const next = existing
@@ -1682,22 +1693,12 @@ export default function App() {
     const batch = writeBatch(db);
     const updatedMap = new Map<string, StockItem>();
     for (const { item, delta } of updates) {
-      const nextQty = Math.max(0, Math.round((item.quantity + delta) * 100) / 100);
+      const nextQty = Math.max(0, Math.min(1000000000, Math.round((item.quantity + delta) * 100) / 100));
       updatedMap.set(item.id, { ...item, quantity: nextQty });
-      batch.set(
-        doc(db, 'shops', user.uid, 'stockItems', item.id),
-        {
-          ownerId: user.uid,
-          materialId: item.materialId,
-          label: item.label,
-          unit: item.unit,
-          quantity: nextQty,
-          minThreshold: item.minThreshold,
-          createdAt: item.createdAt ?? serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        },
-        { merge: true }
-      );
+      batch.update(doc(db, 'shops', user.uid, 'stockItems', item.id), {
+        quantity: nextQty,
+        updatedAt: serverTimestamp(),
+      });
     }
     try {
       await batch.commit();
@@ -1741,7 +1742,7 @@ export default function App() {
   };
 
   const handleUpdatePromiseDate = async (customer: Customer, promiseDate: string) => {
-    const clean = promiseDate.trim();
+    const clean = promiseDate.trim().slice(0, 20);
     saveLocalPromiseDate(customer.id, clean);
     try {
       await updateDoc(
@@ -1779,7 +1780,14 @@ export default function App() {
     const { promiseDate, siteName, ...baseData } = data;
     const cleanPromise = (promiseDate ?? '').trim().slice(0, 20);
     const cleanSite = (siteName ?? '').trim().slice(0, 80);
-    baseData.serialNo = Math.max(1, Math.round(Number(baseData.serialNo) || 1));
+    baseData.serialNo = Math.max(1, Math.min(1000000, Math.round(Number(baseData.serialNo) || 1)));
+    baseData.pageNo = (baseData.pageNo ?? '').trim().slice(0, 30);
+    baseData.name = (baseData.name ?? '').trim().slice(0, 120) || 'কাস্টমার';
+    baseData.address = (baseData.address ?? '').trim().slice(0, 120);
+    baseData.mobile = (baseData.mobile ?? '').trim().slice(0, 30);
+    baseData.totalDue = Math.max(0, Math.min(1000000000, Number(baseData.totalDue) || 0));
+    baseData.cashPaid = Math.max(0, Math.min(1000000000, Number(baseData.cashPaid) || 0));
+    baseData.bankPaid = Math.max(0, Math.min(1000000000, Number(baseData.bankPaid) || 0));
     baseData.notes = (baseData.notes ?? '').trim().slice(0, 500);
 
     try {
@@ -2029,10 +2037,7 @@ export default function App() {
       }
 
       if (settledNow && localPromiseDates[customer.id]) {
-        const nextMap = { ...localPromiseDates };
-        delete nextMap[customer.id];
-        setLocalPromiseDates(nextMap);
-        saveLocalMap(user.uid, 'promiseDates', nextMap);
+        saveLocalPromiseDate(customer.id, '');
       }
 
       const shouldSkipStock =
@@ -2153,10 +2158,7 @@ export default function App() {
       }
 
       if (settledNow && localPromiseDates[firstCustomer.id]) {
-        const nextMap = { ...localPromiseDates };
-        delete nextMap[firstCustomer.id];
-        setLocalPromiseDates(nextMap);
-        saveLocalMap(user.uid, 'promiseDates', nextMap);
+        saveLocalPromiseDate(firstCustomer.id, '');
       }
 
       const unsyncedBatchIds: string[] = [];
@@ -2390,6 +2392,10 @@ export default function App() {
         }
       }
 
+      if (settledNow && localPromiseDates[customer.id]) {
+        saveLocalPromiseDate(customer.id, '');
+      }
+
       // Reconcile net stock changes in a single atomic batch
       const stockQueue: Array<{
         materialName?: string;
@@ -2569,22 +2575,73 @@ export default function App() {
     notes: string;
   }) => {
     const id = createClientId('sup');
+    const cleanPayload = {
+      name: (payload.name || '').trim().slice(0, 120) || 'মহাজন',
+      company: (payload.company || '').trim().slice(0, 120),
+      category: (payload.category || 'অন্যান্য মহাজন').trim().slice(0, 50),
+      mobile: (payload.mobile || '').trim().slice(0, 30),
+      address: (payload.address || '').trim().slice(0, 120),
+      totalPayable: Math.max(0, Math.min(1000000000, Number(payload.totalPayable) || 0)),
+      totalPaid: Math.max(0, Math.min(1000000000, Number(payload.totalPaid) || 0)),
+      notes: (payload.notes || '').trim().slice(0, 300),
+    };
     const record: Supplier = {
       id,
       ownerId: user.uid,
-      ...payload,
+      ...cleanPayload,
       createdAt: Math.floor(Date.now() / 1000),
     };
     try {
       await setDoc(doc(db, 'shops', user.uid, 'suppliers', id), {
         ownerId: user.uid,
-        ...payload,
+        ...cleanPayload,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
+      toast.success('নতুন মহাজন যোগ হয়েছে।');
     } catch (err) {
       if (isPermissionDeniedError(err)) {
         const next = [record, ...suppliers];
+        setSuppliers(next);
+        saveLocalList(user.uid, 'suppliers', next);
+      } else {
+        throw err;
+      }
+    }
+  };
+
+  const handleEditSupplier = async (
+    supplier: Supplier,
+    updates: {
+      name: string;
+      company: string;
+      category: string;
+      mobile: string;
+      address: string;
+      totalPayable: number;
+      totalPaid: number;
+      notes: string;
+    }
+  ) => {
+    const cleanUpdates = {
+      name: (updates.name || supplier.name).trim().slice(0, 120) || 'মহাজন',
+      company: (updates.company || '').trim().slice(0, 120),
+      category: (updates.category || supplier.category || 'অন্যান্য মহাজন').trim().slice(0, 50),
+      mobile: (updates.mobile || '').trim().slice(0, 30),
+      address: (updates.address || '').trim().slice(0, 120),
+      totalPayable: Math.max(0, Math.min(1000000000, Number(updates.totalPayable) || 0)),
+      totalPaid: Math.max(0, Math.min(1000000000, Number(updates.totalPaid) || 0)),
+      notes: (updates.notes || '').trim().slice(0, 300),
+    };
+    try {
+      await updateDoc(doc(db, 'shops', user.uid, 'suppliers', supplier.id), {
+        ...cleanUpdates,
+        updatedAt: serverTimestamp(),
+      });
+      toast.success('মহাজনের তথ্য আপডেট হয়েছে।');
+    } catch (err) {
+      if (isPermissionDeniedError(err)) {
+        const next = suppliers.map((s) => (s.id === supplier.id ? { ...s, ...cleanUpdates } : s));
         setSuppliers(next);
         saveLocalList(user.uid, 'suppliers', next);
       } else {
@@ -3056,13 +3113,46 @@ export default function App() {
       ...(item.stockItemId ? { stockItemId: item.stockItemId } : {}),
     }));
 
+  const sanitizeCashMemoPayload = (
+    payload: Omit<CashMemo, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>
+  ) => {
+    const cleanItems = sanitizeMemoItems(payload.items).slice(0, 20);
+    const safeItems =
+      cleanItems.length > 0
+        ? cleanItems
+        : [{ material: 'মালামাল', quantity: '1', unit: 'পিস', rate: payload.totalAmount, amount: payload.totalAmount }];
+    const cleanSite = (payload.siteName ?? '').trim().slice(0, 80);
+    return {
+      memoNo: (payload.memoNo || 'CM-001').trim().slice(0, 30) || 'CM-001',
+      docType: payload.docType === 'challan' ? ('challan' as const) : ('cash_memo' as const),
+      customerName: (payload.customerName || 'ক্রেতা').trim().slice(0, 120) || 'ক্রেতা',
+      customerMobile: (payload.customerMobile || '').trim().slice(0, 30),
+      customerAddress: (payload.customerAddress || '').trim().slice(0, 160),
+      ...(cleanSite ? { siteName: cleanSite } : {}),
+      dateStr: (payload.dateStr || getTodayDateLabel(fmt)).trim().slice(0, 40) || getTodayDateLabel(fmt),
+      isoDate: (payload.isoDate || getTodayIsoDate()).trim().slice(0, 20) || getTodayIsoDate(),
+      vehicleNo: (payload.vehicleNo || '').trim().slice(0, 60),
+      driverName: (payload.driverName || '').trim().slice(0, 80),
+      driverMobile: (payload.driverMobile || '').trim().slice(0, 30),
+      paymentMethod:
+        payload.paymentMethod === 'bank' || payload.paymentMethod === 'due'
+          ? payload.paymentMethod
+          : ('cash' as const),
+      items: safeItems,
+      totalAmount: Math.max(0, Math.min(1000000000, Number(payload.totalAmount) || 0)),
+      paidAmount: Math.max(0, Math.min(1000000000, Number(payload.paidAmount) || 0)),
+      note: (payload.note || '').trim().slice(0, 250),
+    };
+  };
+
   const handleCreateCashMemo = async (
     payload: Omit<CashMemo, 'id' | 'ownerId' | 'createdAt'>,
     options?: { customerId?: string; syncDueToLedger?: boolean; syncStock?: boolean }
   ): Promise<CashMemo> => {
     const id = createClientId('memo');
-    const cleanItems = sanitizeMemoItems(payload.items);
-    const dueDelta = Math.max(0, payload.totalAmount - payload.paidAmount);
+    const safePayload = sanitizeCashMemoPayload(payload);
+    const cleanItems = safePayload.items;
+    const dueDelta = Math.max(0, safePayload.totalAmount - safePayload.paidAmount);
     const targetCust =
       options?.syncDueToLedger && options.customerId && dueDelta > 0 && !isClosed
         ? customersWithDates.find((c) => c.id === options.customerId)
@@ -3072,8 +3162,7 @@ export default function App() {
       : null;
 
     const cleanMemoData = stripUndefined({
-      ...payload,
-      items: cleanItems,
+      ...safePayload,
       ...(targetCust && preTxRef ? { linkedCustomerId: targetCust.id, linkedTxId: preTxRef.id } : {}),
     });
 
@@ -3189,17 +3278,18 @@ export default function App() {
     oldMemo: CashMemo,
     updatedPayload: Omit<CashMemo, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>
   ): Promise<CashMemo> => {
-    const cleanItems = sanitizeMemoItems(updatedPayload.items);
+    const safeUpdated = sanitizeCashMemoPayload(updatedPayload);
+    const cleanItems = safeUpdated.items;
     const cleanUpdate: Record<string, unknown> = {
-      ...stripUndefined(updatedPayload as unknown as Record<string, unknown>),
-      items: cleanItems,
+      ...safeUpdated,
       updatedAt: serverTimestamp(),
     };
-    if (!updatedPayload.siteName) cleanUpdate.siteName = deleteField();
+    if (!safeUpdated.siteName) cleanUpdate.siteName = deleteField();
 
     const updatedRecord: CashMemo = {
       ...oldMemo,
-      ...updatedPayload,
+      ...safeUpdated,
+      siteName: safeUpdated.siteName,
       items: cleanItems,
       updatedAt: Math.floor(Date.now() / 1000),
     };
@@ -3253,11 +3343,11 @@ export default function App() {
     if (oldMemo.linkedCustomerId && !isClosed) {
       const targetCust = customersWithDates.find((c) => c.id === oldMemo.linkedCustomerId);
       if (targetCust) {
-        const oldDueDelta = Math.max(0, oldMemo.totalAmount - oldMemo.paidAmount);
-        const newDueDelta = Math.max(0, updatedPayload.totalAmount - updatedPayload.paidAmount);
+        const newDueDelta = Math.max(0, safeUpdated.totalAmount - safeUpdated.paidAmount);
         const existingTx = oldMemo.linkedTxId
           ? transactions.find((t) => t.id === oldMemo.linkedTxId)
           : undefined;
+        const oldLinkedAmount = existingTx ? existingTx.amount : 0;
         const summaryLabel = cleanItems
           .map((i) => (i.quantity ? `${i.material} (${i.quantity} ${i.unit})` : i.material))
           .join(', ')
@@ -3273,8 +3363,9 @@ export default function App() {
           'customers',
           targetCust.id
         );
+        const memoRef = doc(db, 'shops', user.uid, 'cashMemos', oldMemo.id);
         batch.update(custRef, {
-          totalDue: Math.max(0, targetCust.totalDue - (existingTx ? oldDueDelta : 0) + newDueDelta),
+          totalDue: Math.max(0, targetCust.totalDue - oldLinkedAmount + newDueDelta),
           updatedAt: serverTimestamp(),
         });
 
@@ -3291,14 +3382,18 @@ export default function App() {
           if (newDueDelta > 0) {
             batch.update(txRef, {
               amount: newDueDelta,
-              dateStr: updatedPayload.dateStr.slice(0, 40),
-              note: `${updatedPayload.docType === 'challan' ? 'চালান' : 'মেমো'} ${updatedPayload.memoNo}${summaryLabel ? `: ${summaryLabel}` : ''}`.slice(0, 500),
+              dateStr: safeUpdated.dateStr,
+              note: `${safeUpdated.docType === 'challan' ? 'চালান' : 'মেমো'} ${safeUpdated.memoNo}${summaryLabel ? `: ${summaryLabel}` : ''}`.slice(0, 500),
               material: cleanItems[0]?.material ? cleanItems[0].material.slice(0, 40) : deleteField(),
-              siteName: updatedPayload.siteName ? updatedPayload.siteName.slice(0, 80) : deleteField(),
+              siteName: safeUpdated.siteName ? safeUpdated.siteName.slice(0, 80) : deleteField(),
               updatedAt: serverTimestamp(),
             });
           } else {
             batch.delete(txRef);
+            batch.update(memoRef, {
+              linkedTxId: deleteField(),
+              updatedAt: serverTimestamp(),
+            });
           }
         } else if (newDueDelta > 0) {
           const newTxRef = doc(
@@ -3310,12 +3405,17 @@ export default function App() {
             customerName: targetCust.name.slice(0, 120),
             type: 'due_added',
             amount: newDueDelta,
-            dateStr: updatedPayload.dateStr.slice(0, 40),
-            note: `${updatedPayload.docType === 'challan' ? 'চালান' : 'মেমো'} ${updatedPayload.memoNo}${summaryLabel ? `: ${summaryLabel}` : ''}`.slice(0, 500),
+            dateStr: safeUpdated.dateStr,
+            note: `${safeUpdated.docType === 'challan' ? 'চালান' : 'মেমো'} ${safeUpdated.memoNo}${summaryLabel ? `: ${summaryLabel}` : ''}`.slice(0, 500),
             ...(cleanItems[0]?.material ? { material: cleanItems[0].material.slice(0, 40) } : {}),
-            ...(updatedPayload.siteName ? { siteName: updatedPayload.siteName.slice(0, 80) } : {}),
+            ...(safeUpdated.siteName ? { siteName: safeUpdated.siteName.slice(0, 80) } : {}),
             createdAt: serverTimestamp(),
           });
+          batch.update(memoRef, {
+            linkedTxId: newTxRef.id,
+            updatedAt: serverTimestamp(),
+          });
+          updatedRecord.linkedTxId = newTxRef.id;
         }
         await batch.commit();
       }
@@ -3404,16 +3504,17 @@ export default function App() {
         const custRef = doc(
           collection(db, 'shops', user.uid, 'halkhatas', activeHalkhata.id, 'customers')
         );
+        const safeName = d.name.trim().slice(0, 120) || 'কাস্টমার';
         batch.set(custRef, {
           ownerId: user.uid,
-          serialNo: d.serialNo || nextSerialNo + i + idx,
+          serialNo: Math.max(1, Math.min(1000000, Math.round(Number(d.serialNo) || nextSerialNo + i + idx))),
           pageNo: d.pageNo.slice(0, 30),
-          name: d.name.trim().slice(0, 120),
+          name: safeName,
           address: d.address.trim().slice(0, 120),
           mobile: d.mobile.trim().slice(0, 30),
-          totalDue: Math.max(0, d.totalDue),
-          cashPaid: Math.max(0, d.cashPaid),
-          bankPaid: Math.max(0, d.bankPaid),
+          totalDue: Math.max(0, Math.min(1000000000, Number(d.totalDue) || 0)),
+          cashPaid: Math.max(0, Math.min(1000000000, Number(d.cashPaid) || 0)),
+          bankPaid: Math.max(0, Math.min(1000000000, Number(d.bankPaid) || 0)),
           notes: d.notes.trim().slice(0, 300),
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
@@ -3426,9 +3527,9 @@ export default function App() {
           batch.set(txRef, {
             ownerId: user.uid,
             customerId: custRef.id,
-            customerName: d.name.trim().slice(0, 120),
+            customerName: safeName,
             type: 'cash',
-            amount: d.cashPaid,
+            amount: Math.min(1000000000, d.cashPaid),
             dateStr: getTodayDateLabel(fmt),
             note: 'AI ছবি স্ক্যান থেকে নগদ জমা',
             createdAt: serverTimestamp(),
@@ -3442,9 +3543,9 @@ export default function App() {
           batch.set(txRef, {
             ownerId: user.uid,
             customerId: custRef.id,
-            customerName: d.name.trim().slice(0, 120),
+            customerName: safeName,
             type: 'bank',
-            amount: d.bankPaid,
+            amount: Math.min(1000000000, d.bankPaid),
             dateStr: getTodayDateLabel(fmt),
             note: 'AI ছবি স্ক্যান থেকে ব্যাংক জমা',
             createdAt: serverTimestamp(),
@@ -3490,17 +3591,20 @@ export default function App() {
         : doc(collection(db, 'shops', user.uid, 'halkhatas', targetHId, 'customers'));
       const batch = writeBatch(db);
       const restoredSite = typeof c.siteName === 'string' ? c.siteName.trim().slice(0, 80) : '';
+      const restoredPromise = typeof c.promiseDate === 'string' ? c.promiseDate.trim().slice(0, 20) : '';
+      const restoredName = String(c.name ?? item.title ?? '').trim().slice(0, 120) || 'কাস্টমার';
       batch.set(newCustRef, {
         ownerId: user.uid,
-        serialNo: Number(c.serialNo) || nextSerialNo,
+        serialNo: Math.max(1, Math.min(1000000, Math.round(Number(c.serialNo) || nextSerialNo))),
         pageNo: String(c.pageNo ?? '').slice(0, 30),
-        name: String(c.name ?? item.title).slice(0, 120),
+        name: restoredName,
         address: String(c.address ?? '').slice(0, 120),
         mobile: String(c.mobile ?? '').slice(0, 30),
         ...(restoredSite ? { siteName: restoredSite } : {}),
-        totalDue: Math.max(0, Number(c.totalDue) || 0),
-        cashPaid: Math.max(0, Number(c.cashPaid) || 0),
-        bankPaid: Math.max(0, Number(c.bankPaid) || 0),
+        ...(restoredPromise ? { promiseDate: restoredPromise } : {}),
+        totalDue: Math.max(0, Math.min(1000000000, Number(c.totalDue) || 0)),
+        cashPaid: Math.max(0, Math.min(1000000000, Number(c.cashPaid) || 0)),
+        bankPaid: Math.max(0, Math.min(1000000000, Number(c.bankPaid) || 0)),
         notes: String(c.notes ?? '').slice(0, 500),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -3522,24 +3626,24 @@ export default function App() {
         const txObj: Record<string, unknown> = {
           ownerId: user.uid,
           customerId: newCustRef.id,
-          customerName: String(c.name ?? item.title).slice(0, 120),
+          customerName: restoredName,
           type: validType,
-          amount: Math.max(1, Number(t.amount) || 1),
-          dateStr: String(t.dateStr ?? getTodayDateLabel(fmt)).slice(0, 40),
+          amount: Math.max(1, Math.min(1000000000, Number(t.amount) || 1)),
+          dateStr: String(t.dateStr ?? getTodayDateLabel(fmt)).slice(0, 40) || getTodayDateLabel(fmt),
           note: String(t.note ?? '').slice(0, 500),
           createdAt: serverTimestamp(),
         };
         if (t.material) txObj.material = String(t.material).slice(0, 40);
         if (t.quantity) txObj.quantity = String(t.quantity).slice(0, 30);
         if (t.unit) txObj.unit = String(t.unit).slice(0, 20);
-        if (Number(t.unitPrice) > 0) txObj.unitPrice = Number(t.unitPrice);
+        if (Number(t.unitPrice) > 0) txObj.unitPrice = Math.min(1000000000, Number(t.unitPrice));
         if (t.stockItemId) txObj.stockItemId = String(t.stockItemId).slice(0, 128);
         if (t.siteName) txObj.siteName = String(t.siteName).slice(0, 80);
         batch.set(txRef, txObj);
       });
       await batch.commit();
-      if (typeof c.promiseDate === 'string' && c.promiseDate) {
-        saveLocalPromiseDate(newCustRef.id, c.promiseDate);
+      if (restoredPromise) {
+        saveLocalPromiseDate(newCustRef.id, restoredPromise);
       }
       if (restoredSite) {
         saveLocalSiteName(newCustRef.id, restoredSite);
@@ -3547,35 +3651,37 @@ export default function App() {
     } else if (item.itemType === 'transaction') {
       const custId = String(p.customerId ?? '');
       const matchedCust = customersWithDates.find((c) => c.id === custId);
-      if (matchedCust) {
-        const txType: TransactionType =
-          p.type === 'cash' ||
-          p.type === 'bank' ||
-          p.type === 'return' ||
-          p.type === 'discount'
-            ? p.type
-            : 'due_added';
-        await handlePaymentSubmit({
-          customer: matchedCust,
-          type: txType,
-          amount: Math.max(1, Number(p.amount) || item.amount || 1),
-          dateStr: String(p.dateStr ?? getTodayDateLabel(fmt)),
-          note: String(p.note ?? ''),
-          material: p.material ? String(p.material) : undefined,
-          quantity: p.quantity ? String(p.quantity) : undefined,
-          unit: p.unit ? String(p.unit) : undefined,
-          unitPrice: Number(p.unitPrice) > 0 ? Number(p.unitPrice) : undefined,
-          stockItemId: p.stockItemId ? String(p.stockItemId) : undefined,
-          siteName: p.siteName ? String(p.siteName) : undefined,
-        });
+      if (!matchedCust) {
+        toast.error('এই লেনদেনের মূল কাস্টমার খাতায় পাওয়া যায়নি। আগে কাস্টমার রিস্টোর করুন।');
+        return;
       }
-    } else if (item.itemType === 'expense') {
-      await handleAddExpense({
-        category: String(p.category ?? item.title),
+      const txType: TransactionType =
+        p.type === 'cash' ||
+        p.type === 'bank' ||
+        p.type === 'return' ||
+        p.type === 'discount'
+          ? p.type
+          : 'due_added';
+      await handlePaymentSubmit({
+        customer: matchedCust,
+        type: txType,
         amount: Math.max(1, Number(p.amount) || item.amount || 1),
         dateStr: String(p.dateStr ?? getTodayDateLabel(fmt)),
-        isoDate: String(p.isoDate ?? getTodayIsoDate()),
         note: String(p.note ?? ''),
+        material: p.material ? String(p.material) : undefined,
+        quantity: p.quantity ? String(p.quantity) : undefined,
+        unit: p.unit ? String(p.unit) : undefined,
+        unitPrice: Number(p.unitPrice) > 0 ? Number(p.unitPrice) : undefined,
+        stockItemId: p.stockItemId ? String(p.stockItemId) : undefined,
+        siteName: p.siteName ? String(p.siteName) : undefined,
+      });
+    } else if (item.itemType === 'expense') {
+      await handleAddExpense({
+        category: String(p.category ?? item.title).slice(0, 50) || 'অন্যান্য',
+        amount: Math.max(1, Number(p.amount) || item.amount || 1),
+        dateStr: String(p.dateStr ?? getTodayDateLabel(fmt)).slice(0, 40),
+        isoDate: String(p.isoDate ?? getTodayIsoDate()).slice(0, 20),
+        note: String(p.note ?? '').slice(0, 300),
       });
     } else if (item.itemType === 'supplier') {
       const supObj =
@@ -3584,13 +3690,13 @@ export default function App() {
           : p;
       const supId = createClientId('sup');
       const supData = {
-        name: String(supObj.name ?? item.title).slice(0, 120),
+        name: String(supObj.name ?? item.title ?? '').trim().slice(0, 120) || 'মহাজন',
         company: String(supObj.company ?? '').slice(0, 120),
-        category: String(supObj.category ?? 'অন্যান্য মহাজন').slice(0, 60),
+        category: String(supObj.category ?? 'অন্যান্য মহাজন').slice(0, 50),
         mobile: String(supObj.mobile ?? '').slice(0, 30),
         address: String(supObj.address ?? '').slice(0, 120),
-        totalPayable: Math.max(0, Number(supObj.totalPayable) || 0),
-        totalPaid: Math.max(0, Number(supObj.totalPaid) || 0),
+        totalPayable: Math.max(0, Math.min(1000000000, Number(supObj.totalPayable) || 0)),
+        totalPaid: Math.max(0, Math.min(1000000000, Number(supObj.totalPaid) || 0)),
         notes: String(supObj.notes ?? '').slice(0, 300),
       };
       const savedTxs = Array.isArray(p.transactions)
@@ -3613,8 +3719,8 @@ export default function App() {
             supplierId: supId,
             supplierName: supData.name,
             type: tType,
-            amount: Math.max(1, Number(t.amount) || 1),
-            dateStr: String(t.dateStr ?? getTodayDateLabel(fmt)).slice(0, 40),
+            amount: Math.max(1, Math.min(1000000000, Number(t.amount) || 1)),
+            dateStr: String(t.dateStr ?? getTodayDateLabel(fmt)).slice(0, 40) || getTodayDateLabel(fmt),
             note: String(t.note ?? '').slice(0, 200),
             createdAt: serverTimestamp(),
           };
@@ -3633,30 +3739,30 @@ export default function App() {
         }
       }
     } else if (item.itemType === 'cash_memo') {
-      const items = Array.isArray(p.items) ? (p.items as CashMemo['items']) : [];
+      const rawItems = Array.isArray(p.items) ? (p.items as CashMemo['items']) : [];
       const linkedCustId = typeof p.linkedCustomerId === 'string' ? p.linkedCustomerId : '';
       const hasLinkedCust = Boolean(
         linkedCustId && customersWithDates.some((c) => c.id === linkedCustId)
       );
       await handleCreateCashMemo(
         {
-          memoNo: String(p.memoNo ?? item.title),
+          memoNo: String(p.memoNo ?? item.title).slice(0, 30) || 'CM-001',
           docType: p.docType === 'challan' ? 'challan' : 'cash_memo',
-          customerName: String(p.customerName ?? ''),
-          customerMobile: String(p.customerMobile ?? ''),
-          customerAddress: String(p.customerAddress ?? ''),
+          customerName: String(p.customerName ?? 'ক্রেতা').slice(0, 120) || 'ক্রেতা',
+          customerMobile: String(p.customerMobile ?? '').slice(0, 30),
+          customerAddress: String(p.customerAddress ?? '').slice(0, 160),
           siteName: p.siteName ? String(p.siteName).slice(0, 80) : undefined,
-          dateStr: String(p.dateStr ?? getTodayDateLabel(fmt)),
-          isoDate: String(p.isoDate ?? getTodayIsoDate()),
-          vehicleNo: String(p.vehicleNo ?? ''),
-          driverName: String(p.driverName ?? ''),
-          driverMobile: String(p.driverMobile ?? ''),
+          dateStr: String(p.dateStr ?? getTodayDateLabel(fmt)).slice(0, 40),
+          isoDate: String(p.isoDate ?? getTodayIsoDate()).slice(0, 20),
+          vehicleNo: String(p.vehicleNo ?? '').slice(0, 60),
+          driverName: String(p.driverName ?? '').slice(0, 80),
+          driverMobile: String(p.driverMobile ?? '').slice(0, 30),
           paymentMethod:
             p.paymentMethod === 'bank' || p.paymentMethod === 'due' ? p.paymentMethod : 'cash',
-          items,
+          items: rawItems,
           totalAmount: Math.max(0, Number(p.totalAmount) || item.amount || 0),
           paidAmount: Math.max(0, Number(p.paidAmount) || 0),
-          note: String(p.note ?? ''),
+          note: String(p.note ?? '').slice(0, 250),
         },
         hasLinkedCust
           ? { customerId: linkedCustId, syncDueToLedger: true }
@@ -3665,21 +3771,23 @@ export default function App() {
     } else if (item.itemType === 'supplier_transaction') {
       const supId = String(p.supplierId ?? '');
       const matchedSup = suppliers.find((s) => s.id === supId);
-      if (matchedSup) {
-        const sType: SupplierTransactionType =
-          p.type === 'cash_paid' || p.type === 'bank_paid' ? p.type : 'purchase';
-        await handleAddSupplierTransaction({
-          supplier: matchedSup,
-          type: sType,
-          amount: Math.max(1, Number(p.amount) || item.amount || 1),
-          dateStr: String(p.dateStr ?? getTodayDateLabel(fmt)),
-          note: String(p.note ?? ''),
-          material: p.material ? String(p.material) : undefined,
-          quantity: p.quantity ? String(p.quantity) : undefined,
-          unit: p.unit ? String(p.unit) : undefined,
-          stockItemId: p.stockItemId ? String(p.stockItemId) : undefined,
-        });
+      if (!matchedSup) {
+        toast.error('এই লেনদেনের মূল মহাজন পাওয়া যায়নি। আগে মহাজন রিস্টোর করুন।');
+        return;
       }
+      const sType: SupplierTransactionType =
+        p.type === 'cash_paid' || p.type === 'bank_paid' ? p.type : 'purchase';
+      await handleAddSupplierTransaction({
+        supplier: matchedSup,
+        type: sType,
+        amount: Math.max(1, Number(p.amount) || item.amount || 1),
+        dateStr: String(p.dateStr ?? getTodayDateLabel(fmt)),
+        note: String(p.note ?? ''),
+        material: p.material ? String(p.material) : undefined,
+        quantity: p.quantity ? String(p.quantity) : undefined,
+        unit: p.unit ? String(p.unit) : undefined,
+        stockItemId: p.stockItemId ? String(p.stockItemId) : undefined,
+      });
     }
     await handlePermanentDeleteTrash(item);
     toast.success('রিসাইকেল বিন থেকে রিস্টোর সম্পন্ন হয়েছে');
@@ -3839,6 +3947,10 @@ export default function App() {
           !existingByName.has(c.name.trim().toLowerCase())
       );
       if (newOnes.length > 0) {
+        const nextSiteMap = { ...localSiteNames };
+        const nextPromiseMap = { ...localPromiseDates };
+        let siteMapDirty = false;
+        let promiseMapDirty = false;
         const CHUNK = 350;
         for (let i = 0; i < newOnes.length; i += CHUNK) {
           const batch = writeBatch(db);
@@ -3850,28 +3962,44 @@ export default function App() {
             if (oldId) customerIdMap.set(oldId, ref.id);
             customerIdMap.set(String(c.name ?? '').trim().toLowerCase(), ref.id);
             const site = String(c.siteName ?? '').trim().slice(0, 80);
-            const promise = String(c.promiseDate ?? '').trim();
+            const promise = String(c.promiseDate ?? '').trim().slice(0, 20);
             batch.set(ref, {
               ownerId: user.uid,
-              serialNo: nextSerialNo + i + idx,
+              serialNo: Math.max(1, Math.min(1000000, Math.round(nextSerialNo + i + idx))),
               pageNo: String(c.pageNo ?? '').slice(0, 30),
-              name: String(c.name ?? '').trim().slice(0, 120),
+              name: String(c.name ?? '').trim().slice(0, 120) || 'কাস্টমার',
               address: String(c.address ?? '').trim().slice(0, 120),
               mobile: String(c.mobile ?? '').trim().slice(0, 30),
               ...(site ? { siteName: site } : {}),
               ...(promise ? { promiseDate: promise } : {}),
-              totalDue: parseFlexibleNumber(Number(c.totalDue) || 0),
-              cashPaid: parseFlexibleNumber(Number(c.cashPaid) || 0),
-              bankPaid: parseFlexibleNumber(Number(c.bankPaid) || 0),
+              totalDue: Math.min(1000000000, parseFlexibleNumber(Number(c.totalDue) || 0)),
+              cashPaid: Math.min(1000000000, parseFlexibleNumber(Number(c.cashPaid) || 0)),
+              bankPaid: Math.min(1000000000, parseFlexibleNumber(Number(c.bankPaid) || 0)),
               notes: String(c.notes ?? '').trim().slice(0, 500),
               createdAt: serverTimestamp(),
               updatedAt: serverTimestamp(),
             });
-            if (site) saveLocalSiteName(ref.id, site);
-            if (promise) saveLocalPromiseDate(ref.id, promise);
+            if (site) {
+              nextSiteMap[ref.id] = site;
+              siteMapDirty = true;
+            }
+            if (promise) {
+              nextPromiseMap[ref.id] = promise;
+              promiseMapDirty = true;
+            }
             restoredCustomers += 1;
           });
           await batch.commit();
+        }
+        if (siteMapDirty) {
+          setLocalSiteNames(nextSiteMap);
+          saveLocalMap(user.uid, 'siteNames', nextSiteMap);
+          await saveCloudSettingMap('siteNames', nextSiteMap);
+        }
+        if (promiseMapDirty) {
+          setLocalPromiseDates(nextPromiseMap);
+          saveLocalMap(user.uid, 'promiseDates', nextPromiseMap);
+          await saveCloudSettingMap('promiseDates', nextPromiseMap);
         }
       }
     }
@@ -3916,7 +4044,7 @@ export default function App() {
         if (raw.unit) docBody.unit = String(raw.unit).slice(0, 20);
         if (Number(raw.unitPrice) > 0) docBody.unitPrice = Number(raw.unitPrice);
         if (raw.stockItemId) docBody.stockItemId = String(raw.stockItemId).slice(0, 60);
-        if (raw.siteName) docBody.siteName = String(raw.siteName).slice(0, 100);
+        if (raw.siteName) docBody.siteName = String(raw.siteName).slice(0, 80);
         txsToRestore.push(docBody);
       }
 
@@ -3946,11 +4074,11 @@ export default function App() {
         const key = `${iso}_${cat}_${amt}`;
         if (existingExpKeys.has(key)) continue;
         await handleAddExpense({
-          category: cat.slice(0, 60),
+          category: cat.slice(0, 50),
           amount: amt,
           dateStr: String(raw.dateStr ?? getTodayDateLabel(fmt)).slice(0, 40),
           isoDate: iso,
-          note: String(raw.note ?? '').slice(0, 200),
+          note: String(raw.note ?? '').slice(0, 300),
         });
         restoredExpenses += 1;
       }
@@ -3977,11 +4105,11 @@ export default function App() {
         const supPayload = {
           name: sName.slice(0, 120),
           company: String(raw.company ?? '').slice(0, 120),
-          category: String(raw.category ?? 'অন্যান্য মহাজন').slice(0, 60),
+          category: String(raw.category ?? 'অন্যান্য মহাজন').slice(0, 50),
           mobile: String(raw.mobile ?? '').slice(0, 30),
           address: String(raw.address ?? '').slice(0, 120),
-          totalPayable: parseFlexibleNumber(Number(raw.totalPayable) || 0),
-          totalPaid: parseFlexibleNumber(Number(raw.totalPaid) || 0),
+          totalPayable: Math.min(1000000000, parseFlexibleNumber(Number(raw.totalPayable) || 0)),
+          totalPaid: Math.min(1000000000, parseFlexibleNumber(Number(raw.totalPaid) || 0)),
           notes: String(raw.notes ?? '').slice(0, 300),
         };
         try {
@@ -4060,26 +4188,33 @@ export default function App() {
         existingMemoKeys.add(key);
 
         const memoId = createClientId('memo');
+        const rawMemoItems = Array.isArray(raw.items)
+          ? sanitizeMemoItems(raw.items as CashMemo['items']).slice(0, 20)
+          : [];
+        const safeMemoItems =
+          rawMemoItems.length > 0
+            ? rawMemoItems
+            : [{ material: 'মালামাল', quantity: '1', unit: 'পিস', rate: totalAmount, amount: totalAmount }];
         const cleanMemo = stripUndefined({
-          memoNo: memoNo.slice(0, 40),
+          memoNo: memoNo.slice(0, 30) || 'CM-001',
           docType: raw.docType === 'challan' ? 'challan' : 'cash_memo',
-          customerName: String(raw.customerName ?? '').slice(0, 120),
+          customerName: String(raw.customerName ?? '').trim().slice(0, 120) || 'ক্রেতা',
           customerMobile: String(raw.customerMobile ?? '').slice(0, 30),
-          customerAddress: String(raw.customerAddress ?? '').slice(0, 120),
-          siteName: raw.siteName ? String(raw.siteName).slice(0, 100) : undefined,
-          dateStr: String(raw.dateStr ?? getTodayDateLabel(fmt)).slice(0, 40),
-          isoDate,
-          vehicleNo: String(raw.vehicleNo ?? '').slice(0, 40),
+          customerAddress: String(raw.customerAddress ?? '').slice(0, 160),
+          siteName: raw.siteName ? String(raw.siteName).trim().slice(0, 80) : undefined,
+          dateStr: String(raw.dateStr ?? getTodayDateLabel(fmt)).slice(0, 40) || getTodayDateLabel(fmt),
+          isoDate: isoDate.slice(0, 20) || getTodayIsoDate(),
+          vehicleNo: String(raw.vehicleNo ?? '').slice(0, 60),
           driverName: String(raw.driverName ?? '').slice(0, 80),
           driverMobile: String(raw.driverMobile ?? '').slice(0, 30),
           paymentMethod:
             raw.paymentMethod === 'bank' || raw.paymentMethod === 'due'
               ? raw.paymentMethod
               : 'cash',
-          items: Array.isArray(raw.items) ? sanitizeMemoItems(raw.items as CashMemo['items']) : [],
-          totalAmount,
-          paidAmount: Math.max(0, Number(raw.paidAmount) || 0),
-          note: String(raw.note ?? '').slice(0, 200),
+          items: safeMemoItems,
+          totalAmount: Math.min(1000000000, totalAmount),
+          paidAmount: Math.max(0, Math.min(1000000000, Number(raw.paidAmount) || 0)),
+          note: String(raw.note ?? '').slice(0, 250),
         });
         try {
           await setDoc(doc(db, 'shops', user.uid, 'cashMemos', memoId), {
@@ -4161,7 +4296,7 @@ export default function App() {
       await saveCloudSettingMap('stockSellRates', next);
     }
     if (parsed.materialUnits && typeof parsed.materialUnits === 'object') {
-      const next = parsed.materialUnits as Record<string, string>;
+      const next = sanitizeMaterialUnitsMap(parsed.materialUnits as Record<string, string>);
       setMaterialUnits(next);
       saveLocalMap(user.uid, 'materialUnits', next);
       await saveCloudSettingMap('materialUnits', next);
@@ -4218,11 +4353,11 @@ export default function App() {
     const shopPath = `shops/${user.uid}`;
     try {
       await updateDoc(doc(db, 'shops', user.uid), {
-        shopName: updates.shopName,
-        shopAddress: updates.shopAddress,
-        shopPhone: updates.shopPhone,
-        shopProprietor: updates.shopProprietor,
-        shopTagline: updates.shopTagline,
+        shopName: updates.shopName.trim().slice(0, 120) || shop.shopName,
+        shopAddress: updates.shopAddress.trim().slice(0, 200),
+        shopPhone: updates.shopPhone.trim().slice(0, 60),
+        shopProprietor: updates.shopProprietor.trim().slice(0, 100),
+        shopTagline: updates.shopTagline.trim().slice(0, 200),
         numeralFormat: updates.numeralFormat,
         updatedAt: serverTimestamp(),
       });
@@ -4230,8 +4365,8 @@ export default function App() {
         await updateDoc(
           doc(db, 'shops', user.uid, 'halkhatas', activeHalkhata.id),
           {
-            title: updates.activeHalkhataTitle,
-            dateLabel: updates.activeHalkhataDateLabel,
+            title: updates.activeHalkhataTitle.trim().slice(0, 120) || activeHalkhata.title,
+            dateLabel: updates.activeHalkhataDateLabel.trim().slice(0, 40) || activeHalkhata.dateLabel,
             updatedAt: serverTimestamp(),
           }
         );
@@ -4502,12 +4637,26 @@ export default function App() {
 
   const handleAddOrder = (order: Omit<MaterialOrder, 'id'>) => {
     const id = createClientId('ord');
-    const next = [{ id, ...order }, ...orders];
+    const cleanOrder: Omit<MaterialOrder, 'id'> = {
+      ...order,
+      orderNo: (order.orderNo || 'ORD-001').trim().slice(0, 40) || 'ORD-001',
+      customerName: (order.customerName || 'ক্রেতা').trim().slice(0, 120) || 'ক্রেতা',
+      customerMobile: (order.customerMobile || '').trim().slice(0, 30),
+      customerAddress: (order.customerAddress || '').trim().slice(0, 160),
+      deliveryIsoDate: (order.deliveryIsoDate || todayIso).slice(0, 20),
+      createdIsoDate: (order.createdIsoDate || todayIso).slice(0, 20),
+      items: order.items.slice(0, 30),
+      totalAmount: Math.max(0, Math.min(1000000000, Number(order.totalAmount) || 0)),
+      advancePaid: Math.max(0, Math.min(1000000000, Number(order.advancePaid) || 0)),
+      vehicleInfo: (order.vehicleInfo || '').trim().slice(0, 100),
+      note: (order.note || '').trim().slice(0, 400),
+    };
+    const next = [{ id, ...cleanOrder }, ...orders];
     setOrders(next);
     saveLocalList(user.uid, 'orders', next);
     void setDoc(
       doc(db, 'shops', user.uid, 'orders', id),
-      stripUndefined({ ownerId: user.uid, ...order })
+      stripUndefined({ ownerId: user.uid, ...cleanOrder })
     ).catch(() => notifyCloudSyncIssue('অর্ডার'));
   };
 
@@ -4516,9 +4665,10 @@ export default function App() {
     status: MaterialOrderStatus,
     convertedMemoNo?: string
   ) => {
+    const safeConverted = convertedMemoNo ? convertedMemoNo.trim().slice(0, 40) : undefined;
     const next = orders.map((o) =>
       o.id === orderId
-        ? { ...o, status, ...(convertedMemoNo ? { convertedMemoNo } : {}) }
+        ? { ...o, status, ...(safeConverted ? { convertedMemoNo: safeConverted } : {}) }
         : o
     );
     setOrders(next);
@@ -4544,12 +4694,25 @@ export default function App() {
 
   const handleAddQuotation = (quote: Omit<Quotation, 'id'>) => {
     const id = createClientId('qt');
-    const next = [{ id, ...quote }, ...quotations];
+    const cleanQuote: Omit<Quotation, 'id'> = {
+      ...quote,
+      quoteNo: (quote.quoteNo || 'QT-001').trim().slice(0, 40) || 'QT-001',
+      customerName: (quote.customerName || 'ক্রেতা').trim().slice(0, 120) || 'ক্রেতা',
+      customerMobile: (quote.customerMobile || '').trim().slice(0, 30),
+      customerAddress: (quote.customerAddress || '').trim().slice(0, 160),
+      dateStr: (quote.dateStr || getTodayDateLabel(fmt)).slice(0, 40),
+      isoDate: (quote.isoDate || todayIso).slice(0, 20),
+      validDays: Math.max(0, Math.min(3650, Number(quote.validDays) || 7)),
+      items: quote.items.slice(0, 40),
+      totalAmount: Math.max(0, Math.min(1000000000, Number(quote.totalAmount) || 0)),
+      note: (quote.note || '').trim().slice(0, 400),
+    };
+    const next = [{ id, ...cleanQuote }, ...quotations];
     setQuotations(next);
     saveLocalList(user.uid, 'quotations', next);
     void setDoc(
       doc(db, 'shops', user.uid, 'quotations', id),
-      stripUndefined({ ownerId: user.uid, ...quote })
+      stripUndefined({ ownerId: user.uid, ...cleanQuote })
     ).catch(() => notifyCloudSyncIssue('দরপত্র'));
   };
 
@@ -4564,20 +4727,40 @@ export default function App() {
 
   const handleAddStaff = (member: Omit<StaffMember, 'id'>) => {
     const id = createClientId('stf');
-    const next = [...staffMembers, { id, ...member }];
+    const cleanMember: Omit<StaffMember, 'id'> = {
+      ...member,
+      name: (member.name || 'কর্মচারী').trim().slice(0, 100) || 'কর্মচারী',
+      role: (member.role || '').trim().slice(0, 60),
+      mobile: (member.mobile || '').trim().slice(0, 30),
+      dailyWage: Math.max(0, Math.min(100000000, Number(member.dailyWage) || 0)),
+      ...(member.monthlySalary !== undefined
+        ? { monthlySalary: Math.max(0, Math.min(100000000, Number(member.monthlySalary) || 0)) }
+        : {}),
+    };
+    const next = [...staffMembers, { id, ...cleanMember }];
     setStaffMembers(next);
     saveLocalList(user.uid, 'staffMembers', next);
     void setDoc(
       doc(db, 'shops', user.uid, 'staffMembers', id),
-      stripUndefined({ ownerId: user.uid, ...member })
+      stripUndefined({ ownerId: user.uid, ...cleanMember })
     ).catch(() => notifyCloudSyncIssue('স্টাফ তথ্য'));
   };
 
   const handleUpdateStaff = (updated: StaffMember) => {
-    const next = staffMembers.map((m) => (m.id === updated.id ? updated : m));
+    const cleanUpdated: StaffMember = {
+      ...updated,
+      name: (updated.name || 'কর্মচারী').trim().slice(0, 100) || 'কর্মচারী',
+      role: (updated.role || '').trim().slice(0, 60),
+      mobile: (updated.mobile || '').trim().slice(0, 30),
+      dailyWage: Math.max(0, Math.min(100000000, Number(updated.dailyWage) || 0)),
+      ...(updated.monthlySalary !== undefined
+        ? { monthlySalary: Math.max(0, Math.min(100000000, Number(updated.monthlySalary) || 0)) }
+        : {}),
+    };
+    const next = staffMembers.map((m) => (m.id === cleanUpdated.id ? cleanUpdated : m));
     setStaffMembers(next);
     saveLocalList(user.uid, 'staffMembers', next);
-    const { id, ...rest } = updated;
+    const { id, ...rest } = cleanUpdated;
     void setDoc(
       doc(db, 'shops', user.uid, 'staffMembers', id),
       stripUndefined({ ownerId: user.uid, ...rest })
@@ -4594,12 +4777,20 @@ export default function App() {
   };
 
   const handleSaveStaffLog = (log: Omit<StaffAttendanceLog, 'id'>) => {
-    const isPayment = log.entryType === 'payment';
+    const cleanLog: Omit<StaffAttendanceLog, 'id'> = {
+      ...log,
+      staffName: (log.staffName || 'কর্মচারী').trim().slice(0, 100) || 'কর্মচারী',
+      isoDate: (log.isoDate || todayIso).slice(0, 20),
+      wageAmount: Math.max(0, Math.min(100000000, Number(log.wageAmount) || 0)),
+      advancePaid: Math.max(0, Math.min(100000000, Number(log.advancePaid) || 0)),
+      note: (log.note || '').trim().slice(0, 300),
+    };
+    const isPayment = cleanLog.entryType === 'payment';
     const existingAtt = !isPayment
       ? staffLogs.find(
           (l) =>
-            l.staffId === log.staffId &&
-            l.isoDate === log.isoDate &&
+            l.staffId === cleanLog.staffId &&
+            l.isoDate === cleanLog.isoDate &&
             l.entryType !== 'payment'
         )
       : undefined;
@@ -4607,12 +4798,12 @@ export default function App() {
     const base = isPayment
       ? staffLogs
       : staffLogs.filter((l) => l.id !== id);
-    const next = [{ id, ...log }, ...base];
+    const next = [{ id, ...cleanLog }, ...base];
     setStaffLogs(next);
     saveLocalList(user.uid, 'staffLogs', next);
     void setDoc(
       doc(db, 'shops', user.uid, 'staffLogs', id),
-      stripUndefined({ ownerId: user.uid, ...log })
+      stripUndefined({ ownerId: user.uid, ...cleanLog })
     ).catch(() => notifyCloudSyncIssue('হাজিরা/বেতন'));
   };
 
@@ -5358,6 +5549,7 @@ export default function App() {
                 }
                 shop={shop}
                 onAddSupplier={handleAddSupplier}
+                onEditSupplier={handleEditSupplier}
                 onDeleteSupplier={handleDeleteSupplier}
                 onAddSupplierTransaction={handleAddSupplierTransaction}
                 onAddSupplierTransactions={handleAddSupplierTransactions}

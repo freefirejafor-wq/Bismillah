@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Download,
   ExternalLink,
@@ -1090,9 +1091,11 @@ export function CashMemoChallanView({
       </section>
 
       {/* Cash Memo / Challan PDF Editor Modal */}
-      {pdfEditMemo && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
+      {pdfEditMemo &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[65] bg-slate-900/55 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) {
               setPdfEditMemo(null);
@@ -1269,8 +1272,9 @@ export function CashMemoChallanView({
               </div>
             </div>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
     </div>
   );
 }

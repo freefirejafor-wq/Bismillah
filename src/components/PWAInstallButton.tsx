@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Smartphone } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall.ts';
 
@@ -47,26 +48,34 @@ export function PWAInstallButton({ variant = 'header' }: PWAInstallButtonProps) 
           <span>অ্যাপ ইনস্টল</span>
         </button>
 
-        {showIOSGuide && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 backdrop-blur-sm p-4">
-            <div className="w-full max-w-sm rounded-3xl glass-modal p-6 space-y-4 animate-modal-rise">
-              <h3 className="font-display-bn text-base font-bold text-slate-900">
-                iPhone / iPad-এ অ্যাপ ইনস্টল
-              </h3>
-              <p className="text-sm text-slate-600 leading-relaxed">
-                ১. Safari-এর নিচে থাকা <strong className="text-slate-900">Share</strong> আইকনে ট্যাপ করুন।<br />
-                ২. নিচে স্ক্রল করে <strong className="text-slate-900">Add to Home Screen</strong>-এ ট্যাপ করুন।
-              </p>
-              <button
-                type="button"
-                onClick={() => setShowIOSGuide(false)}
-                className="w-full py-2.5 rounded-full glass-btn-crimson text-white text-sm font-bold cursor-pointer"
-              >
-                বুঝেছি
-              </button>
-            </div>
-          </div>
-        )}
+        {showIOSGuide &&
+          typeof document !== 'undefined' &&
+          createPortal(
+            <div
+              className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-900/45 backdrop-blur-sm p-4"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setShowIOSGuide(false);
+              }}
+            >
+              <div className="w-full max-w-sm rounded-3xl glass-modal p-6 space-y-4 animate-modal-rise">
+                <h3 className="font-display-bn text-base font-bold text-slate-900">
+                  iPhone / iPad-এ অ্যাপ ইনস্টল
+                </h3>
+                <p className="text-sm text-slate-600 leading-relaxed">
+                  ১. Safari-এর নিচে থাকা <strong className="text-slate-900">Share</strong> আইকনে ট্যাপ করুন।<br />
+                  ২. নিচে স্ক্রল করে <strong className="text-slate-900">Add to Home Screen</strong>-এ ট্যাপ করুন।
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowIOSGuide(false)}
+                  className="w-full py-2.5 rounded-full glass-btn-crimson text-white text-sm font-bold cursor-pointer"
+                >
+                  বুঝেছি
+                </button>
+              </div>
+            </div>,
+            document.body
+          )}
       </>
     );
   }
