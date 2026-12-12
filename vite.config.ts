@@ -19,6 +19,7 @@ export default defineConfig(() => {
           'halkhata-icon-512.png',
           'halkhata-maskable-512.png',
           'icon.svg',
+          'assets/owner-signature.png',
         ],
         manifest: {
           id: './',

@@ -33,6 +33,7 @@ import {
   formatSerial,
   getAdvanceBalance,
   getRemainingBalance,
+  getTodayDateLabel,
   getTodayIsoDate,
 } from '../utils/bengali.ts';
 import type { GeneratedPdfResult, HalkhataLedgerPdfOverrides } from '../utils/pdfGenerator.ts';
@@ -1029,9 +1030,21 @@ export function PrintPdfView({
                     )}
                   </table>
 
-                  <div className="mt-4 flex items-center justify-between text-[11px] font-medium text-emerald-900">
-                    <span>{effFooterNote ? `${effShopName} — ${effFooterNote}` : effShopName}</span>
-                    <span className="text-slate-600">ডিজিটাল হালখাতা সিস্টেম</span>
+                  <div className="mt-4 flex items-end justify-between gap-4 text-[11px] font-medium text-emerald-900">
+                    <div>
+                      <p>{effFooterNote ? `${effShopName} — ${effFooterNote}` : effShopName}</p>
+                      <p className="text-slate-600 text-[10px]">ডিজিটাল হালখাতা সিস্টেম</p>
+                    </div>
+                    <div className="flex flex-col items-center shrink-0">
+                      <img
+                        src="./assets/owner-signature.png"
+                        alt="মালিকের স্বাক্ষর"
+                        className="h-9 w-auto object-contain mb-0.5 select-none pointer-events-none"
+                      />
+                      <span className="border-t border-slate-500 px-3 pt-0.5 text-[11px] font-bold text-slate-700">
+                        মালিকের স্বাক্ষর
+                      </span>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1201,6 +1214,23 @@ export function PrintPdfView({
                 নোট: স্টকে যেসব পণ্যের ক্রয়দর সেট করা নেই, সেগুলোর বিক্রিমূল্যের আনুমানিক ৮৫% ক্রয়মূল্য ধরা হয়েছে।
               </p>
             )}
+
+            <div className="pt-2 flex items-end justify-between gap-4 border-t border-slate-200">
+              <div className="text-xs text-slate-600">
+                <p className="font-bold text-emerald-900">{shop.shopName}</p>
+                <p className="font-mono-num text-[11px]">প্রিন্ট তারিখ: {getTodayDateLabel(fmt)}</p>
+              </div>
+              <div className="flex flex-col items-center shrink-0">
+                <img
+                  src="./assets/owner-signature.png"
+                  alt="মালিকের স্বাক্ষর"
+                  className="h-10 w-auto object-contain mb-0.5 select-none pointer-events-none"
+                />
+                <span className="border-t border-slate-500 px-4 pt-1 text-xs font-bold text-slate-700">
+                  মালিকের স্বাক্ষর ({shop.shopProprietor || shop.shopName})
+                </span>
+              </div>
+            </div>
           </div>
         </div>
       )}
@@ -1287,9 +1317,14 @@ export function PrintPdfView({
                   </div>
                 )}
 
-                <div className="pt-3 border-t border-amber-300/70">
+                <div className="pt-3 border-t border-amber-300/70 flex flex-col items-center">
                   <p className="text-xs font-bold text-[#991B1B]">বিনীত নিবেদক / সৌজন্যে,</p>
-                  <p className="font-display-bn text-lg font-extrabold text-slate-900 mt-0.5">
+                  <img
+                    src="./assets/owner-signature.png"
+                    alt="মালিকের স্বাক্ষর"
+                    className="h-11 sm:h-12 w-auto object-contain my-1 select-none pointer-events-none"
+                  />
+                  <p className="font-display-bn text-lg font-extrabold text-slate-900">
                     {shop.shopProprietor || shop.shopName}
                   </p>
                   {shop.shopPhone && (

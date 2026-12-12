@@ -101,10 +101,68 @@ export interface CashMemoChallanPdfOverrides {
 const BN_FONT = '"Noto Sans Bengali", "Anek Bangla", system-ui, sans-serif';
 const BN_DISPLAY_FONT = '"Anek Bangla", "Noto Sans Bengali", system-ui, sans-serif';
 
+export const OWNER_SIGNATURE_IMAGE_URL = `${import.meta.env.BASE_URL}assets/owner-signature.png`;
+
+let cachedOwnerSignatureImg: HTMLImageElement | null = null;
+let ownerSignatureLoadPromise: Promise<HTMLImageElement | null> | null = null;
+
+function loadOwnerSignatureImage(): Promise<HTMLImageElement | null> {
+  if (cachedOwnerSignatureImg) return Promise.resolve(cachedOwnerSignatureImg);
+  if (typeof window === 'undefined' || typeof Image === 'undefined') {
+    return Promise.resolve(null);
+  }
+  if (!ownerSignatureLoadPromise) {
+    ownerSignatureLoadPromise = new Promise<HTMLImageElement | null>((resolve) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        cachedOwnerSignatureImg = img;
+        resolve(img);
+      };
+      img.onerror = () => {
+        ownerSignatureLoadPromise = null;
+        resolve(null);
+      };
+      img.src = OWNER_SIGNATURE_IMAGE_URL;
+    });
+  }
+  return ownerSignatureLoadPromise;
+}
+
+function drawOwnerSignature(
+  ctx: CanvasRenderingContext2D,
+  centerX: number,
+  bottomY: number,
+  maxWidth: number,
+  maxHeight: number
+): void {
+  const img = cachedOwnerSignatureImg;
+  if (!img || !img.naturalWidth || !img.naturalHeight) return;
+  const aspect = img.naturalWidth / img.naturalHeight;
+  let drawW = maxWidth;
+  let drawH = drawW / aspect;
+  if (drawH > maxHeight) {
+    drawH = maxHeight;
+    drawW = drawH * aspect;
+  }
+  const drawX = centerX - drawW / 2;
+  const drawY = bottomY - drawH;
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, drawX, drawY, drawW, drawH);
+  ctx.restore();
+}
+
 async function ensurePdfFontsLoaded(): Promise<void> {
-  if (typeof document === 'undefined' || !document.fonts) return;
+  const sigPromise = loadOwnerSignatureImage();
+  if (typeof document === 'undefined' || !document.fonts) {
+    await sigPromise;
+    return;
+  }
   try {
     await Promise.all([
+      sigPromise,
       document.fonts.load('500 25px "Noto Sans Bengali"'),
       document.fonts.load('600 25px "Noto Sans Bengali"'),
       document.fonts.load('700 25px "Noto Sans Bengali"'),
@@ -112,7 +170,7 @@ async function ensurePdfFontsLoaded(): Promise<void> {
       document.fonts.ready,
     ]);
   } catch {
-    await document.fonts.ready;
+    await Promise.all([sigPromise, document.fonts.ready]);
   }
 }
 
@@ -599,18 +657,35 @@ export async function generateHalkhataLedgerPdf(options: {
       });
     }
 
-    // Footer
+    // Footer + Owner Signature
+    const LEDGER_SIG_LINE_Y = PAGE_H - 72;
+    const LEDGER_SIG_CENTER_X = PAGE_W - MARGIN_X - 150;
+    drawOwnerSignature(ctx, LEDGER_SIG_CENTER_X, LEDGER_SIG_LINE_Y - 4, 210, 74);
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(LEDGER_SIG_CENTER_X - 135, LEDGER_SIG_LINE_Y);
+    ctx.lineTo(LEDGER_SIG_CENTER_X + 135, LEDGER_SIG_LINE_Y);
+    ctx.stroke();
+
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#334155';
+    ctx.font = `700 21px ${BN_FONT}`;
+    ctx.textAlign = 'center';
+    ctx.fillText('মালিকের স্বাক্ষর', LEDGER_SIG_CENTER_X, LEDGER_SIG_LINE_Y + 8);
+
+    ctx.textBaseline = 'middle';
     ctx.fillStyle = '#065f46';
     ctx.font = `600 21px ${BN_FONT}`;
     ctx.textAlign = 'left';
     ctx.fillText(
       effFooterNote ? `${effShopName} — ${effFooterNote}` : effShopName,
       MARGIN_X,
-      PAGE_H - 44
+      PAGE_H - 58
     );
     ctx.fillStyle = '#475569';
-    ctx.textAlign = 'right';
-    ctx.fillText(`প্রিন্ট তারিখ: ${getTodayDateLabel(fmt)}`, PAGE_W - MARGIN_X, PAGE_H - 44);
+    ctx.font = `600 19px ${BN_FONT}`;
+    ctx.fillText(`প্রিন্ট তারিখ: ${getTodayDateLabel(fmt)}`, MARGIN_X, PAGE_H - 30);
 
     const imgData = canvas.toDataURL('image/jpeg', 0.85);
     if (renderIdx > 0) pdf.addPage();
@@ -1630,6 +1705,8 @@ export async function generateCustomerReceiptPdf(options: {
     // 6. 3-COLUMN SIGNATURE FOOTER BAR (With “নামায কায়েম করুন”)
     // ---------------------------------------------------------
     const SIG_LINE_Y = PAGE_H - 110;
+    drawOwnerSignature(ctx, PAGE_W - MX - 200, SIG_LINE_Y - 4, 224, 74);
+
     ctx.strokeStyle = '#475569';
     ctx.lineWidth = 2.2;
     ctx.beginPath();
@@ -2096,6 +2173,8 @@ export async function generateCashMemoOrChallanPdf(options: {
 
   // 6. 3 Signature lines (ক্রেতা/রিসিভার, ড্রাইভার, বিক্রেতা)
   const SIG_LINE_Y = PAGE_H - 110;
+  drawOwnerSignature(ctx, PAGE_W - MX - 190, SIG_LINE_Y - 4, 224, 74);
+
   ctx.strokeStyle = '#475569';
   ctx.lineWidth = 2.2;
   ctx.beginPath();
@@ -2384,8 +2463,8 @@ export async function generateMonthlyProfitLossPdf(options: {
   });
 
   // Cashflow & Supplier Footer Strip
-  const FOOT_Y = PAGE_H - 280;
-  drawRoundedBox(ctx, MX, FOOT_Y, CW, 120, 18, '#f8fafc', '#94a3b8', 2);
+  const FOOT_Y = PAGE_H - 306;
+  drawRoundedBox(ctx, MX, FOOT_Y, CW, 118, 18, '#f8fafc', '#94a3b8', 2);
   ctx.textBaseline = 'top';
   ctx.textAlign = 'left';
   ctx.fillStyle = INK_DEEP;
@@ -2393,24 +2472,41 @@ export async function generateMonthlyProfitLossPdf(options: {
   ctx.fillText(
     `এই মাসে নগদ আদায়: ৳ ${formatAmount(report.cashCollected, fmt)}   ·   ব্যাংক/বিকাশ আদায়: ৳ ${formatAmount(report.bankCollected, fmt)}`,
     MX + 28,
-    FOOT_Y + 24
+    FOOT_Y + 22
   );
   ctx.fillStyle = '#475569';
   ctx.font = `600 21px ${BN_FONT}`;
   ctx.fillText(
     `মহাজন মাল ক্রয়: ৳ ${formatAmount(report.supplierPurchases, fmt)}   ·   মহাজন পরিশোধ: ৳ ${formatAmount(report.supplierPaid, fmt)}`,
     MX + 28,
-    FOOT_Y + 68
+    FOOT_Y + 66
   );
 
   // Signature Footer
+  const PNL_SIG_LINE_Y = PAGE_H - 86;
+  const PNL_SIG_CENTER_X = PAGE_W - MX - 165;
+  drawOwnerSignature(ctx, PNL_SIG_CENTER_X, PNL_SIG_LINE_Y - 4, 220, 76);
+
+  ctx.strokeStyle = '#475569';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(PNL_SIG_CENTER_X - 150, PNL_SIG_LINE_Y);
+  ctx.lineTo(PNL_SIG_CENTER_X + 150, PNL_SIG_LINE_Y);
+  ctx.stroke();
+
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = '#334155';
+  ctx.font = `700 22px ${BN_FONT}`;
+  ctx.textAlign = 'center';
+  ctx.fillText(`মালিকের স্বাক্ষর (${shop.shopProprietor || shop.shopName})`, PNL_SIG_CENTER_X, PNL_SIG_LINE_Y + 10);
+
   ctx.fillStyle = '#065f46';
   ctx.font = `700 22px ${BN_FONT}`;
   ctx.textAlign = 'left';
-  ctx.fillText(shop.shopName, MX, PAGE_H - 76);
+  ctx.fillText(shop.shopName, MX, PAGE_H - 96);
   ctx.fillStyle = '#475569';
-  ctx.textAlign = 'right';
-  ctx.fillText(`প্রিন্ট তারিখ: ${getTodayDateLabel(fmt)}`, PAGE_W - MX, PAGE_H - 76);
+  ctx.font = `600 20px ${BN_FONT}`;
+  ctx.fillText(`প্রিন্ট তারিখ: ${getTodayDateLabel(fmt)}`, MX, PAGE_H - 64);
 
   const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const pdfW = pdf.internal.pageSize.getWidth();
@@ -2602,21 +2698,23 @@ export async function generateHalkhataInvitePdf(options: {
   }
 
   // Closing Signature Block
-  const SIG_Y = PAGE_H - 250;
+  const SIG_Y = PAGE_H - 300;
   ctx.textBaseline = 'top';
   ctx.textAlign = 'center';
   ctx.fillStyle = CRIMSON;
   ctx.font = `700 28px ${BN_FONT}`;
   ctx.fillText('বিনীত নিবেদক / সৌজন্যে,', PAGE_W / 2, SIG_Y);
 
+  drawOwnerSignature(ctx, PAGE_W / 2, SIG_Y + 116, 220, 74);
+
   ctx.fillStyle = INK_DEEP;
   ctx.font = `800 36px ${BN_DISPLAY_FONT}`;
-  ctx.fillText(shop.shopProprietor || shop.shopName, PAGE_W / 2, SIG_Y + 46);
+  ctx.fillText(shop.shopProprietor || shop.shopName, PAGE_W / 2, SIG_Y + 124);
 
   if (shop.shopPhone) {
     ctx.fillStyle = EMERALD;
     ctx.font = `700 27px ${BN_FONT}`;
-    ctx.fillText(`যোগাযোগ: ${formatNumberText(shop.shopPhone, fmt)}`, PAGE_W / 2, SIG_Y + 98);
+    ctx.fillText(`যোগাযোগ: ${formatNumberText(shop.shopPhone, fmt)}`, PAGE_W / 2, SIG_Y + 174);
   }
 
   const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
@@ -2751,8 +2849,8 @@ export async function generateDailyDaybookPdf(options: {
     });
   });
 
-  const FIRST_PAGE_ROWS = 18;
-  const NEXT_PAGE_ROWS = 28;
+  const FIRST_PAGE_ROWS = 17;
+  const NEXT_PAGE_ROWS = 26;
   const pages: DayRow[][] = [];
   if (dayRows.length === 0) {
     pages.push([]);
@@ -2918,8 +3016,10 @@ export async function generateDailyDaybookPdf(options: {
       });
     }
 
-    // Footer
+    // Footer + Owner Signature
     const FOOT_Y = PAGE_H - 96;
+    drawOwnerSignature(ctx, MX + CW - 160, FOOT_Y - 18, 214, 74);
+
     ctx.strokeStyle = '#cbd5e1';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -2978,7 +3078,7 @@ export async function generateSupplierStatementPdf(options: {
   const remaining = Math.max(0, supplier.totalPayable - supplier.totalPaid);
 
   const FIRST_PAGE_ROWS = 17;
-  const NEXT_PAGE_ROWS = 28;
+  const NEXT_PAGE_ROWS = 26;
   const pages: SupplierTransaction[][] = [];
   if (transactions.length === 0) {
     pages.push([]);
@@ -3181,6 +3281,8 @@ export async function generateSupplierStatementPdf(options: {
 
     // Signatures at bottom
     const SIG_Y = PAGE_H - 110;
+    drawOwnerSignature(ctx, PAGE_W - MX - 185, SIG_Y - 4, 224, 74);
+
     ctx.strokeStyle = '#64748b';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -3265,8 +3367,8 @@ export async function generateStockInventoryPdf(options: {
     };
   });
 
-  const FIRST_PAGE_ROWS = 19;
-  const NEXT_PAGE_ROWS = 28;
+  const FIRST_PAGE_ROWS = 18;
+  const NEXT_PAGE_ROWS = 26;
   const pages: Array<typeof enriched> = [];
   if (enriched.length === 0) {
     pages.push([]);
@@ -3446,8 +3548,10 @@ export async function generateStockInventoryPdf(options: {
       });
     }
 
-    // Footer
+    // Footer + Owner Signature
     const FOOT_Y = PAGE_H - 96;
+    drawOwnerSignature(ctx, MX + CW - 160, FOOT_Y - 18, 214, 74);
+
     ctx.strokeStyle = '#cbd5e1';
     ctx.lineWidth = 2;
     ctx.beginPath();

@@ -1675,7 +1675,7 @@ export function ReceiptModal({
                 )}
 
                 {/* 6. 3-Column Signature Footer Bar */}
-                <div className="pt-8 pb-1 grid grid-cols-3 items-end text-center text-xs sm:text-[13px] font-bold text-slate-700">
+                <div className="pt-4 pb-1 grid grid-cols-3 items-end text-center text-xs sm:text-[13px] font-bold text-slate-700">
                   <div className="flex flex-col items-center">
                     <div className="w-24 sm:w-28 border-t border-slate-500 pt-1">
                       ক্রেতার স্বাক্ষর
@@ -1685,6 +1685,11 @@ export function ReceiptModal({
                     {effFooterMotto}
                   </div>
                   <div className="flex flex-col items-center">
+                    <img
+                      src="./assets/owner-signature.png"
+                      alt="বিক্রেতার স্বাক্ষর"
+                      className="h-9 sm:h-11 w-auto object-contain mb-0.5 select-none pointer-events-none"
+                    />
                     <div className="w-24 sm:w-28 border-t border-slate-500 pt-1">
                       বিক্রেতার স্বাক্ষর
                     </div>

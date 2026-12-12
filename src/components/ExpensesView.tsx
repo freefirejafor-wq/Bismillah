@@ -1568,6 +1568,19 @@ export function ExpensesView({
                 </tr>
               </tfoot>
             </table>
+            <div className="pt-8 flex items-end justify-between text-xs text-slate-700">
+              <span>{shop.shopName}</span>
+              <div className="flex flex-col items-center">
+                <img
+                  src="./assets/owner-signature.png"
+                  alt="মালিকের স্বাক্ষর"
+                  className="h-10 w-auto object-contain mb-0.5 select-none pointer-events-none"
+                />
+                <span className="border-t border-slate-500 px-4 pt-1 font-bold">
+                  মালিকের স্বাক্ষর ({shop.shopProprietor || shop.shopName})
+                </span>
+              </div>
+            </div>
           </div>
         </>
       )}
